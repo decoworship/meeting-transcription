@@ -48,9 +48,10 @@ public static class GeracaoDeAta
 
     /// <summary>Tudo o que o prompt sabe da reunião, lido da pasta.</summary>
     /// <param name="projetos">Para o vocabulário do projeto; nulo, fica sem.</param>
+    /// <param name="casa">O nome da empresa de quem grava (<see cref="ConfiguracoesDoApp.NomeDaCasa"/>).</param>
     public static ContextoDaReuniao Contexto(
         string pasta, ResultadoDaTranscricao dados, IEnumerable<string> dominiosDaCasa,
-        Projetos? projetos)
+        Projetos? projetos, string casa = "")
     {
         var vinculo = DadosDaReuniao.Ler(pasta);
         var (convidados, emails) = ConvidadosDaAgenda.Ler(pasta);
@@ -85,6 +86,7 @@ public static class GeracaoDeAta
                 .Where(s => s is { Length: > 0 }).Distinct()!],
             Notas = Notas.SemImagens(Notas.Ler(pasta)),
             Vocabulario = projetos?.Preferencias(cliente ?? "", projeto ?? "")?.InitialPrompt ?? "",
+            Casa = casa,
         };
     }
 
@@ -95,12 +97,13 @@ public static class GeracaoDeAta
     public static async Task<AtaGerada> GerarAsync(
         string pasta, ModeloDeAta tipo, ResultadoDaTranscricao dados, ContextoDaReuniao ctx,
         Motor motor, Action<ProgressoDaAta>? progresso, CancellationToken ct,
-        FormatoDaAta formato = FormatoDaAta.Classico, AbrirSessao? abrir = null)
+        FormatoDaAta formato = FormatoDaAta.Classico, AbrirSessao? abrir = null,
+        string modeloDoRascunho = "")
     {
         // O tipo de formalização tem caminho próprio, e não muda com o formato:
         // ele é o formato do e-mail ao cliente.
         if (tipo.Id == AtaDeFormalizacao.Id && abrir is not null)
-            return await GerarFormalizacaoAsync(pasta, dados, ctx, abrir, progresso, ct);
+            return await GerarFormalizacaoAsync(pasta, dados, ctx, abrir, progresso, ct, modeloDoRascunho);
 
         var roteiro = RoteiroDeFatos.De(dados.Segments);
         string prompt = PromptDeAta.Montar(tipo, ctx, dados.Segments, roteiro, formato);
@@ -110,6 +113,11 @@ public static class GeracaoDeAta
 
         VerificadorDeAta.Conferir(ata, dados.Segments,
             [.. ctx.Convidados.Concat(ctx.Falantes)], roteiro, ctx.Pessoas);
+
+        // Outro tipo por cima de uma formalização: a conferência dela deixa de
+        // ser a fonte do ata.md. Depois do motor, e não antes — uma geração que
+        // falha não pode custar a conferência.
+        ArquivosDaAta.ArquivarConferencia(pasta);
 
         string md = Path.Combine(pasta, "ata.md");
         if (File.Exists(md))
@@ -147,7 +155,8 @@ public static class GeracaoDeAta
     /// </remarks>
     public static async Task<AtaGerada> GerarFormalizacaoAsync(
         string pasta, ResultadoDaTranscricao dados, ContextoDaReuniao ctx,
-        AbrirSessao abrir, Action<ProgressoDaAta>? progresso, CancellationToken ct)
+        AbrirSessao abrir, Action<ProgressoDaAta>? progresso, CancellationToken ct,
+        string modeloDoRascunho = "")
     {
         var turnos = AtaDeFormalizacao.Turnos(dados.Segments);
         string pedido = AtaDeFormalizacao.PedidoDaExtracao(ctx, turnos);
@@ -175,23 +184,16 @@ public static class GeracaoDeAta
             escrita = AtaDeFormalizacao.LerEscrita(await sessao.PerguntarAsync(pedidoDaEscrita, ct));
         }
 
-        var ata = AtaDeFormalizacao.Montar(conferida, escrita, obs, ctx);
+        // O registro é a fonte; ata.md, ata.json e as observações saem dele.
+        var conferencia = Conferencia.DoLocal(conferida, escrita, obs, turnos, ctx, modeloDoRascunho,
+            DateTimeOffset.Now);
+        var nomes = NomesDosLados.De(ctx);
 
         progresso?.Invoke(new ProgressoDaAta("montagem", 0.95, "montando a ata"));
-        string md = Path.Combine(pasta, "ata.md");
-        if (File.Exists(md))
-            File.Copy(md, Path.Combine(pasta, ArquivoAnterior), overwrite: true);
-        await File.WriteAllTextAsync(md, AtaDeFormalizacao.Markdown(ata), ct);
-
-        // A ata vai por e-mail ao cliente: a conferência fica fora dela, sempre.
-        string arquivoObs = Path.Combine(pasta, ArquivoDeObservacoes);
-        if (AtaDeFormalizacao.Observacoes(ata) is { } texto)
-            await File.WriteAllTextAsync(arquivoObs, texto, ct);
-        else if (File.Exists(arquivoObs))
-            File.Delete(arquivoObs);
-
-        await File.WriteAllTextAsync(Path.Combine(pasta, "ata.json"), ata.ParaJson(), ct);
-        return ata;
+        ArquivosDaAta.Arquivar(pasta);
+        conferencia.Salvar(pasta);
+        ArquivosDaAta.Derivar(pasta, conferencia, nomes, manterData: false);
+        return conferencia.ParaAta(nomes);
     }
 
     /// <summary><c>meeting.title</c> do <c>meta.json</c> — o mesmo que a lista mostra.</summary>

@@ -1,3 +1,4 @@
+using MeetingApp.Nucleo;
 using MeetingRecorder.Core;
 using Xunit;
 
@@ -110,5 +111,15 @@ public sealed class ConfiguracoesTests : IDisposable
     {
         new Configuracoes().Salvar(Caminho);
         Assert.False(File.Exists(Caminho + ".tmp"));
+    }
+
+    [Theory]
+    [InlineData("Casa Analytics", "casa.com.br", "Casa Analytics")]
+    [InlineData("  ", "casa.com.br", "Casa")]
+    [InlineData("", "", "")]
+    public void ONomeDaCasaVemDoCampoOuDoPrimeiroDominio(string nome, string dominio, string esperado)
+    {
+        var cfg = new ConfiguracoesDoApp { NomeDaEmpresa = nome, DominiosDaCasa = dominio.Length > 0 ? [dominio] : [] };
+        Assert.Equal(esperado, cfg.NomeDaCasa());
     }
 }

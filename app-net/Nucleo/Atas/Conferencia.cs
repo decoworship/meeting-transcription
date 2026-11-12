@@ -80,6 +80,9 @@ public sealed class ItemDaConferencia
 public sealed record NomesDosLados(string? Cliente, string? Casa)
 {
     public static readonly NomesDosLados Nenhum = new(null, null);
+
+    public static NomesDosLados De(ContextoDaReuniao ctx) =>
+        new(ctx.Cliente is { Length: > 0 } c ? c : null, ctx.Casa.Length > 0 ? ctx.Casa : null);
 }
 
 /// <summary>
@@ -173,6 +176,150 @@ public sealed class Conferencia
         JsonSerializer.Deserialize(
             JsonSerializer.Serialize(Itens, ConferenciaJson.Default.ListItemDaConferencia),
             ConferenciaJson.Default.ListItemDaConferencia) ?? [];
+
+    // ------------------------------------------------------------------ o rascunho local
+
+    /// <summary>
+    /// O registro que a formalização local escreve: o <c>Montar</c> de antes,
+    /// produzindo itens com a prova de cada um.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A ordem: os resolvidos que a escrita devolveu, os pendentes que ela
+    /// devolveu, os a confirmar (a extração local não os produz hoje), e por
+    /// fim <b>o que a escrita deixou de fora</b>, já retirado e com aviso. Não
+    /// dá para distinguir junção de esquecimento, então o item não volta à ata
+    /// sozinho — duplicaria o juntado —, mas fica à mão para a pessoa o trazer
+    /// de volta.
+    /// </para>
+    /// <para>
+    /// <b>A próxima reunião sai da extração, nunca da escrita.</b> A escrita não
+    /// cita fala, e foi onde nasceram em 06/11 "adiada para confirmar a
+    /// presença", "dia 19" e "sexta" — nenhuma dita. Só entra se houver um
+    /// resolvido conferido com esse tema.
+    /// </para>
+    /// </remarks>
+    public static Conferencia DoLocal(
+        AtaDeFormalizacao.Extracao conferida, AtaDeFormalizacao.Escrita escrita, IReadOnlyList<string> obs,
+        IReadOnlyList<AtaDeFormalizacao.Turno> turnos, ContextoDaReuniao ctx, string modelo, DateTimeOffset agora)
+    {
+        var porN = new Dictionary<int, AtaDeFormalizacao.Turno>();
+        foreach (var t in turnos) porN[t.N] = t;
+        List<FalaCitada> Falas(IEnumerable<int> linhas) =>
+            [.. linhas.Where(porN.ContainsKey).Select(n => new FalaCitada
+            {
+                Inicio = porN[n].Inicio, Fim = porN[n].Fim, Falante = porN[n].Falante, Texto = porN[n].Texto,
+            })];
+        static List<AvisoDoItem> Avisos(IEnumerable<AtaDeFormalizacao.Aviso> avisos) =>
+            [.. avisos.Select(a => new AvisoDoItem { Tipo = a.Tipo, Texto = a.Texto })];
+
+        var c = new Conferencia
+        {
+            EscritaPor = "local", Modelo = modelo, CriadaEm = agora.ToString("o"),
+            Abertura = escrita.Abertura.Trim(),
+        };
+        var observacoes = new List<string>(obs);
+        string? proxima = null;
+
+        var vistosR = new HashSet<int>();
+        foreach (var (n, tema, texto) in escrita.Resolvidos)
+        {
+            if (n < 1 || n > conferida.Resolvidos.Count || !vistosR.Add(n)) continue;
+            var origem = conferida.Resolvidos[n - 1];
+            string t = (tema.Trim().Length > 0 ? tema : origem.Tema).Trim().TrimEnd(':');
+            string d = (texto.Trim().Length > 0 ? texto : origem.Decisao).Trim();
+            if (EProximaReuniao(origem.Tema)) { proxima ??= d; continue; }
+            c.Itens.Add(new ItemDaConferencia
+            {
+                Tipo = ItemDaConferencia.Resolvido, Tema = t, Texto = d,
+                Falas = Falas(origem.Linhas), Avisos = Avisos(origem.Avisos),
+            });
+        }
+        if (proxima is null)
+            for (int i = 1; i <= conferida.Resolvidos.Count; i++)
+                if (!vistosR.Contains(i) && EProximaReuniao(conferida.Resolvidos[i - 1].Tema))
+                {
+                    proxima = conferida.Resolvidos[i - 1].Decisao.Trim();
+                    vistosR.Add(i);
+                    break;
+                }
+
+        var vistosP = new HashSet<int>();
+        foreach (var (n, texto) in escrita.Pendentes)
+        {
+            if (n < 1 || n > conferida.Pendentes.Count || !vistosP.Add(n)) continue;
+            var p = conferida.Pendentes[n - 1];
+            c.Itens.Add(Pendente(p, (texto.Trim().Length > 0 ? texto : p.OQue).Trim().TrimEnd('.')));
+        }
+
+        foreach (var a in conferida.AConfirmar)
+            c.Itens.Add(new ItemDaConferencia
+            {
+                Tipo = ItemDaConferencia.AConfirmar, Texto = a.Texto.Trim(), Motivo = a.Motivo.Trim(),
+                Falas = Falas(a.Linhas), Avisos = Avisos(a.Avisos),
+            });
+
+        if (proxima is { Length: > 0 })
+            c.ProximaReuniao = proxima;
+        else if (escrita.ProximaReuniao.Trim() is { Length: > 0 } semFonte)
+            observacoes.Add($"Próxima reunião fora da ata, porque nenhuma fala citada a sustenta: {semFonte}");
+
+        var engolido = new AvisoDoItem { Tipo = "escrita", Texto = "Juntado a outro item ou deixado de fora na escrita." };
+        for (int i = 1; i <= conferida.Resolvidos.Count; i++)
+            if (!vistosR.Contains(i))
+            {
+                var r = conferida.Resolvidos[i - 1];
+                observacoes.Add($"Juntado a outro item ou deixado de fora na escrita: {r.Tema}: {r.Decisao}");
+                c.Itens.Add(new ItemDaConferencia
+                {
+                    Tipo = ItemDaConferencia.Resolvido, Tema = r.Tema.Trim().TrimEnd(':'), Texto = r.Decisao.Trim(),
+                    Falas = Falas(r.Linhas), Avisos = [.. Avisos(r.Avisos), Copia(engolido)],
+                    Revisao = ItemDaConferencia.Retirado,
+                });
+            }
+        for (int i = 1; i <= conferida.Pendentes.Count; i++)
+            if (!vistosP.Contains(i))
+            {
+                var p = conferida.Pendentes[i - 1];
+                observacoes.Add($"Juntado a outro item ou deixado de fora na escrita: {p.OQue}");
+                var item = Pendente(p, p.OQue.Trim().TrimEnd('.'));
+                item.Avisos.Add(Copia(engolido));
+                item.Revisao = ItemDaConferencia.Retirado;
+                c.Itens.Add(item);
+            }
+
+        for (int i = 0; i < c.Itens.Count; i++) c.Itens[i].Id = "i" + (i + 1);
+        c.Observacoes = observacoes;
+        c.Proposta = c.CopiaDosItens();
+        return c;
+
+        ItemDaConferencia Pendente(AtaDeFormalizacao.Pendente p, string texto) => new()
+        {
+            Tipo = ItemDaConferencia.Pendente, Texto = texto, Responsavel = p.Responsavel.Trim(),
+            Prazo = p.Prazo.Trim(), Lado = p.Lado.Length > 0 ? p.Lado : LadoDe(p.Responsavel, ctx),
+            Falas = Falas(p.Linhas), Avisos = Avisos(p.Avisos),
+        };
+    }
+
+    private static AvisoDoItem Copia(AvisoDoItem a) => new() { Tipo = a.Tipo, Texto = a.Texto };
+
+    private static bool EProximaReuniao(string tema) =>
+        AtaDeFormalizacao.SemAcento(tema).Trim().TrimEnd(':').StartsWith("proxima reuniao", StringComparison.Ordinal);
+
+    /// <summary>
+    /// O lado de um responsável: o da pessoa da agenda com esse primeiro nome;
+    /// senão cliente quando o nome é o do cliente; senão não se sabe.
+    /// </summary>
+    private static string LadoDe(string responsavel, ContextoDaReuniao ctx)
+    {
+        string primeiro = AtaDeFormalizacao.SemAcento(responsavel.Trim())
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
+        if (primeiro.Length == 0) return "";
+        var pessoa = ctx.Pessoas.FirstOrDefault(x =>
+            AtaDeFormalizacao.SemAcento(x.Nome).StartsWith(primeiro, StringComparison.Ordinal));
+        if (pessoa is not null) return pessoa.Lado;
+        return AtaDeFormalizacao.SemAcento(ctx.Cliente ?? "").Contains(primeiro) ? "cliente" : "";
+    }
 
     // ------------------------------------------------------------------ a ata
 

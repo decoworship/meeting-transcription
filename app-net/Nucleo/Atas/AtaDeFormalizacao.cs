@@ -496,73 +496,8 @@ public static class AtaDeFormalizacao
     /// </para>
     /// </remarks>
     public static AtaGerada Montar(Extracao conferida, Escrita escrita, IReadOnlyList<string> obs,
-                                   ContextoDaReuniao ctx)
-    {
-        var ata = new AtaGerada { Resumo = escrita.Abertura.Trim() };
-        string? proxima = null;
-
-        var vistosR = new HashSet<int>();
-        foreach (var (n, tema, texto) in escrita.Resolvidos)
-        {
-            if (n < 1 || n > conferida.Resolvidos.Count || !vistosR.Add(n)) continue;
-            var origem = conferida.Resolvidos[n - 1];
-            string t = (tema.Trim().Length > 0 ? tema : origem.Tema).Trim().TrimEnd(':');
-            string d = (texto.Trim().Length > 0 ? texto : origem.Decisao).Trim();
-            if (EProximaReuniao(origem.Tema)) { proxima ??= d; continue; }
-            ata.Decisoes.Add($"{t}: {d}");
-        }
-        if (proxima is null)
-            for (int i = 1; i <= conferida.Resolvidos.Count; i++)
-                if (!vistosR.Contains(i) && EProximaReuniao(conferida.Resolvidos[i - 1].Tema))
-                {
-                    proxima = conferida.Resolvidos[i - 1].Decisao.Trim();
-                    vistosR.Add(i);
-                    break;
-                }
-        var vistosP = new HashSet<int>();
-        foreach (var (n, texto) in escrita.Pendentes)
-        {
-            if (n < 1 || n > conferida.Pendentes.Count || !vistosP.Add(n)) continue;
-            ata.Acoes.Add(Acao(conferida.Pendentes[n - 1], texto, ctx));
-        }
-
-        ata.Observacoes.AddRange(obs);
-        if (proxima is { Length: > 0 })
-            ata.Secoes.Add(new SecaoDaAta { Titulo = "Próxima reunião", Texto = proxima });
-        else if (escrita.ProximaReuniao.Trim() is { Length: > 0 } semFonte)
-            ata.Observacoes.Add($"Próxima reunião fora da ata, porque nenhuma fala citada a sustenta: {semFonte}");
-        // Juntar dois itens é o que a escrita deve fazer, e não dá para
-        // distinguir junção de esquecimento. Então o que não voltou não é
-        // reposto — duplicaria o juntado — mas fica dito, item por item.
-        for (int i = 1; i <= conferida.Resolvidos.Count; i++)
-            if (!vistosR.Contains(i))
-                ata.Observacoes.Add($"Juntado a outro item ou deixado de fora na escrita: "
-                    + $"{conferida.Resolvidos[i - 1].Tema}: {conferida.Resolvidos[i - 1].Decisao}");
-        for (int i = 1; i <= conferida.Pendentes.Count; i++)
-            if (!vistosP.Contains(i))
-                ata.Observacoes.Add($"Juntado a outro item ou deixado de fora na escrita: "
-                    + conferida.Pendentes[i - 1].OQue);
-        return ata;
-    }
-
-    private static bool EProximaReuniao(string tema) =>
-        SemAcento(tema).Trim().TrimEnd(':').StartsWith("proxima reuniao", StringComparison.Ordinal);
-
-    private static AcaoDaAta Acao(Pendente p, string texto, ContextoDaReuniao ctx)
-    {
-        string resp = p.Responsavel.Trim();
-        var pessoa = ctx.Pessoas.FirstOrDefault(x =>
-            resp.Length > 0 && SemAcento(x.Nome).StartsWith(SemAcento(resp).Split(' ')[0], StringComparison.Ordinal));
-        return new AcaoDaAta
-        {
-            Acao = (texto.Trim().Length > 0 ? texto : p.OQue).Trim().TrimEnd('.'),
-            Responsavel = resp,
-            // O prazo que a régua reprovou fica no registro, com aviso, e fora
-            // da ata enquanto ninguém o conferir.
-            Prazo = p.Avisos.Any(a => a.Tipo == "prazo") ? "" : p.Prazo.Trim(),
-            Lado = pessoa?.Lado ?? "nosso",
-        };
-    }
+                                   ContextoDaReuniao ctx) =>
+        Conferencia.DoLocal(conferida, escrita, obs, [], ctx, "", default).ParaAta(NomesDosLados.Nenhum);
 
     /// <summary>O <c>ata.md</c>: as duas listas, no formato do e-mail.</summary>
     public static string Markdown(AtaGerada ata)

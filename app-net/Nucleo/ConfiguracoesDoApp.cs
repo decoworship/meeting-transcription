@@ -355,6 +355,27 @@ public sealed class ConfiguracoesDoApp
 
     [JsonPropertyName("dominios_da_casa")] public List<string> DominiosDaCasa { get; set; } = [];
 
+    /// <summary>
+    /// Como a ata chama a casa quando um pendente nosso não tem nome.
+    /// </summary>
+    /// <remarks>
+    /// O app só sabia os domínios da casa. Vazio, vale o primeiro deles — ver
+    /// <see cref="NomeDaCasa"/>.
+    /// </remarks>
+    [JsonPropertyName("nome_da_empresa")] public string NomeDaEmpresa { get; set; } = "";
+
+    /// <summary>
+    /// <see cref="NomeDaEmpresa"/>, ou o primeiro domínio da casa até o primeiro
+    /// ponto, com a inicial maiúscula (<c>casa.com.br</c> → <c>Casa</c>), ou vazio.
+    /// </summary>
+    public string NomeDaCasa()
+    {
+        if (NomeDaEmpresa.Trim() is { Length: > 0 } nome) return nome;
+        string dominio = DominiosDaCasa.FirstOrDefault(d => d.Trim().Length > 0)?.Trim().TrimStart('@') ?? "";
+        string raiz = dominio.Split('.')[0];
+        return raiz.Length == 0 ? "" : char.ToUpperInvariant(raiz[0]) + raiz[1..];
+    }
+
     /// <summary>O tipo de ata sugerido quando o projeto não tem preferência.</summary>
     [JsonPropertyName("tipo_de_ata_padrao")] public string TipoDeAtaPadrao { get; set; }
         = "cliente-update";

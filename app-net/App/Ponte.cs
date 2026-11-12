@@ -2703,7 +2703,7 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
             try
             {
                 var cfg = ConfiguracoesDoApp.Carregar();
-                var ctx = GeracaoDeAta.Contexto(pasta, dados, cfg.DominiosDaCasa, _projetos);
+                var ctx = GeracaoDeAta.Contexto(pasta, dados, cfg.DominiosDaCasa, _projetos, cfg.NomeDaCasa());
                 var motor = new MotorDeAta(
                     CaminhosDoMotorDeAta.AoLadoDoExecutavel(cfg.ModeloDeAta));
 
@@ -2711,7 +2711,7 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                 {
                     _transcricoes.Progredir(pasta, e.Etapa, e.Fracao, e.Texto);
                     EmpurrarTranscricoes();
-                }, trabalho.Token, cfg.Formato, motor.AbrirSessaoAsync);
+                }, trabalho.Token, cfg.Formato, motor.AbrirSessaoAsync, cfg.ModeloDeAta);
 
                 _transcricoes.Terminar(pasta);
                 Avisar($"Ata pronta: {trabalho.Nome}");
