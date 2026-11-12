@@ -53,15 +53,52 @@ public sealed class AtaDeFormalizacaoTests : IDisposable
     }
 
     [Fact]
-    public void PrazoQueNinguemDisseEApagadoEViraObservacao()
+    public void PrazoQueNinguemDisseFicaComAvisoENaoEApagado()
     {
-        // O defeito que abriu o caminho: "28/10/2026" em todas as pendências.
         var ext = new Extracao([], [new Pendente("Margem por cliente", "Rafael", "28/10/2026", [4])]);
 
         var (conf, obs) = Conferir(ext, Turnos(Reuniao), Ctx());
 
-        Assert.Equal("", conf.Pendentes[0].Prazo);
-        Assert.Contains(obs, o => o.Contains("Prazo apagado") && o.Contains("28/10/2026"));
+        Assert.Equal("28/10/2026", conf.Pendentes[0].Prazo);
+        Assert.Contains(conf.Pendentes[0].Avisos, a => a.Tipo == "prazo" && a.Texto.Contains("28/10/2026"));
+        Assert.Contains(obs, o => o.StartsWith("Prazo fora da ata até ser conferido") && o.Contains("28/10/2026"));
+    }
+
+    [Fact]
+    public void NumeroEResponsavelSemFonteViramAvisoNoItem()
+    {
+        var ext = new Extracao(
+            [new Resolvido("Corte", "700 caixas por mês", [3])],
+            [new Pendente("Margem por cliente", "Zuleica", "", [4])]);
+
+        var (conf, _) = Conferir(ext, Turnos(Reuniao), Ctx());
+
+        Assert.Contains(conf.Resolvidos[0].Avisos, a => a.Tipo == "numero" && a.Texto.Contains("700"));
+        Assert.Contains(conf.Pendentes[0].Avisos, a => a.Tipo == "responsavel" && a.Texto.Contains("Zuleica"));
+    }
+
+    [Fact]
+    public void AConfirmarSemFalaCaiEComFalaFica()
+    {
+        var ext = new Extracao([], [])
+        {
+            AConfirmar = [new AConfirmar("O corte vale para todas as regiões", "ninguém do cliente concordou", [3]),
+                          new AConfirmar("Sem fala", "x", [99])],
+        };
+
+        var (conf, obs) = Conferir(ext, Turnos(Reuniao), Ctx());
+
+        Assert.Single(conf.AConfirmar);
+        Assert.Equal([3], conf.AConfirmar[0].Linhas);
+        Assert.Contains(obs, o => o.StartsWith("Descartado por não citar a fala") && o.Contains("Sem fala"));
+    }
+
+    [Fact]
+    public void OTurnoGuardaOndeAFalaTermina()
+    {
+        var t = Turnos(Reuniao);
+        Assert.Equal(0, t[0].Inicio);
+        Assert.Equal(4, t[0].Fim);   // "Bom dia." (0–2) + "Vamos fechar o corte." (2–4)
     }
 
     [Fact]
@@ -274,7 +311,7 @@ public sealed class AtaDeFormalizacaoTests : IDisposable
         string md = File.ReadAllText(Path.Combine(_pasta, "ata.md"));
         Assert.Contains("- Corte de volume: 500 caixas por mês.", md);
         Assert.Contains("- Margem por cliente: Rafael\n", md.Replace("\r\n", "\n"));
-        Assert.Contains("Prazo apagado", File.ReadAllText(Path.Combine(_pasta, GeracaoDeAta.ArquivoDeObservacoes)));
+        Assert.Contains("Prazo fora da ata até ser conferido", File.ReadAllText(Path.Combine(_pasta, GeracaoDeAta.ArquivoDeObservacoes)));
         Assert.True(File.Exists(Path.Combine(_pasta, "ata.json")));
     }
 
