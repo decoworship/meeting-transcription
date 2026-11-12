@@ -166,3 +166,17 @@ export function escapar(texto) {
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
 }
+
+/**
+ * A ata de formalização de antes da conferência item por item: duas listas em
+ * negrito e nenhum título. Sem `conferencia.json` não há o que conferir — a aba
+ * a mostra como sempre, com o convite para refazer.
+ */
+export function eFormalizacaoAntiga(markdown) {
+  const linhas = (markdown || "").split(/\r?\n/);
+  if (linhas.some((l) => l.startsWith("#"))) return false;
+  return linhas.some((l) => {
+    const t = l.trim();
+    return t === "**Resolvidos em reunião**" || t === "**Pendentes**";
+  });
+}

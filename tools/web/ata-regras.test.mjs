@@ -85,3 +85,10 @@ test("a ata vazia vira só a raiz", () => {
   assert.match(R.htmlParaEmail(""), /^<div style="[^"]*"><\/div>$/);
   assert.match(R.htmlParaEmail(null), /^<div style="[^"]*"><\/div>$/);
 });
+
+test("a formalização de antes da conferência é reconhecida pelo formato", () => {
+  assert.equal(R.eFormalizacaoAntiga("**Resolvidos em reunião**\n\n- a\n"), true);
+  assert.equal(R.eFormalizacaoAntiga("**Pendentes**\n\n- a\n"), true);
+  assert.equal(R.eFormalizacaoAntiga("# Ata\n\n## Pendências\n- [ ] a\n"), false);
+  assert.equal(R.eFormalizacaoAntiga(""), false);
+});
