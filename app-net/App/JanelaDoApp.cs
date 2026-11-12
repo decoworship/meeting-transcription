@@ -348,6 +348,13 @@ internal sealed class JanelaDoApp : IDisposable
                 Ajustar();
                 return IntPtr.Zero;
 
+            // A janela voltou a ter foco: a aba Ata procura a proposta do Claude
+            // (desenho da ata conferida, §8.2). Segue para o tratamento padrão,
+            // que é quem põe o foco no lugar.
+            case Win32.WM_ACTIVATE:
+                if (((long)wParam & 0xFFFF) != 0) _ponte?.JanelaAtivada();
+                break;
+
             case Win32.WM_GETMINMAXINFO:
                 // Abaixo disto a lista de segmentos vira uma coluna ilegível.
                 var limites = Marshal.PtrToStructure<Win32.MINMAXINFO>(lParam);

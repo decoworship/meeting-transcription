@@ -62,6 +62,9 @@ internal sealed class Pedido
     [JsonPropertyName("pessoa")] public string? Pessoa { get; init; }
     [JsonPropertyName("indice")] public int? Indice { get; init; }
 
+    /// <summary>Uma ação da tela de conferência. Ver <c>Nucleo/Atas/RevisaoDaAta.cs</c>.</summary>
+    [JsonPropertyName("mudanca")] public MudancaDaConferencia? Mudanca { get; init; }
+
     /// <summary>
     /// A pendência que a tela marcou: o texto dela confere o índice
     /// (Nucleo/Atas/Pendencias.cs), e <c>feita</c> é o estado novo da caixinha.
@@ -242,6 +245,15 @@ internal sealed class Resposta
 
     /// <summary>A transcrição mudou depois de a ata ter sido escrita.</summary>
     [JsonPropertyName("ata_velha")] public bool AtaVelha { get; init; }
+
+    /// <summary>
+    /// O registro da conferência da formalização, quando existe e se lê. É a
+    /// fonte da ata; o <see cref="Ata"/> é derivado dele.
+    /// </summary>
+    [JsonPropertyName("conferencia")] public Conferencia? Conferencia { get; init; }
+
+    /// <summary>A proposta do Claude esperando um gesto, quando há.</summary>
+    [JsonPropertyName("proposta")] public PropostaResumo? Proposta { get; init; }
     [JsonPropertyName("prefs")] public PreferenciasDoProjeto? Prefs { get; init; }
 
     /// <summary>Os pacotes de modelo com o estado de cada um.</summary>
@@ -653,6 +665,13 @@ internal sealed class AmostraResumo
 /// interpretar: decidir que 3% de conteúdo útil é um problema é regra de
 /// produto, e regra de produto fica de um lado só.
 /// </remarks>
+/// <summary>A proposta do Claude que está na pasta, sem os itens: só para o aviso.</summary>
+internal sealed class PropostaResumo
+{
+    [JsonPropertyName("itens")] public int Itens { get; init; }
+    [JsonPropertyName("criada_em")] public string CriadaEm { get; init; } = "";
+}
+
 internal sealed class GravacaoResumo
 {
     [JsonPropertyName("nome")] public required string Nome { get; init; }
@@ -681,6 +700,9 @@ internal sealed class GravacaoResumo
     /// </summary>
     [JsonPropertyName("tem_ata")] public bool TemAta { get; init; }
     [JsonPropertyName("ata_velha")] public bool AtaVelha { get; init; }
+
+    /// <summary><c>"rascunho"</c>, <c>"conferida"</c>, ou nulo sem conferência.</summary>
+    [JsonPropertyName("ata_estado")] public string? AtaEstado { get; init; }
     [JsonPropertyName("pendencias")] public int Pendencias { get; init; }
     [JsonPropertyName("pendencias_inicio")] public List<string> PendenciasInicio { get; init; } = [];
     [JsonPropertyName("resumo")] public string? Resumo { get; init; }
@@ -990,17 +1012,39 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                 {
                     if (p.Gravacao is not { Length: > 0 } onde)
                         throw new InvalidOperationException("sem gravação");
-                    string caminho = Path.Combine(onde, "ata.md");
-                    Responder(new Resposta
-                    {
-                        Id = p.Id,
-                        Ata = File.Exists(caminho) ? File.ReadAllText(caminho) : null,
-                        // Ata mais velha que a transcrição significa que alguém
-                        // corrigiu o texto depois — e a ata ficou desatualizada
-                        // sem ninguém avisar.
-                        AtaVelha = EstadoDaAta.EstaVelha(onde),
-                        Observacoes = GeracaoDeAta.LerObservacoes(onde),
-                    });
+                    Responder(RespostaDaAta(p.Id, onde));
+                    break;
+                }
+
+                // A conferência da formalização: toda a regra mora em
+                // Nucleo/Atas/RevisaoDaAta.cs, onde a suíte alcança. Aqui só
+                // se repassa, e se devolve a ata como a op "ata".
+                case "conferencia":
+                {
+                    if (p.Gravacao is not { Length: > 0 } onde)
+                        throw new InvalidOperationException("sem gravação");
+                    RevisaoDaAta.AplicarNaPasta(onde,
+                        p.Mudanca ?? throw new InvalidOperationException("sem mudança"),
+                        Nomes(onde), DateTimeOffset.Now);
+                    Responder(RespostaDaAta(p.Id, onde));
+                    break;
+                }
+
+                case "usar-proposta":
+                {
+                    if (p.Gravacao is not { Length: > 0 } onde)
+                        throw new InvalidOperationException("sem gravação");
+                    RevisaoDaAta.UsarProposta(onde, Nomes(onde));
+                    Responder(RespostaDaAta(p.Id, onde));
+                    break;
+                }
+
+                case "descartar-proposta":
+                {
+                    if (p.Gravacao is not { Length: > 0 } onde)
+                        throw new InvalidOperationException("sem gravação");
+                    RevisaoDaAta.DescartarProposta(onde);
+                    Responder(RespostaDaAta(p.Id, onde));
                     break;
                 }
 
@@ -3169,6 +3213,39 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
         responder(JsonSerializer.Serialize(r, PonteJson.Default.Resposta));
 
     /// <summary>
+    /// A janela do app voltou a ter foco. A aba Ata procura a proposta do
+    /// Claude nessa hora — é o que acontece quando a pessoa sai do Claude
+    /// Desktop e volta. O app não vigia o disco.
+    /// </summary>
+    public void JanelaAtivada() => Responder(new Resposta { Id = 0, Tipo = "janela" });
+
+    /// <summary>
+    /// O que a op <c>ata</c> devolve, e as da conferência também: a ata, o
+    /// registro e a proposta que espera um gesto.
+    /// </summary>
+    private static Resposta RespostaDaAta(int id, string pasta)
+    {
+        string caminho = Path.Combine(pasta, "ata.md");
+        var proposta = Conferencia.LerProposta(pasta);
+        return new Resposta
+        {
+            Id = id,
+            Ata = File.Exists(caminho) ? File.ReadAllText(caminho) : null,
+            // Ata mais velha que a transcrição significa que alguém corrigiu o
+            // texto depois — e a ata ficou desatualizada sem ninguém avisar.
+            AtaVelha = EstadoDaAta.EstaVelha(pasta),
+            Observacoes = GeracaoDeAta.LerObservacoes(pasta),
+            Conferencia = Conferencia.Ler(pasta),
+            Proposta = proposta is null ? null
+                : new PropostaResumo { Itens = proposta.Itens.Count, CriadaEm = proposta.CriadaEm },
+        };
+    }
+
+    /// <summary>Como a ata chama cada lado quando o pendente não tem nome.</summary>
+    private static NomesDosLados Nomes(string pasta) =>
+        new(DadosDaReuniao.Ler(pasta).Cliente, ConfiguracoesDoApp.Carregar().NomeDaCasa());
+
+    /// <summary>
     /// Um balão da bandeja, e nunca uma exceção que suba.
     /// </summary>
     /// <remarks>
@@ -3281,6 +3358,7 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
             Nomes = nomes,
             TemAta = ata.Existe,
             AtaVelha = ata.Velha,
+            AtaEstado = ata.Conferencia,
             Pendencias = ata.Pendencias,
             PendenciasInicio = [.. ata.PrimeirasPendencias],
             Resumo = ata.Resumo,

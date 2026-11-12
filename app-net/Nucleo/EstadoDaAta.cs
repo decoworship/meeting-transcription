@@ -22,6 +22,18 @@ public sealed record EstadoDaAta(bool Existe, bool Velha, int Pendencias,
                                  IReadOnlyList<string> PrimeirasPendencias, string? Resumo)
 {
     /// <summary>Quanto do resumo a lista mostra. O resto está na ata.</summary>
+    /// <summary>
+    /// O estado da conferência da formalização: <c>"rascunho"</c>,
+    /// <c>"conferida"</c>, ou nulo quando a ata não tem <c>conferencia.json</c>
+    /// legível.
+    /// </summary>
+    /// <remarks>
+    /// Propriedade, e não parâmetro posicional, para não mudar quem constrói o
+    /// registro. Um <c>conferencia.json</c> quebrado dá nulo, e a reunião não
+    /// some da lista.
+    /// </remarks>
+    public string? Conferencia { get; init; }
+
     public const int TamanhoDoResumo = 280;
 
     /// <summary>Quantas pendências o painel da lista mostra.</summary>
@@ -43,11 +55,17 @@ public sealed record EstadoDaAta(bool Existe, bool Velha, int Pendencias,
         {
             // Existe e não se lê agora. A lista diz que há ata; abrir mostra o
             // erro de verdade, na hora em que ele importa.
-            return new(true, EstaVelha(pasta), 0, [], null);
+            return new(true, EstaVelha(pasta), 0, [], null)
+            {
+                Conferencia = Atas.Conferencia.EstadoNoDisco(pasta),
+            };
         }
 
         return new(true, EstaVelha(pasta), ContarPendencias(texto),
-                   PrimeirasAbertas(texto), ExtrairResumo(texto));
+                   PrimeirasAbertas(texto), ExtrairResumo(texto))
+        {
+            Conferencia = Atas.Conferencia.EstadoNoDisco(pasta),
+        };
     }
 
     /// <summary>

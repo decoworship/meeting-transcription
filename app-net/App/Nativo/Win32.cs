@@ -48,6 +48,9 @@ internal static partial class Win32
     internal const uint WM_CONTEXTMENU = 0x007B;
 
     internal const uint WM_SIZE = 0x0005;
+
+    /// <summary>A janela ganhou ou perdeu o foco; a palavra baixa do wParam é zero quando perdeu.</summary>
+    internal const uint WM_ACTIVATE = 0x0006;
     internal const uint WM_GETMINMAXINFO = 0x0024;
 
     internal const uint WS_OVERLAPPEDWINDOW = 0x00CF0000;
