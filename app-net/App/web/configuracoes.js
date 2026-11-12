@@ -1425,6 +1425,26 @@ function abaAtas(config, gravar, tipos) {
       controle: grupo,
     }),
   ));
+
+  // Como a ata de formalização diz "nós" num pendente que ninguém assumiu pelo
+  // nome: a responsabilidade fica, e o lado sai pelo nome da empresa. O app só
+  // sabia os domínios da casa (Ajustes › Agenda); vazio, o núcleo usa o primeiro
+  // deles (ConfiguracoesDoApp.NomeDaCasa).
+  const empresa = document.createElement("input");
+  empresa.className = "aa-entrada";
+  empresa.id = "nome-da-empresa";
+  empresa.value = config.nome_da_empresa ?? "";
+  empresa.setAttribute("aria-label", "Nome da sua empresa");
+  empresa.addEventListener("change", () => gravar({ nome_da_empresa: empresa.value.trim() }));
+  painel.appendChild(secaoDeAjustes("Sua empresa",
+    ajuste({
+      titulo: "Nome da sua empresa",
+      linha: "Aparece na ata quando uma pendência é do seu lado e ninguém foi nomeado. "
+        + "Vazio, vale o primeiro domínio da casa.",
+      controle: empresa, largo: true,
+    }),
+  ));
+
   painel.appendChild(secaoDeModelos(tipos));
   return painel;
 }
