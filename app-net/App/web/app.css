@@ -2462,6 +2462,125 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
   .ata__topo { grid-template-columns: 1fr; align-items: stretch; }
 }
 
+/* ───── A conferência da ata de formalização (conferencia.js) ─────
+ * Item por item, com a fala de onde saiu. Só tokens do tema: a tela tem que
+ * ficar certa no claro e no escuro sem uma cor escrita à mão. */
+.conferencia { display: grid; gap: var(--espaco-3); max-width: 68ch; }
+.conferencia__topo { display: grid; gap: var(--espaco-3); }
+.conferencia__cabeca { display: flex; align-items: center; gap: var(--espaco-2); flex-wrap: wrap; }
+.conferencia__estado { margin: 0 auto 0 0; font-size: var(--texto-pequeno); color: var(--cor-texto-suave); }
+.conferencia__andamento {
+  height: 6px; border-radius: var(--raio-pilula); background: var(--cor-superficie-2); overflow: hidden;
+}
+.conferencia__andamento i { display: block; height: 100%; background: var(--cor-sucesso); transition: width var(--transicao); }
+.conferencia__filtros { display: flex; flex-wrap: wrap; gap: var(--espaco-2); }
+.conferencia__filtro {
+  font: inherit; font-size: var(--texto-pequeno); color: var(--cor-texto); cursor: pointer;
+  border: 1px solid var(--cor-borda-forte); background: transparent;
+  border-radius: var(--raio-pilula); padding: 3px var(--espaco-3);
+}
+.conferencia__filtro b { font-variant-numeric: tabular-nums; }
+.conferencia__filtro[aria-pressed="true"] {
+  background: var(--cor-acao-suave); border-color: var(--cor-acao); color: var(--cor-acao); font-weight: 600;
+}
+.conferencia__filtro:focus-visible { outline: none; box-shadow: var(--anel-foco); }
+.conferencia__bloqueios { margin: var(--espaco-2) 0 0; padding-left: var(--espaco-4); }
+
+.conferencia__proposta {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--espaco-2) var(--espaco-3);
+  padding: var(--espaco-3) var(--espaco-4); margin-bottom: var(--espaco-3);
+  border: 1px solid var(--cor-borda); border-radius: var(--raio-medio); background: var(--cor-info-bg);
+}
+.conferencia__proposta p { margin: 0 auto 0 0; flex: 1; min-width: 16rem; }
+
+.conferencia__grupo { display: grid; gap: var(--espaco-2); }
+.conferencia__grupo-cabeca { display: flex; align-items: baseline; gap: var(--espaco-2); margin-top: var(--espaco-3); }
+.conferencia__grupo-cabeca h3 {
+  margin: 0; font-size: var(--texto-pequeno); letter-spacing: .06em; text-transform: uppercase;
+  color: var(--cor-texto-suave); font-weight: 700;
+}
+.conferencia__grupo-cabeca span,
+.conferencia__dica { font-size: var(--texto-pequeno); color: var(--cor-texto-suave); margin: 0; }
+
+.conferencia__item {
+  display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: var(--espaco-1) var(--espaco-3);
+  padding: var(--espaco-3) var(--espaco-4);
+  border: 1px solid var(--cor-borda); border-radius: var(--raio-medio); background: var(--cor-superficie);
+}
+.conferencia__item--atencao { border-color: var(--cor-atencao); }
+.conferencia__item--visto { background: transparent; }
+.conferencia__item--retirado { background: transparent; border-style: dashed; }
+.conferencia__marca {
+  width: 22px; height: 22px; margin-top: 1px; border-radius: 50%;
+  border: 1.5px solid var(--cor-borda-controle);
+  display: grid; place-items: center; font-size: var(--texto-pequeno); font-weight: 700; color: var(--cor-texto-invertido);
+}
+.conferencia__item--visto .conferencia__marca { background: var(--cor-sucesso); border-color: var(--cor-sucesso); }
+.conferencia__item--retirado .conferencia__marca { border-style: dashed; }
+.conferencia__resto { display: grid; gap: var(--espaco-2); min-width: 0; }
+.conferencia__texto { margin: 0; color: var(--cor-texto-forte); overflow-wrap: anywhere; }
+.conferencia__item--retirado .conferencia__texto { text-decoration: line-through; color: var(--cor-texto-suave); }
+.conferencia__lado {
+  display: inline-block; margin-left: var(--espaco-2); padding: 0 var(--espaco-2); vertical-align: 1px;
+  border-radius: var(--raio-pilula); font-size: var(--texto-rotulo); font-weight: 600;
+  background: var(--cor-superficie-2); color: var(--cor-texto-suave);
+}
+.conferencia__lado--cliente { background: var(--cor-destaque-bg); color: var(--cor-destaque-texto); }
+.conferencia__etiqueta { margin: 0; font-size: var(--texto-rotulo); color: var(--cor-texto-suave); }
+.conferencia__motivo { margin: 0; font-size: var(--texto-pequeno); color: var(--cor-texto-suave); font-style: italic; }
+.conferencia__aviso {
+  justify-self: start; margin: 0; padding: 4px var(--espaco-3); border-radius: var(--raio-pequeno);
+  font-size: var(--texto-pequeno); color: var(--cor-atencao); background: var(--cor-atencao-bg);
+}
+.conferencia__fala {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--espaco-2); align-items: start;
+  padding: 2px 0 2px var(--espaco-3); border-left: 3px solid var(--cor-borda-forte);
+  font-size: var(--texto-pequeno); color: var(--cor-texto-suave);
+}
+.conferencia__dito { overflow-wrap: anywhere; }
+.conferencia__dito q { color: var(--cor-texto); }
+.conferencia__quem { font-weight: 600; color: var(--cor-texto); font-variant-numeric: tabular-nums; }
+.conferencia__ver-tudo {
+  font: inherit; font-size: var(--texto-rotulo); color: var(--cor-acao); background: none; border: 0;
+  padding: 0; cursor: pointer; text-decoration: underline;
+}
+.conferencia__ouvir {
+  font: inherit; font-size: var(--texto-rotulo); font-weight: 600; white-space: nowrap; cursor: pointer;
+  color: var(--cor-acao); background: var(--cor-superficie);
+  border: 1px solid var(--cor-borda-forte); border-radius: var(--raio-pilula); padding: 2px var(--espaco-3);
+}
+.conferencia__ouvir:hover { background: var(--cor-acao-suave); }
+.conferencia__ouvir:focus-visible, .conferencia__ver-tudo:focus-visible { outline: none; box-shadow: var(--anel-foco); }
+.conferencia__acoes { display: flex; flex-wrap: wrap; gap: var(--espaco-1); }
+
+.conferencia__editor { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--espaco-2); }
+.conferencia__extra .conferencia__editor { display: grid; margin-top: var(--espaco-2); }
+.conferencia__editor label { display: grid; gap: 2px; font-size: var(--texto-rotulo); color: var(--cor-texto-suave); }
+.conferencia__editor label[hidden] { display: none; }
+.conferencia__editor input, .conferencia__editor select, .conferencia__editor textarea {
+  font: inherit; font-size: var(--texto-pequeno); color: var(--cor-texto); width: 100%; box-sizing: border-box;
+  background: var(--cor-superficie); border: 1px solid var(--cor-borda-controle);
+  border-radius: var(--raio-pequeno); padding: 6px var(--espaco-2);
+}
+.conferencia__editor textarea { resize: vertical; min-height: 3.2em; }
+.conferencia__editor .aa-btn { justify-self: start; }
+.conferencia__largo { grid-column: 1 / -1; }
+
+.conferencia__mais {
+  font: inherit; font-size: var(--texto-pequeno); font-weight: 600; color: var(--cor-acao); cursor: pointer;
+  width: 100%; padding: var(--espaco-2); background: transparent;
+  border: 1px dashed var(--cor-borda-forte); border-radius: var(--raio-medio);
+}
+.conferencia__mais:hover { background: var(--cor-acao-suave); }
+.conferencia__mais:focus-visible { outline: none; box-shadow: var(--anel-foco); }
+.conferencia__proxima { margin: var(--espaco-2) 0 0; }
+.conferencia__extra summary { cursor: pointer; font-size: var(--texto-pequeno); color: var(--cor-texto-suave); }
+.conferencia__observacoes { margin: var(--espaco-2) 0 0; padding-left: var(--espaco-4); font-size: var(--texto-pequeno); }
+
+@media (max-width: 620px) {
+  .conferencia__editor { grid-template-columns: 1fr; }
+}
+
 /* A bolinha do Gravador é vermelha: é a cor que o app inteiro usa para "está
  * gravando", do ícone da bandeja ao ponto da tela do Gravador. Usar a cor de
  * ação aqui faria o usuário traduzir duas linguagens para o mesmo fato. */

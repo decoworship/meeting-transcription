@@ -51,7 +51,9 @@ export function telaDaReuniao(g, dados, { cabecalho, tela, aba = "transcricao", 
   const rotulos = {
     transcricao: ["Transcrição", String(dados.segments.length)],
     video: ["Vídeo", null],
-    ata: ["Ata", g.tem_ata ? rotuloDePendencias(g.pendencias) : null],
+    // A ata em rascunho diz isso no selo: é o que lembra de conferir antes de
+    // mandar. Conferida, ou sem conferência, a contagem de pendências de sempre.
+    ata: ["Ata", g.ata_estado === "rascunho" ? "rascunho" : g.tem_ata ? rotuloDePendencias(g.pendencias) : null],
     notas: ["Notas", null],
   };
 
@@ -114,7 +116,19 @@ export function telaDaReuniao(g, dados, { cabecalho, tela, aba = "transcricao", 
     // barra é a reunião, e não a aba.
     transcricao: (p) => telaDeRevisao(g, dados, { cabecalho: () => {}, tela: p, aoRefazer, aoApagar }),
     video: (p) => { video = painelDoVideo(g, dados); p.appendChild(video.raiz); },
-    ata: (p) => montarAta(p, g, { aoContar: (n) => contar(abas.get("ata").botao, rotuloDePendencias(n)) }),
+    ata: (p) => {
+      // Os dois chamam a cada leitura; o estado vem antes e manda quando é rascunho.
+      let estado = g.ata_estado ?? null;
+      const botao = () => abas.get("ata").botao;
+      return montarAta(p, g, {
+        aoContar: (n) => { if (estado !== "rascunho") contar(botao(), rotuloDePendencias(n)); },
+        aoMudarEstado: (e) => {
+          estado = e;
+          g.ata_estado = e;
+          contar(botao(), e === "rascunho" ? "rascunho" : null);
+        },
+      });
+    },
     notas: (p) => p.appendChild(blocoDeNotas(g.caminho, { linhas: 18, aoTocar: (s) => ouvir(g, s).catch(() => {}) }).raiz),
   };
 

@@ -254,6 +254,12 @@ internal sealed class Resposta
 
     /// <summary>A proposta do Claude esperando um gesto, quando há.</summary>
     [JsonPropertyName("proposta")] public PropostaResumo? Proposta { get; init; }
+
+    /// <summary>
+    /// Como a ata chama cada lado sem nome — para a tela mostrar a linha do
+    /// item como ela sai no <c>ata.md</c>. Só quando há <see cref="Conferencia"/>.
+    /// </summary>
+    [JsonPropertyName("nomes")] public NomesResumo? Nomes { get; init; }
     [JsonPropertyName("prefs")] public PreferenciasDoProjeto? Prefs { get; init; }
 
     /// <summary>Os pacotes de modelo com o estado de cada um.</summary>
@@ -670,6 +676,12 @@ internal sealed class PropostaResumo
 {
     [JsonPropertyName("itens")] public int Itens { get; init; }
     [JsonPropertyName("criada_em")] public string CriadaEm { get; init; } = "";
+}
+
+internal sealed class NomesResumo
+{
+    [JsonPropertyName("cliente")] public string? Cliente { get; init; }
+    [JsonPropertyName("casa")] public string? Casa { get; init; }
 }
 
 internal sealed class GravacaoResumo
@@ -3227,6 +3239,8 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
     {
         string caminho = Path.Combine(pasta, "ata.md");
         var proposta = Conferencia.LerProposta(pasta);
+        var conferencia = Conferencia.Ler(pasta);
+        var nomes = conferencia is null ? null : Nomes(pasta);
         return new Resposta
         {
             Id = id,
@@ -3235,7 +3249,8 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
             // texto depois — e a ata ficou desatualizada sem ninguém avisar.
             AtaVelha = EstadoDaAta.EstaVelha(pasta),
             Observacoes = GeracaoDeAta.LerObservacoes(pasta),
-            Conferencia = Conferencia.Ler(pasta),
+            Conferencia = conferencia,
+            Nomes = nomes is null ? null : new NomesResumo { Cliente = nomes.Cliente, Casa = nomes.Casa },
             Proposta = proposta is null ? null
                 : new PropostaResumo { Itens = proposta.Itens.Count, CriadaEm = proposta.CriadaEm },
         };
