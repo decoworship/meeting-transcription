@@ -378,7 +378,10 @@ public sealed class Conferencia
         if (primeiro.Length == 0) return "";
         var pessoa = ctx.Pessoas.FirstOrDefault(x =>
             AtaDeFormalizacao.SemAcento(x.Nome).StartsWith(primeiro, StringComparison.Ordinal));
-        if (pessoa is not null) return pessoa.Lado;
+        // Pessoa.Lado diz "nosso" quando o domínio não é conhecido — bom para a
+        // ata de antes, que não tinha como perguntar. Aqui o lado vazio é o que
+        // leva a pessoa a decidir: concluir não passa sem ele.
+        if (pessoa is not null) return pessoa.DaCasa switch { true => "nosso", false => "cliente", null => "" };
         return AtaDeFormalizacao.SemAcento(ctx.Cliente ?? "").Contains(primeiro) ? "cliente" : "";
     }
 

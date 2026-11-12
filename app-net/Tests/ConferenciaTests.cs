@@ -183,4 +183,24 @@ public sealed class ConferenciaTests : IDisposable
         Assert.Equal(antes, File.GetLastWriteTimeUtc(md));
         Assert.StartsWith("**Resolvidos em reunião**", File.ReadAllText(md));
     }
+
+    [Fact]
+    public void PessoaDeLadoDesconhecidoDeixaOPendenteSemLado()
+    {
+        // Sem e-mail na agenda não se sabe o lado, e a ata não inventa um: o
+        // pendente fica sem lado, e é isso que impede concluir sem a pessoa ver.
+        var ctx = FormalizacaoDeExemplo.Contexto() with
+        {
+            Pessoas = [new Pessoa("Carla Nunes", null, null)],
+        };
+        var turnos = AtaDeFormalizacao.Turnos(FormalizacaoDeExemplo.Segmentos());
+        var (conf, obs) = AtaDeFormalizacao.Conferir(
+            AtaDeFormalizacao.LerExtracao(FormalizacaoDeExemplo.Extracao), turnos, ctx);
+
+        var c = Conferencia.DoLocal(conf, AtaDeFormalizacao.LerEscrita(FormalizacaoDeExemplo.Escrita), obs, turnos,
+            ctx, "", DateTimeOffset.Parse("2026-10-21T12:10:00-03:00"));
+
+        Assert.Equal(("Carla", ""), (c.Itens[1].Responsavel, c.Itens[1].Lado));
+        Assert.Contains(RevisaoDaAta.Bloqueios(c), b => b.Contains("Margem por cliente") && b.Contains("sem lado"));
+    }
 }
