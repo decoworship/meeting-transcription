@@ -301,6 +301,67 @@ public sealed class Conferencia
         };
     }
 
+    /// <summary>
+    /// A proposta que o Claude escreve pelo MCP, já passada pela conferência
+    /// automática: os textos como vieram, na ordem resolvidos, pendentes, a
+    /// confirmar.
+    /// </summary>
+    /// <remarks>
+    /// As falas são resolvidas aqui em tempo e texto: gravada, a proposta não
+    /// depende mais da numeração das linhas, que anda quando alguém corrige a
+    /// transcrição.
+    /// </remarks>
+    public static Conferencia DoClaude(
+        AtaDeFormalizacao.Extracao conferida, IReadOnlyList<string> obs,
+        IReadOnlyList<AtaDeFormalizacao.Turno> turnos, string abertura, DateTimeOffset agora)
+    {
+        var porN = new Dictionary<int, AtaDeFormalizacao.Turno>();
+        foreach (var t in turnos) porN[t.N] = t;
+        List<FalaCitada> Falas(IEnumerable<int> linhas) =>
+            [.. linhas.Where(porN.ContainsKey).Select(n => new FalaCitada
+            {
+                Inicio = porN[n].Inicio, Fim = porN[n].Fim, Falante = porN[n].Falante, Texto = porN[n].Texto,
+            })];
+        static List<AvisoDoItem> Avisos(IEnumerable<AtaDeFormalizacao.Aviso> avisos) =>
+            [.. avisos.Select(a => new AvisoDoItem { Tipo = a.Tipo, Texto = a.Texto })];
+
+        var c = new Conferencia
+        {
+            EscritaPor = "claude", Modelo = "", CriadaEm = agora.ToString("o"), Abertura = abertura.Trim(),
+            Observacoes = [.. obs],
+        };
+        foreach (var r in conferida.Resolvidos)
+        {
+            if (EProximaReuniao(r.Tema) && c.ProximaReuniao.Length == 0)
+            {
+                c.ProximaReuniao = r.Decisao.Trim();
+                continue;
+            }
+            c.Itens.Add(new ItemDaConferencia
+            {
+                Tipo = ItemDaConferencia.Resolvido, Tema = r.Tema.Trim().TrimEnd(':'), Texto = r.Decisao.Trim(),
+                Falas = Falas(r.Linhas), Avisos = Avisos(r.Avisos),
+            });
+        }
+        foreach (var p in conferida.Pendentes)
+            c.Itens.Add(new ItemDaConferencia
+            {
+                Tipo = ItemDaConferencia.Pendente, Texto = p.OQue.Trim(), Responsavel = p.Responsavel.Trim(),
+                Prazo = p.Prazo.Trim(), Lado = p.Lado.Trim() is "nosso" or "cliente" ? p.Lado.Trim() : "",
+                Falas = Falas(p.Linhas), Avisos = Avisos(p.Avisos),
+            });
+        foreach (var a in conferida.AConfirmar)
+            c.Itens.Add(new ItemDaConferencia
+            {
+                Tipo = ItemDaConferencia.AConfirmar, Texto = a.Texto.Trim(), Motivo = a.Motivo.Trim(),
+                Falas = Falas(a.Linhas), Avisos = Avisos(a.Avisos),
+            });
+
+        for (int i = 0; i < c.Itens.Count; i++) c.Itens[i].Id = "i" + (i + 1);
+        c.Proposta = c.CopiaDosItens();
+        return c;
+    }
+
     private static AvisoDoItem Copia(AvisoDoItem a) => new() { Tipo = a.Tipo, Texto = a.Texto };
 
     private static bool EProximaReuniao(string tema) =>

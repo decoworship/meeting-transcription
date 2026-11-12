@@ -181,6 +181,34 @@ public static class RevisaoDaAta
         return c;
     }
 
+    /// <summary>
+    /// A proposta do Claude vira o rascunho: o que havia é arquivado, e o
+    /// arquivo da proposta some.
+    /// </summary>
+    /// <remarks>
+    /// É o gesto da pessoa, no app. O processo do MCP só escreve a proposta;
+    /// nada do que a pessoa já tem muda sem isto (desenho, §8.2). Escreve data
+    /// nova no <c>ata.md</c>: é uma ata nova.
+    /// </remarks>
+    public static Conferencia UsarProposta(string pasta, NomesDosLados nomes)
+    {
+        var proposta = Conferencia.LerProposta(pasta)
+            ?? throw new InvalidOperationException("não há proposta do Claude para esta reunião");
+        // A proposta nasce rascunho, diga o arquivo o que disser: só a pessoa conclui.
+        proposta.Estado = Conferencia.Rascunho;
+        proposta.ComecouEm = proposta.ConcluidaEm = null;
+        proposta.Envios = [];
+        ArquivosDaAta.Arquivar(pasta);
+        proposta.Salvar(pasta);
+        ArquivosDaAta.Derivar(pasta, proposta, nomes, manterData: false);
+        File.Delete(Path.Combine(pasta, Conferencia.ArquivoDaProposta));
+        return proposta;
+    }
+
+    /// <summary>Apaga a proposta, e não reclama se ela não existe.</summary>
+    public static void DescartarProposta(string pasta) =>
+        File.Delete(Path.Combine(pasta, Conferencia.ArquivoDaProposta));
+
     private static ItemDaConferencia Item(Conferencia c, string? id) =>
         c.Itens.FirstOrDefault(i => id is not null && i.Id == id)
         ?? throw new InvalidOperationException("este item não existe mais — a ata mudou; abra a ata de novo");

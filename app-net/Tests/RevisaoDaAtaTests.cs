@@ -127,4 +127,52 @@ public sealed class RevisaoDaAtaTests : IDisposable
         Assert.Equal(File.ReadAllText(Path.Combine(_pasta, "ata.md")), File.ReadAllText(Path.Combine(_pasta, "ata-email.md")));
         Assert.Equal("a que foi antes\n", File.ReadAllText(Path.Combine(_pasta, "ata-email.anterior.md")));
     }
+
+    [Fact]
+    public void APropostaDoClaudeTrazOsTresGruposEOMotivo()
+    {
+        var turnos = AtaDeFormalizacao.Turnos(FormalizacaoDeExemplo.Segmentos());
+        var ext = new AtaDeFormalizacao.Extracao(
+            [new("Corte de volume", "500 caixas por mês.", [3]), new("Próxima reunião", "quinta, 23/10", [10])],
+            [new("Margem por cliente", "Carla", "hoje", [4, 7]) { Lado = "cliente" },
+             new("Lista das lojas novas", "", "", [9]) { Lado = "talvez" }])
+        {
+            AConfirmar = [new("O cálculo usa a média de três meses", "é uma explicação de como funciona hoje", [8])],
+        };
+
+        var c = Conferencia.DoClaude(ext, [], turnos, "", T0);
+
+        Assert.Equal(["resolvido", "pendente", "pendente", "a_confirmar"], c.Itens.Select(i => i.Tipo));
+        Assert.Equal(2, c.Itens[1].Falas.Count);
+        Assert.Equal("", c.Itens[2].Lado);                       // valor de fora não entra
+        Assert.Equal("é uma explicação de como funciona hoje", c.Itens[3].Motivo);
+        Assert.Equal(("quinta, 23/10", "claude"), (c.ProximaReuniao, c.EscritaPor));
+    }
+
+    [Fact]
+    public void UsarAPropostaArquivaOQueHaviaESomeComOArquivo()
+    {
+        var atual = ConferenciaTests.Exemplo();
+        atual.Estado = "conferida";
+        atual.Salvar(_pasta);
+        ArquivosDaAta.Derivar(_pasta, atual, Nomes, manterData: false);
+        var proposta = ConferenciaTests.Exemplo();
+        proposta.EscritaPor = "claude";
+        proposta.Itens.RemoveAt(4);
+        proposta.SalvarComoProposta(_pasta);
+
+        var usada = RevisaoDaAta.UsarProposta(_pasta, Nomes);
+
+        Assert.Equal(("claude", "rascunho", 4), (usada.EscritaPor, usada.Estado, usada.Itens.Count));
+        Assert.Equal("conferida", Conferencia.Ler(_pasta, Conferencia.ArquivoAnterior)!.Estado);
+        Assert.True(File.Exists(Path.Combine(_pasta, "ata.anterior.md")));
+        Assert.False(File.Exists(Path.Combine(_pasta, Conferencia.ArquivoDaProposta)));
+    }
+
+    [Fact]
+    public void SemPropostaUsarRecusaEDescartarNaoReclama()
+    {
+        Assert.Throws<InvalidOperationException>(() => RevisaoDaAta.UsarProposta(_pasta, Nomes));
+        RevisaoDaAta.DescartarProposta(_pasta);
+    }
 }
