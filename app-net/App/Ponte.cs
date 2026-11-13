@@ -3281,6 +3281,11 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
     {
         if (!Directory.Exists(pastaDasGravacoes)) return [];
 
+        // As pendências da formalização conferida são do projeto: a que uma
+        // reunião posterior fechou deixa de contar na de origem. Uma leitura por
+        // listagem, e não por linha. Ver Nucleo/Projeto/LeitorDoProjeto.cs.
+        var abertas = MeetingApp.Nucleo.Projeto.LeitorDoProjeto.AbertasPorReuniao(pastaDasGravacoes);
+
         var lista = new List<GravacaoResumo>();
         foreach (string pasta in Directory.EnumerateDirectories(pastaDasGravacoes))
         {
@@ -3289,7 +3294,7 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
 
             try
             {
-                lista.Add(LerResumo(pasta, meta));
+                lista.Add(LerResumo(pasta, meta, abertas));
             }
             catch (Exception)
             {
@@ -3299,7 +3304,8 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
         return [.. lista.OrderByDescending(g => g.Nome)];
     }
 
-    private static GravacaoResumo LerResumo(string pasta, string caminhoMeta)
+    private static GravacaoResumo LerResumo(string pasta, string caminhoMeta,
+                                            IReadOnlyDictionary<string, int>? abertas = null)
     {
         using var doc = JsonDocument.Parse(File.ReadAllText(caminhoMeta));
         var raiz = doc.RootElement;
@@ -3374,7 +3380,8 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
             TemAta = ata.Existe,
             AtaVelha = ata.Velha,
             AtaEstado = ata.Conferencia,
-            Pendencias = ata.Pendencias,
+            Pendencias = abertas is not null && abertas.TryGetValue(Path.GetFileName(pasta), out int doProjeto)
+                ? doProjeto : ata.Pendencias,
             PendenciasInicio = [.. ata.PrimeirasPendencias],
             Resumo = ata.Resumo,
             NotasInicio = Notas.Inicio(pasta),
