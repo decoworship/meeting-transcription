@@ -3102,3 +3102,17 @@ textarea.modelos-ata__texto {
   .projeto__lados { grid-template-columns: 1fr; }
   .projeto__form { grid-template-columns: 1fr; }
 }
+
+/* A ligação com o projeto e a data do prazo, na conferência (passo 2). */
+.conferencia__liga, .conferencia__prazo {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--espaco-1) var(--espaco-2); margin: 0;
+  font-size: var(--texto-pequeno); color: var(--cor-texto-suave);
+}
+.conferencia__liga--proposta { color: var(--cor-acao); }
+.conferencia__liga.conferencia__editor { display: grid; }
+.conferencia__prazo input { font: inherit; font-size: var(--texto-pequeno); color: var(--cor-texto);
+  background: var(--cor-superficie); border: 1px solid var(--cor-borda-controle); border-radius: var(--raio-pequeno); padding: 4px var(--espaco-2); }
+.conferencia__nao-faladas {
+  display: grid; gap: var(--espaco-2); padding: var(--espaco-3) var(--espaco-4);
+  border: 1px solid var(--cor-borda); border-radius: var(--raio-medio); background: var(--cor-info-bg);
+}

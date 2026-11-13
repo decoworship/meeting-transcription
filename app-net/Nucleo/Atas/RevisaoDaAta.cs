@@ -6,6 +6,7 @@ namespace MeetingApp.Nucleo.Atas;
 /// <remarks>
 /// <see cref="Acao"/> é <c>aprovar</c>, <c>corrigir</c>, <c>tirar</c>,
 /// <c>repor</c>, <c>adicionar</c>, <c>cabecalho</c>, <c>aprovar-abertura</c>,
+/// <c>ligar</c>, <c>desligar</c>, <c>prazo-em</c>,
 /// <c>concluir</c> ou <c>enviada</c>. Os outros campos são nulos quando não mudam.
 /// </remarks>
 public sealed class MudancaDaConferencia
@@ -158,6 +159,18 @@ public static class RevisaoDaAta
                 {
                     Reuniao = m.ReuniaoAlvo, Item = m.ItemAlvo, Como = m.Como!, Confirmada = true, TextoDoAlvo = texto,
                 };
+                break;
+            }
+            case "prazo-em":
+            {
+                // Só a data de um prazo que foi dito: não corrige o item, e por
+                // isso não muda a revisão — a régua conta "corrigido" como erro.
+                var item = Item(c, m.Item);
+                string data = (m.PrazoEm ?? "").Trim();
+                if (data.Length > 0 && !DataValida(data))
+                    throw new InvalidOperationException("a data do prazo é AAAA-MM-DD");
+                Comecar(c, agora);
+                item.PrazoEm = data.Length > 0 ? data : null;
                 break;
             }
             case "desligar":

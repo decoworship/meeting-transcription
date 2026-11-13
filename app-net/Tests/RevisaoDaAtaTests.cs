@@ -249,4 +249,19 @@ public sealed class RevisaoDaAtaTests : IDisposable
         RevisaoDaAta.Aplicar(c, new() { Acao = "corrigir", Item = "i2", Prazo = "sexta" }, T0);
         Assert.Null(c.Itens[1].PrazoEm);
     }
+
+    [Fact]
+    public void ConfirmarADataDoPrazoNaoContaComoCorrecao()
+    {
+        // A régua da conferência conta "corrigido" como erro do modelo; pôr a data
+        // de um prazo que ele leu certo não é corrigir nada.
+        var c = ConferenciaTests.Exemplo();
+        RevisaoDaAta.Aplicar(c, new() { Acao = "prazo-em", Item = "i2", PrazoEm = "2026-10-23" }, T0);
+        Assert.Equal(("2026-10-23", "a_conferir"), (c.Itens[1].PrazoEm, c.Itens[1].Revisao));
+
+        RevisaoDaAta.Aplicar(c, new() { Acao = "prazo-em", Item = "i2", PrazoEm = "" }, T0);
+        Assert.Null(c.Itens[1].PrazoEm);
+        Assert.Throws<InvalidOperationException>(() =>
+            RevisaoDaAta.Aplicar(c, new() { Acao = "prazo-em", Item = "i2", PrazoEm = "sexta" }, T0));
+    }
 }

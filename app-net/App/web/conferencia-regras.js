@@ -127,3 +127,28 @@ export function minutosDaConferencia(c) {
   const ms = Date.parse(c.concluida_em) - Date.parse(c.comecou_em);
   return Number.isFinite(ms) ? ms / 60000 : null;
 }
+
+// ── o passo 2: a ligação com o projeto e a data do prazo
+
+const VERBO = { continua: ["parece continuar", "continua"], fecha: ["parece fechar", "fecha"], revisa: ["parece rever", "revê"] };
+
+/**
+ * "parece fechar: «Enviar a base atualizada», de 14/10" — e, confirmada, sem o
+ * "parece". A data sai do id da reunião do item ligado (AAAA-MM-DD_…).
+ */
+export function fraseDaLigacao(liga) {
+  const [proposta, confirmada] = VERBO[liga.como] || VERBO.continua;
+  const id = liga.reuniao || "";
+  const de = /^\d{4}-\d{2}-\d{2}/.test(id) ? `, de ${id.slice(8, 10)}/${id.slice(5, 7)}` : "";
+  return `${liga.confirmada ? confirmada : proposta}: «${liga.texto_do_alvo || liga.item}»${de}`;
+}
+
+const SEMANA = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+
+/** "2026-10-23" → "23/10 (sexta)", pelo calendário e não pelo fuso de quem roda. */
+export function dataPorExtenso(iso) {
+  const [a, m, d] = (iso || "").split("-").map(Number);
+  if (!a || !m || !d) return iso || "";
+  const dia = new Date(Date.UTC(a, m - 1, d)).getUTCDay();
+  return `${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")} (${SEMANA[dia]})`;
+}

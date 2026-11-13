@@ -90,3 +90,15 @@ test("a abertura não vista conta entre os que pedem atenção", () => {
   assert.equal(R.contagens(com).atencao, 3);
   assert.equal(R.contagens({ ...com, abertura_revisao: "aprovado" }).atencao, 2);
 });
+
+test("a ligação diz o que parece fazer, e depois de confirmada diz o que faz", () => {
+  const liga = { reuniao: "2026-10-14_11-30-00", item: "i2", como: "fecha", confirmada: false,
+                 texto_do_alvo: "Enviar a base atualizada" };
+  assert.equal(R.fraseDaLigacao(liga), "parece fechar: «Enviar a base atualizada», de 14/10");
+  assert.equal(R.fraseDaLigacao({ ...liga, como: "continua", confirmada: true }),
+    "continua: «Enviar a base atualizada», de 14/10");
+});
+
+test("a data do prazo sai com o dia da semana", () => {
+  assert.equal(R.dataPorExtenso("2026-10-23"), "23/10 (sexta)");
+});

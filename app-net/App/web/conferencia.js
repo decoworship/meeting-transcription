@@ -18,7 +18,7 @@ import { relogioDoTocador } from "/reuniao-regras.js";
 import { botoesDaAta } from "/atas.js";
 import {
   GRUPOS, visto, fora, aberturaPedeAtencao, contagens, filtrar, bloqueios, emBloco, estadoDoTopo,
-  linhaDoItem, resumoDaFala, minutosDaConferencia,
+  linhaDoItem, resumoDaFala, minutosDaConferencia, fraseDaLigacao, dataPorExtenso,
 } from "/conferencia-regras.js";
 
 const FILTROS = [
@@ -55,6 +55,17 @@ export function montarConferencia(corpo, g, resposta, { recarregar, aoMudar } = 
   let editando = null;          // id do item em edição, ou "novo:resolvido" / "novo:pendente"
   let erro = null;              // { texto, frases? }
   let ocupado = false;
+
+  // O passo 2: o que está aberto no projeto e a data proposta de cada prazo.
+  // Lido uma vez — o registro do projeto passa pelo acervo inteiro.
+  let sugestoes = null;         // { sugestoes: [{ item, prazo_em }], abertos: [itens do projeto] }
+  let escolhendo = null;        // id do item escolhendo a que ligar
+  let datando = null;           // id do pendente pondo outra data
+  let naoFaladas = null;        // os abertos do projeto que esta ata não mencionou, ao concluir
+  let naoFaladasVistas = false;
+  pedir("sugestoes-da-conferencia", { gravacao: g.caminho })
+    .then((x) => { sugestoes = x.sugestoes_da_conferencia; desenhar(); })
+    .catch(() => {});
 
   const nomes = () => r.nomes || {};
   const nomeDoLado = (lado) =>
@@ -190,6 +201,12 @@ export function montarConferencia(corpo, g, resposta, { recarregar, aoMudar } = 
       resto.appendChild(el("p", "conferencia__motivo",
         item.motivo ? `Por quê: ${item.motivo}` : "Não há fala em que o outro lado concorda."));
     }
+    if (!fora(item)) {
+      const liga = ligacao(item);
+      if (liga) resto.appendChild(liga);
+      const prazo = item.tipo === "pendente" ? dataDoPrazo(item) : null;
+      if (prazo) resto.appendChild(prazo);
+    }
     if (!visto(item) || fora(item)) {
       for (const a of item.avisos || []) resto.appendChild(el("p", "conferencia__aviso", a.texto));
     }
@@ -303,6 +320,137 @@ export function montarConferencia(corpo, g, resposta, { recarregar, aoMudar } = 
     return form;
   }
 
+  // ───────────────────────────────────────── o projeto (passo 2)
+
+  /**
+   * A ligação do item a um item aberto do projeto: sugerida pelo app ou pelo
+   * Claude, e só vale confirmada — o app nunca fecha nem cobra nada sozinho.
+   */
+  function ligacao(item) {
+    const abertos = sugestoes?.abertos || [];
+    if (escolhendo === item.id) return escolherAlvo(item, abertos);
+    if (!item.liga) {
+      if (abertos.length === 0 || item.tipo === "a_confirmar") return null;
+      const b = el("button", "conferencia__ver-tudo", "ligar a um item aberto do projeto");
+      b.type = "button";
+      b.addEventListener("click", () => { escolhendo = item.id; desenhar(); });
+      const p = el("p", "conferencia__liga");
+      p.appendChild(b);
+      return p;
+    }
+    const box = el("div", `conferencia__liga${item.liga.confirmada ? "" : " conferencia__liga--proposta"}`);
+    box.appendChild(el("span", null, fraseDaLigacao(item.liga)));
+    const acoes = el("span", "conferencia__acoes");
+    if (!item.liga.confirmada) {
+      acoes.appendChild(botao("Confirmar", "aa-btn-secundario aa-btn--pequeno", () => mudar({
+        acao: "ligar", item: item.id, reuniao_alvo: item.liga.reuniao, item_alvo: item.liga.item, como: item.liga.como,
+      })));
+      acoes.appendChild(botao("É outro item", "aa-btn-texto aa-btn--pequeno", () => mudar({ acao: "desligar", item: item.id })));
+      acoes.appendChild(botao("Escolher outro", "aa-btn-texto aa-btn--pequeno", () => { escolhendo = item.id; desenhar(); }));
+    } else {
+      acoes.appendChild(botao("Desfazer", "aa-btn-texto aa-btn--pequeno", () => mudar({ acao: "desligar", item: item.id })));
+    }
+    box.appendChild(acoes);
+    return box;
+  }
+
+  function escolherAlvo(item, abertos) {
+    const form = el("form", "conferencia__liga conferencia__editor");
+    const alvo = el("select");
+    for (const a of abertos) {
+      const o = el("option", null, `${a.tipo === "decisao" ? "Decisão" : "Pendente"} de ${a.nasceu_em.slice(8, 10)}/${a.nasceu_em.slice(5, 7)}: ${a.texto}`);
+      o.value = a.ref;
+      alvo.appendChild(o);
+    }
+    const como = el("select");
+    for (const [v, t] of [["continua", "continua"], ["fecha", "fecha"], ["revisa", "revê"]]) {
+      const o = el("option", null, t); o.value = v; como.appendChild(o);
+    }
+    como.value = item.tipo === "resolvido" ? "fecha" : "continua";
+    const l1 = el("label", "conferencia__largo"); l1.append("Este item…", como);
+    const l2 = el("label", "conferencia__largo"); l2.append("…o item do projeto", alvo);
+    const acoes = el("div", "conferencia__acoes conferencia__largo");
+    const ok = el("button", "aa-btn aa-btn-primario aa-btn--pequeno", "Ligar");
+    ok.type = "submit";
+    acoes.append(ok, botao("Cancelar", "aa-btn-texto aa-btn--pequeno", () => { escolhendo = null; desenhar(); }));
+    form.append(l1, l2, acoes);
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const ref = alvo.value;
+      const corte = ref.lastIndexOf("#");
+      escolhendo = null;
+      mudar({ acao: "ligar", item: item.id, reuniao_alvo: ref.slice(0, corte), item_alvo: ref.slice(corte + 1), como: como.value });
+    });
+    return form;
+  }
+
+  /**
+   * A data do prazo dito: proposta pelo app ("sexta" dita em 20/10 é 23/10), e
+   * só vale confirmada. Sem data, a pendência nunca aparece como vencida.
+   */
+  function dataDoPrazo(item) {
+    if (!item.prazo && !item.prazo_em) return null;
+    const box = el("div", "conferencia__prazo");
+    if (datando === item.id) {
+      const form = el("form", "conferencia__acoes");
+      const d = el("input");
+      d.type = "date";
+      d.value = item.prazo_em || "";
+      const ok = el("button", "aa-btn aa-btn-primario aa-btn--pequeno", "Pôr a data");
+      ok.type = "submit";
+      form.append(d, ok, botao("Cancelar", "aa-btn-texto aa-btn--pequeno", () => { datando = null; desenhar(); }));
+      form.addEventListener("submit", (e) => { e.preventDefault(); datando = null; mudar({ acao: "prazo-em", item: item.id, prazo_em: d.value }); });
+      box.appendChild(form);
+      return box;
+    }
+    if (item.prazo_em) {
+      box.append(el("span", null, `vence em ${dataPorExtenso(item.prazo_em)}`),
+                 botao("Mudar", "aa-btn-texto aa-btn--pequeno", () => { datando = item.id; desenhar(); }));
+      return box;
+    }
+    const proposta = sugestoes?.sugestoes?.find((x) => x.item === item.id);
+    if (proposta) {
+      box.append(el("span", null, `“${item.prazo}” vence em ${dataPorExtenso(proposta.prazo_em)}?`),
+                 botao("Confirmar", "aa-btn-secundario aa-btn--pequeno",
+                   () => mudar({ acao: "prazo-em", item: item.id, prazo_em: proposta.prazo_em })),
+                 botao("Outra data", "aa-btn-texto aa-btn--pequeno", () => { datando = item.id; desenhar(); }));
+    } else {
+      box.append(el("span", null, `“${item.prazo}”, sem data`),
+                 botao("Pôr data", "aa-btn-texto aa-btn--pequeno", () => { datando = item.id; desenhar(); }));
+    }
+    return box;
+  }
+
+  /** Ao concluir: os itens do projeto que esta ata não mencionou. Algum fechou? */
+  function painelNaoFaladas() {
+    const box = el("section", "conferencia__nao-faladas");
+    box.appendChild(el("p", "conferencia__estado",
+      "Estes itens do projeto não apareceram nesta ata. Algum fechou? Marcar é opcional."));
+    for (const a of naoFaladas) {
+      const linha = el("div", "conferencia__liga");
+      linha.append(el("span", null, `${a.texto} · ${a.lado === "cliente" ? nomeDoLado("cliente") : nomeDoLado("nosso")}`));
+      const acoes = el("span", "conferencia__acoes");
+      const marcar = (acao) => async () => {
+        try {
+          await pedir("projeto-acao", { cliente: g.cliente, projeto: g.projeto, mudanca_do_projeto: { acao, ref: a.ref } });
+          naoFaladas = naoFaladas.filter((x) => x.ref !== a.ref);
+        } catch (e) {
+          erro = { texto: e.message };
+        }
+        desenhar();
+      };
+      if (a.tipo === "pendencia")
+        acoes.append(botao("Concluída", "aa-btn-secundario aa-btn--pequeno", marcar("concluir")),
+                     botao("Cancelada", "aa-btn-texto aa-btn--pequeno", marcar("cancelar")));
+      linha.appendChild(acoes);
+      box.appendChild(linha);
+    }
+    box.appendChild(el("div", "conferencia__acoes")).append(
+      botao("Seguir e concluir", "aa-btn-primario aa-btn--pequeno", () => { naoFaladas = null; naoFaladasVistas = true; concluir(); }),
+      botao("Voltar à ata", "aa-btn-texto aa-btn--pequeno", () => { naoFaladas = null; desenhar(); }));
+    return box;
+  }
+
   // ───────────────────────────────────────── concluir
 
   async function concluir() {
@@ -317,6 +465,15 @@ export function montarConferencia(corpo, g, resposta, { recarregar, aoMudar } = 
         : c.itens.find((i) => !fora(i) && (i.tipo === "a_confirmar"
           || (!visto(i) && (i.avisos || []).length > 0) || (i.tipo === "pendente" && !(i.lado || "").trim())));
       corpo.querySelector(`[data-id="${primeiro?.id}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+      return;
+    }
+    // Só pendências do projeto que esta ata não alcançou — as decisões vigentes
+    // não "fecham", e perguntar delas seria ruído.
+    const pendentesDoProjeto = (sugestoes?.abertos || []).filter((a) => a.tipo === "pendencia");
+    if (!naoFaladasVistas && pendentesDoProjeto.length > 0 && g.cliente && g.projeto) {
+      naoFaladas = pendentesDoProjeto;
+      desenhar();
+      corpo.querySelector(".conferencia__nao-faladas")?.scrollIntoView({ block: "start", behavior: "smooth" });
       return;
     }
     const n = emBloco(c);
@@ -432,6 +589,7 @@ export function montarConferencia(corpo, g, resposta, { recarregar, aoMudar } = 
     if (r.ata_velha) {
       raiz.appendChild(alerta("A transcrição foi corrigida depois que esta ata foi escrita. Vale refazer.", "atencao"));
     }
+    if (naoFaladas) raiz.appendChild(painelNaoFaladas());
 
     if ((c.abertura || "").trim() || editando === "abertura") raiz.appendChild(cartaoDaAbertura(c));
 
