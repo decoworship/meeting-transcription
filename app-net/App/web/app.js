@@ -6,6 +6,8 @@ import { abrirGaveta, fecharGavetas, pararAudio, alerta, confirmar, avisar,
          anunciar } from "/pecas.js";
 import { sincronizar } from "/transcricoes.js";
 import { telaDeReunioes } from "/reunioes.js";
+import { telaDeProjetos, telaDoProjeto } from "/projetos.js";
+import { lerEndereco } from "/projeto-regras.js";
 import { ligarBolinhas } from "/trilho.js";
 import { telaDePreparo as montarPreparo } from "/preparo.js";
 
@@ -283,6 +285,26 @@ export function abrirAjustes(aba) {
   return telaDeAjustes({ cabecalho, tela }, aba);
 }
 
+// ─────────────────────────────────────────────────────── projetos
+
+/** A lista dos projetos: o terceiro destino do trilho. */
+export function abrirProjetos() {
+  navegar();
+  destino("ir-projetos");
+  return telaDeProjetos({ cabecalho, tela, abrirProjeto });
+}
+
+/** A página de um projeto: pendências, decisões e a linha do tempo. */
+export function abrirProjeto(cliente, projeto) {
+  navegar();
+  destino("ir-projetos");
+  return telaDoProjeto(cliente, projeto, {
+    cabecalho, tela,
+    voltarAosProjetos: () => abrirProjetos(),
+    abrirGravacao: (g, opcoes) => abrirGravacao(g, opcoes),
+  });
+}
+
 // ─────────────────────────────────────────────────────── gravador
 
 /**
@@ -306,6 +328,7 @@ document.getElementById("ir-config").addEventListener("click", () => abrirAjuste
 document.getElementById("ir-gravador").addEventListener("click", abrirGravador);
 
 document.getElementById("ir-reunioes").addEventListener("click", telaDeLista);
+document.getElementById("ir-projetos").addEventListener("click", () => abrirProjetos());
 voltar.addEventListener("click", telaDeLista);
 
 for (const b of document.querySelectorAll("[data-fechar]"))
@@ -369,6 +392,11 @@ async function inicio() {
   // a tela por nada. "#config=vozes" cai direto na aba.
   if (tela === "config") return abrirAjustes(arg || "geral");
   if (tela === "gravador") return abrirGravador();
+  if (tela === "projetos") return abrirProjetos();
+  if (tela === "projeto") {
+    const { cliente, projeto } = lerEndereco(arg);
+    return abrirProjeto(cliente, projeto);
+  }
   // Atas deixou de ser destino (a ata é uma aba da reunião): o endereço antigo
   // cai na lista, e não numa tela em branco.
   if (tela === "atas") return telaDeLista();

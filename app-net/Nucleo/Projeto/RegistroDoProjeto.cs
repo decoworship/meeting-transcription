@@ -15,7 +15,7 @@ public sealed record SerieDoProjeto(string Chave, string Nome, int Reunioes);
 /// <summary>Um passo da história de um item.</summary>
 /// <param name="Tipo">
 /// <c>criado</c>, <c>cobrado</c>, <c>prazo</c>, <c>responsavel</c>, <c>concluido</c>,
-/// <c>cancelado</c>, <c>reaberto</c>, <c>revista</c> ou <c>nota</c>.
+/// <c>cancelado</c>, <c>reaberto</c>, <c>revista</c>, <c>revisou</c> ou <c>nota</c>.
 /// </param>
 /// <param name="Reuniao">A reunião em que aconteceu, ou nulo quando foi fora de reunião.</param>
 /// <param name="Falas">As falas da reunião que o sustentam, quando há.</param>
@@ -198,6 +198,7 @@ public sealed class RegistroDoProjeto
         {
             if (item.Fora || item.Tipo == ItemDaConferencia.AConfirmar) continue;
             bool decisao = item.Tipo == ItemDaConferencia.Resolvido;
+            ItemDoProjeto? revisada = null;
 
             if (item.Liga is { Confirmada: true } liga)
             {
@@ -224,6 +225,7 @@ public sealed class RegistroDoProjeto
                                 alvo.Estado = "revista";
                                 alvo.FechouEm = ata.Quando;
                                 alvo.Historia.Add(new Passo(ata.Quando, "revista", ata.Reuniao, item.Falas, item.Texto));
+                                revisada = alvo;
                             }
                             else
                             {
@@ -236,14 +238,19 @@ public sealed class RegistroDoProjeto
                 }
             }
 
-            Nascer(itens, new ItemDoProjeto
+            var novo = new ItemDoProjeto
             {
                 Reuniao = ata.Reuniao, Item = item.Id, NasceuEm = ata.Quando, Serie = serie,
                 Tipo = decisao ? ItemDoProjeto.Decisao : ItemDoProjeto.Pendencia,
                 Estado = decisao ? "vigente" : "aberta",
                 Tema = item.Tema, Texto = item.Texto, Lado = item.Lado, Responsavel = item.Responsavel,
                 Prazo = item.Prazo, PrazoEm = Dia(item.PrazoEm),
-            }, ata.Reuniao, item.Falas);
+            };
+            Nascer(itens, novo, ata.Reuniao, item.Falas);
+            // O rastreio vai nos dois sentidos: a antiga diz quem a revisou, e a
+            // nova diz qual revisou, com a reunião de onde aquela saiu.
+            if (revisada is not null)
+                novo.Historia.Add(new Passo(ata.Quando, "revisou", revisada.Reuniao, [], revisada.Texto));
         }
     }
 

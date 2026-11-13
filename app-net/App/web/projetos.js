@@ -1,0 +1,362 @@
+// Projetos: o terceiro destino do trilho (dono, 13/11/2026). A lista dos
+// projetos, e em cada um o que está aberto, com quem, desde quando, e a linha
+// do tempo das decisões e entregas — tudo do registro derivado das atas
+// conferidas (Nucleo/Projeto/). Ver docs/superpowers/specs/
+// 2026-11-11-pendencias-do-projeto-design.md §6.
+//
+// Os parâmetros (clientes, projetos, vocabulário) continuam em Ajustes. Toda a
+// regra mora no núcleo; as contas da tela, em projeto-regras.js.
+//
+// Tudo com nós, nunca innerHTML: o texto vem de atas escritas por um modelo.
+
+import { pedir } from "/ponte.js";
+import { alerta } from "/pecas.js";
+import { ouvir } from "/tocador.js";
+import { relogioDoTocador } from "/reuniao-regras.js";
+import {
+  abertasPorLado, rotuloDoItem, linhaDoTempo, avisoDoPainel, frasePasso,
+  opcoesDeSerie, filtrarPorSerie, listaDeProjetos,
+} from "/projeto-regras.js";
+
+const dm = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : "");
+const dma = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "");
+
+function el(tag, classe, texto) {
+  const e = document.createElement(tag);
+  if (classe) e.className = classe;
+  if (texto != null) e.textContent = texto;
+  return e;
+}
+
+function botao(texto, classe, aoClicar) {
+  const b = el("button", `aa-btn ${classe}`, texto);
+  b.type = "button";
+  b.addEventListener("click", aoClicar);
+  return b;
+}
+
+// ─────────────────────────────────────────────────────── a lista
+
+/**
+ * A lista dos projetos, das gravações: o mesmo cliente e projeto, sem acento e
+ * sem caixa, é um projeto só.
+ */
+export async function telaDeProjetos({ cabecalho, tela, abrirProjeto }) {
+  cabecalho("Projetos", "carregando…");
+  let gravacoes;
+  try {
+    ({ gravacoes } = await pedir("gravacoes"));
+  } catch (e) {
+    tela.replaceChildren(alerta(e.message, "erro"));
+    return;
+  }
+  const projetos = listaDeProjetos(gravacoes);
+  cabecalho("Projetos", projetos.length === 1 ? "1 projeto com reunião" : `${projetos.length} projetos com reunião`);
+
+  const raiz = el("div", "projetos");
+  if (projetos.length === 0) {
+    raiz.appendChild(el("p", "projetos__vazio",
+      "Nenhuma reunião tem cliente e projeto ainda. Escolha os dois ao abrir uma reunião, e o projeto aparece aqui."));
+  }
+  const lista = el("ul", "projetos__lista");
+  for (const p of projetos) {
+    const li = el("li");
+    const b = el("button", "projetos__linha");
+    b.type = "button";
+    const nome = el("span", "projetos__nome");
+    nome.append(el("span", "projetos__cliente", p.cliente || "sem cliente"), " › ", p.projeto || "sem projeto");
+    const partes = [p.reunioes === 1 ? "1 reunião" : `${p.reunioes} reuniões`, `última em ${dma(p.ultima)}`];
+    if (p.conferidas > 0) partes.push(p.conferidas === 1 ? "1 ata conferida" : `${p.conferidas} atas conferidas`);
+    b.append(nome, el("span", "projetos__sobre", partes.join(" · ")));
+    if (p.abertas > 0) b.appendChild(el("span", "projetos__abertas", p.abertas === 1 ? "1 aberta" : `${p.abertas} abertas`));
+    b.addEventListener("click", () => abrirProjeto(p.cliente, p.projeto));
+    li.appendChild(b);
+    lista.appendChild(li);
+  }
+  raiz.appendChild(lista);
+  raiz.appendChild(el("p", "projetos__dica",
+    "As pendências saem só das atas de formalização conferidas. Cliente e projeto se ajustam em Ajustes › Clientes."));
+  tela.replaceChildren(raiz);
+}
+
+// ─────────────────────────────────────────────────────── o projeto
+
+/**
+ * A página de um projeto: as pendências abertas por lado, as decisões vigentes
+ * e a linha do tempo, cada item abrindo a sua história — de onde nasceu, onde
+ * foi cobrado, o que revisou ou fechou, com a fala e *Ouvir*.
+ */
+export async function telaDoProjeto(cliente, projeto, { cabecalho, tela, voltarAosProjetos, abrirGravacao }) {
+  cabecalho(`${cliente} › ${projeto}`, "carregando…");
+  let painel, gravacoes;
+  try {
+    [{ painel }, { gravacoes }] = await Promise.all([
+      pedir("projeto", { cliente, projeto }),
+      pedir("gravacoes"),
+    ]);
+  } catch (e) {
+    tela.replaceChildren(alerta(e.message, "erro"));
+    return;
+  }
+  const porNome = new Map(gravacoes.map((g) => [g.nome, g]));
+
+  let serie = "todas";
+  let aberto = null;          // ref do item aberto
+  let form = null;            // "prazo" | "dono" | "nota" | "novo"
+  let erro = null;
+  let ocupado = false;
+
+  const subtitulo = () => painel.vai_ate
+    ? `Das atas conferidas até ${dma(painel.vai_ate)}`
+    : "Nenhuma ata conferida ainda";
+
+  async function agir(mudanca) {
+    if (ocupado) return;
+    ocupado = true;
+    try {
+      ({ painel } = await pedir("projeto-acao", { cliente, projeto, mudanca_do_projeto: mudanca }));
+      erro = null;
+      form = null;
+    } catch (e) {
+      erro = e.message;
+    } finally {
+      ocupado = false;
+    }
+    desenhar();
+  }
+
+  // ── a história de um item: o rastreio
+
+  function historia(item) {
+    const ol = el("ol", "projeto__historia");
+    for (const p of item.historia) {
+      const li = el("li", "projeto__passo");
+      li.appendChild(el("span", "projeto__quando", dm(p.em)));
+      const o = el("div", "projeto__o-que");
+      const frase = el("span", p.tipo === "nota" ? "projeto__nota" : "projeto__frase", frasePasso(p));
+      o.appendChild(frase);
+      const g = p.reuniao ? porNome.get(p.reuniao) : null;
+      if (g) {
+        const ir = el("button", "projeto__reuniao", `na reunião de ${dm(g.nome.slice(0, 10))}${g.titulo ? ` · ${g.titulo}` : ""}`);
+        ir.type = "button";
+        ir.addEventListener("click", () => abrirGravacao(g, { aba: "ata" }));
+        o.appendChild(ir);
+      }
+      for (const f of p.falas || []) {
+        const prova = el("div", "projeto__fala");
+        prova.append(el("span", "projeto__quem", `${f.falante} · ${relogioDoTocador(f.inicio)}`), " ", el("q", null, f.texto));
+        if (g) {
+          const ouvirB = el("button", "projeto__ouvir", "Ouvir");
+          ouvirB.type = "button";
+          ouvirB.addEventListener("click", () => ouvir(g, f.inicio).catch((e) => { erro = `sem áudio: ${e.message}`; desenhar(); }));
+          prova.appendChild(ouvirB);
+        }
+        o.appendChild(prova);
+      }
+      li.appendChild(o);
+      ol.appendChild(li);
+    }
+    return ol;
+  }
+
+  function formulario(item) {
+    const f = el("form", "projeto__form");
+    const campo = (rotulo, controle, largo = false) => {
+      const l = el("label", largo ? "projeto__largo" : null);
+      l.append(rotulo, controle);
+      return l;
+    };
+    const entrada = (valor, tipo = "text") => { const i = el("input"); i.type = tipo; i.value = valor || ""; return i; };
+    const escolha = (opcoes, valor) => {
+      const s = el("select");
+      for (const [v, t] of opcoes) { const o = el("option", null, t); o.value = v; s.appendChild(o); }
+      s.value = valor;
+      return s;
+    };
+    let mudanca;
+    if (form === "prazo") {
+      const prazo = entrada(item.prazo), data = entrada(item.prazo_em, "date");
+      f.append(campo("Como foi dito", prazo), campo("Data, para dizer quando venceu", data));
+      mudanca = () => ({ acao: "prazo", ref: item.ref, prazo: prazo.value, prazo_em: data.value });
+    } else if (form === "dono") {
+      const resp = entrada(item.responsavel);
+      const lado = escolha([["cliente", "Do cliente"], ["nosso", "Do nosso lado"]], item.lado || "nosso");
+      f.append(campo("Responsável", resp), campo("Lado", lado));
+      mudanca = () => ({ acao: "responsavel", ref: item.ref, responsavel: resp.value, lado: lado.value });
+    } else if (form === "nota") {
+      const texto = el("textarea");
+      texto.rows = 2;
+      f.append(campo("Nota interna: fica só neste app, e nunca vai ao cliente nem ao Claude", texto, true));
+      mudanca = () => ({ acao: "nota", ref: item.ref, texto: texto.value });
+    } else {
+      const tipo = escolha([["pendente", "Pendente"], ["resolvido", "Decisão"]], "pendente");
+      const texto = entrada("");
+      texto.required = true;
+      const lado = escolha([["nosso", "Do nosso lado"], ["cliente", "Do cliente"]], "nosso");
+      const resp = entrada("");
+      f.append(campo("O que é", tipo), campo("Lado", lado), campo("Responsável", resp), campo("Texto", texto, true));
+      mudanca = () => ({ acao: "adicionar", tipo: tipo.value, texto: texto.value, lado: lado.value, responsavel: resp.value });
+    }
+    const acoes = el("div", "projeto__acoes projeto__largo");
+    const salvar = el("button", "aa-btn aa-btn-primario aa-btn--pequeno", form === "novo" ? "Acrescentar" : "Salvar");
+    salvar.type = "submit";
+    acoes.append(salvar, botao("Cancelar", "aa-btn-texto aa-btn--pequeno", () => { form = null; desenhar(); }));
+    f.appendChild(acoes);
+    f.addEventListener("submit", (e) => { e.preventDefault(); agir(mudanca()); });
+    queueMicrotask(() => f.querySelector("input, textarea")?.focus());
+    return f;
+  }
+
+  function cartao(item) {
+    const art = el("article", "projeto__item");
+    if (item.dias_vencida != null) art.classList.add("projeto__item--vencida");
+    const cab = el("button", "projeto__cab");
+    cab.type = "button";
+    cab.setAttribute("aria-expanded", String(aberto === item.ref));
+    cab.append(el("span", "projeto__texto", item.tipo === "decisao" && item.tema ? `${item.tema}: ${item.texto}` : item.texto),
+               el("span", "projeto__rotulo", item.tipo === "decisao" ? `desde ${dma(item.nasceu_em)}` : rotuloDoItem(item)));
+    cab.addEventListener("click", () => { aberto = aberto === item.ref ? null : item.ref; form = null; desenhar(); });
+    art.appendChild(cab);
+    if (aberto !== item.ref) return art;
+
+    const corpo = el("div", "projeto__corpo");
+    corpo.appendChild(historia(item));
+    if (form && form !== "novo") {
+      corpo.appendChild(formulario(item));
+    } else if (item.tipo === "pendencia") {
+      const acoes = el("div", "projeto__acoes");
+      if (item.estado === "aberta") {
+        acoes.append(
+          botao("Concluir", "aa-btn-secundario aa-btn--pequeno", () => agir({ acao: "concluir", ref: item.ref })),
+          botao("Mudar prazo", "aa-btn-texto aa-btn--pequeno", () => { form = "prazo"; desenhar(); }),
+          botao("Mudar responsável", "aa-btn-texto aa-btn--pequeno", () => { form = "dono"; desenhar(); }),
+          botao("Nota interna", "aa-btn-texto aa-btn--pequeno", () => { form = "nota"; desenhar(); }),
+          botao("Cancelar a pendência", "aa-btn-texto aa-btn--pequeno", () => agir({ acao: "cancelar", ref: item.ref })));
+      } else {
+        acoes.append(
+          botao("Reabrir", "aa-btn-secundario aa-btn--pequeno", () => agir({ acao: "reabrir", ref: item.ref })),
+          botao("Nota interna", "aa-btn-texto aa-btn--pequeno", () => { form = "nota"; desenhar(); }));
+      }
+      corpo.appendChild(acoes);
+    } else {
+      corpo.appendChild(el("div", "projeto__acoes")).appendChild(
+        botao("Nota interna", "aa-btn-texto aa-btn--pequeno", () => { form = "nota"; desenhar(); }));
+    }
+    art.appendChild(corpo);
+    return art;
+  }
+
+  // ── as partes da página
+
+  function filtroDeSerie() {
+    const opcoes = opcoesDeSerie(painel.series);
+    if (opcoes.length <= 2) return null;     // só "Todas" e uma série: filtro nenhum
+    const box = el("div", "projeto__series");
+    box.setAttribute("role", "group");
+    box.setAttribute("aria-label", "Série de reuniões");
+    box.appendChild(el("span", "projeto__series-rotulo", "Série"));
+    for (const o of opcoes) {
+      const b = el("button", "projeto__serie");
+      b.type = "button";
+      b.setAttribute("aria-pressed", String(serie === o.chave));
+      b.append(`${o.nome} `, el("b", null, String(o.reunioes)));
+      b.addEventListener("click", () => { serie = o.chave; aberto = null; desenhar(); });
+      box.appendChild(b);
+    }
+    return box;
+  }
+
+  function secao(titulo, conta) {
+    const s = el("section", "projeto__secao");
+    const cab = el("div", "projeto__secao-cab");
+    cab.appendChild(el("h2", null, titulo));
+    if (conta) cab.appendChild(el("span", null, conta));
+    s.appendChild(cab);
+    return s;
+  }
+
+  function pendentes() {
+    const lados = abertasPorLado(painel);
+    const doFiltro = (l) => filtrarPorSerie(l, serie, painel.series);
+    const cliente = doFiltro(lados.cliente), nosso = doFiltro(lados.nosso), semLado = doFiltro(lados.semLado);
+    const total = cliente.length + nosso.length + semLado.length;
+    const vencidas = [...cliente, ...nosso, ...semLado].filter((i) => i.dias_vencida != null).length;
+    const s = secao("Pendentes", `${total} abertas` + (vencidas ? ` · ${vencidas} vencida${vencidas > 1 ? "s" : ""}` : ""));
+    const colunas = el("div", "projeto__lados");
+    for (const [titulo, itens] of [["Do cliente", cliente], ["Do nosso lado", nosso], ...(semLado.length ? [["Sem lado", semLado]] : [])]) {
+      const col = el("div", "projeto__lado");
+      col.appendChild(el("h3", null, titulo));
+      if (itens.length === 0) col.appendChild(el("p", "projeto__vazio", "Nada aberto deste lado."));
+      for (const i of itens) col.appendChild(cartao(i));
+      colunas.appendChild(col);
+    }
+    s.appendChild(colunas);
+    if (form === "novo") s.appendChild(formulario(null));
+    else {
+      const mais = el("button", "projeto__mais", "Acrescentar item fora de reunião");
+      mais.type = "button";
+      mais.addEventListener("click", () => { form = "novo"; aberto = null; desenhar(); });
+      s.appendChild(mais);
+    }
+    return s;
+  }
+
+  function decisoes() {
+    const vigentes = filtrarPorSerie(painel.itens.filter((i) => i.tipo === "decisao" && i.estado === "vigente"), serie, painel.series);
+    const s = secao("Decisões vigentes", String(vigentes.length));
+    if (vigentes.length === 0) s.appendChild(el("p", "projeto__vazio", "Nenhuma decisão vigente."));
+    for (const d of vigentes) s.appendChild(cartao(d));
+    return s;
+  }
+
+  const MARCA = { decisao: "◆", concluida: "✓", revista: "↺" };
+  const TIPO = { decisao: "Decisão", concluida: "Entregue", revista: "Revista" };
+
+  function tempo() {
+    const porRef = new Map(painel.itens.map((i) => [i.ref, i]));
+    const visiveis = new Set(filtrarPorSerie(painel.itens, serie, painel.series).map((i) => i.ref));
+    const entradas = linhaDoTempo(painel).filter((l) => visiveis.has(l.ref));
+    const s = secao("Linha do tempo", "decisões e entregas, da mais nova para a mais antiga");
+    if (entradas.length === 0) s.appendChild(el("p", "projeto__vazio", "Nada ainda."));
+    const ul = el("ul", "projeto__tempo");
+    for (const l of entradas) {
+      const chave = `tempo:${l.tipo}:${l.ref}`;
+      const li = el("li", "projeto__marco");
+      const b = el("button", "projeto__marco-cab");
+      b.type = "button";
+      b.setAttribute("aria-expanded", String(aberto === chave));
+      b.append(el("span", "projeto__quando", dm(l.em)),
+               el("span", `projeto__marca projeto__marca--${l.tipo}`, MARCA[l.tipo]),
+               el("span", "projeto__texto", `${TIPO[l.tipo]}: ${l.tema ? `${l.tema}: ` : ""}${l.texto}`));
+      b.addEventListener("click", () => { aberto = aberto === chave ? null : chave; form = null; desenhar(); });
+      li.appendChild(b);
+      if (aberto === chave && porRef.get(l.ref)) li.appendChild(historia(porRef.get(l.ref)));
+      ul.appendChild(li);
+    }
+    s.appendChild(ul);
+    return s;
+  }
+
+  function desenhar() {
+    cabecalho(`${cliente} › ${projeto}`, subtitulo());
+    const raiz = el("div", "projeto");
+    raiz.appendChild(botao("← Projetos", "aa-btn-texto projeto__volta", voltarAosProjetos));
+    if (erro) raiz.appendChild(alerta(erro, "erro"));
+    if (avisoDoPainel(painel)) raiz.appendChild(alerta(avisoDoPainel(painel), "atencao"));
+    if (painel.perdidas.length > 0) {
+      const a = alerta(painel.perdidas.length === 1
+        ? "Uma ligação não achou o item que ela citava; o item entrou como novo:"
+        : `${painel.perdidas.length} ligações não acharam o item que citavam; os itens entraram como novos:`, "atencao");
+      const ul = el("ul", "projeto__perdidas");
+      for (const p of painel.perdidas) ul.appendChild(el("li", null, `${p.texto} (procurava ${p.alvo})`));
+      a.appendChild(ul);
+      raiz.appendChild(a);
+    }
+    const filtro = filtroDeSerie();
+    if (filtro) raiz.appendChild(filtro);
+    raiz.append(pendentes(), decisoes(), tempo());
+    tela.replaceChildren(raiz);
+  }
+
+  desenhar();
+}

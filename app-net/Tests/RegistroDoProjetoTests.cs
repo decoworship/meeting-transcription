@@ -91,4 +91,15 @@ public sealed class RegistroDoProjetoTests
         var r = RegistroDoProjeto.Montar(atas, Vazio());
         Assert.Equal(2, r.Achar($"{ProjetoDeExemplo.R1}#i2")!.Mencoes);
     }
+
+    [Fact]
+    public void ADecisaoNovaDizQualEstaRevisou()
+    {
+        // O rastreio da linha do tempo: abrir a decisão de 400 caixas mostra que ela
+        // revisou a de 500, e de onde as duas saíram.
+        var nova = Registro().Achar($"{ProjetoDeExemplo.R2}#i2")!;
+        Assert.Equal(["criado", "revisou"], nova.Historia.Select(p => p.Tipo));
+        Assert.Equal("Corte de 500 caixas por mês.", nova.Historia[1].Detalhe);
+        Assert.Equal(ProjetoDeExemplo.R1, nova.Historia[1].Reuniao);
+    }
 }

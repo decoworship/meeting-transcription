@@ -17,7 +17,7 @@
 import { telaDeRevisao, abrirPainel as abrirPainelDaRevisao } from "/revisao.js";
 import { montarAta } from "/atas.js";
 import { blocoDeNotas } from "/notas.js";
-import { duracao, quando, tituloDe, acoesDaBarra } from "/app.js";
+import { duracao, quando, tituloDe, acoesDaBarra, abrirProjeto } from "/app.js";
 import { tocadorDaReuniao, ouvir } from "/tocador.js";
 import { painelDoVideo } from "/video.js";
 
@@ -108,7 +108,20 @@ export function telaDaReuniao(g, dados, { cabecalho, tela, aba = "transcricao", 
     b.addEventListener("click", () => abrirPainelDaRevisao(acao));
     return b;
   };
-  acoesDaBarra(botaoDaBarra("falantes", "Falantes", "aa-btn-secundario"),
+  // O projeto da reunião, quando ela tem os dois: é por aqui que se vai das
+  // falas de hoje ao que está aberto no projeto desde a semana passada.
+  const extras = [];
+  if (g.cliente && g.projeto) {
+    const p = document.createElement("button");
+    p.type = "button";
+    p.className = "aa-btn aa-btn-texto";
+    p.textContent = "Projeto";
+    p.title = `Pendências e linha do tempo de ${g.cliente} › ${g.projeto}`;
+    p.addEventListener("click", () => abrirProjeto(g.cliente, g.projeto));
+    extras.push(p);
+  }
+  acoesDaBarra(...extras,
+               botaoDaBarra("falantes", "Falantes", "aa-btn-secundario"),
                botaoDaBarra("exportar", "Exportar", "aa-btn-primario"));
 
   const montar = {
