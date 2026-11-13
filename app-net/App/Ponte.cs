@@ -77,6 +77,9 @@ internal sealed class Pedido
     [JsonPropertyName("destino_cliente")] public string? DestinoCliente { get; init; }
     [JsonPropertyName("destino_projeto")] public string? DestinoProjeto { get; init; }
 
+    /// <summary>A chave da série de reuniões, no briefing; nulo é o projeto todo.</summary>
+    [JsonPropertyName("serie")] public string? Serie { get; init; }
+
     /// <summary>As posições dos itens aceitos no estado que o Claude propôs para o projeto.</summary>
     [JsonPropertyName("aceitos")] public List<int>? Aceitos { get; init; }
 
@@ -273,6 +276,9 @@ internal sealed class Resposta
     /// chama <c>projeto</c> porque esse campo já é o nome do projeto do vínculo.
     /// </summary>
     [JsonPropertyName("painel")] public MeetingApp.Nucleo.Projeto.ProjetoNaTela? Painel { get; init; }
+
+    /// <summary>O briefing antes da reunião (op <c>briefing</c>).</summary>
+    [JsonPropertyName("briefing")] public MeetingApp.Nucleo.Projeto.BriefingNaTela? Briefing { get; init; }
 
     /// <summary>O estado do projeto que o Claude propôs, esperando a pessoa aceitar.</summary>
     [JsonPropertyName("estado_proposto")] public MeetingApp.Nucleo.Projeto.EstadoPropostoDoProjeto? EstadoProposto { get; init; }
@@ -1112,6 +1118,18 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                 case "projeto":
                     Responder(RespostaDoProjeto(p.Id, p.Cliente ?? "", p.Projeto ?? ""));
                     break;
+
+                // O briefing antes da reunião: sem modelo, do registro do projeto,
+                // por série. Ver Nucleo/Projeto/Briefing.cs.
+                case "briefing":
+                {
+                    var registro = MeetingApp.Nucleo.Projeto.LeitorDoProjeto.Ler(pastaDasGravacoes, p.Cliente ?? "", p.Projeto ?? "");
+                    var b = MeetingApp.Nucleo.Projeto.Briefing.Montar(registro, p.Projeto ?? "",
+                        new NomesDosLados(p.Cliente, ConfiguracoesDoApp.Carregar().NomeDaCasa()),
+                        DateOnly.FromDateTime(DateTime.Now), p.Serie is { Length: > 0 } s ? s : null);
+                    Responder(new Resposta { Id = p.Id, Briefing = MeetingApp.Nucleo.Projeto.BriefingNaTela.De(b) });
+                    break;
+                }
 
                 // O estado que o Claude propôs para um projeto em andamento: só vira
                 // item o que a pessoa marcou. Ver Nucleo/Projeto/EstadoPropostoDoProjeto.cs.

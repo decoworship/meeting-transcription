@@ -3150,3 +3150,17 @@ textarea.modelos-ata__texto {
 .clientes__tipo-de-reuniao { border: 1px solid var(--cor-borda); border-radius: var(--raio-medio); padding: var(--espaco-2) var(--espaco-3); }
 .clientes__tipo-de-reuniao summary { cursor: pointer; font-weight: 600; color: var(--cor-texto-forte); }
 .clientes__tipo-de-reuniao .clientes__campos { margin-top: var(--espaco-2); }
+
+/* O briefing antes da reunião, na página do projeto (passo 3). */
+.projeto__briefing-titulo { margin: var(--espaco-2) 0 0; font-size: var(--texto-pequeno); color: var(--cor-texto-suave); }
+.projeto__briefing-item { display: flex; gap: var(--espaco-2); align-items: flex-start; font-size: var(--texto-pequeno); cursor: pointer; }
+.projeto__briefing-item input { margin-top: 3px; accent-color: var(--cor-acao); }
+.projeto__briefing-abertura { display: grid; gap: 2px; font-size: var(--texto-rotulo); color: var(--cor-texto-suave); }
+.projeto__briefing-abertura input {
+  font: inherit; font-size: var(--texto-pequeno); color: var(--cor-texto); background: var(--cor-superficie);
+  border: 1px solid var(--cor-borda-controle); border-radius: var(--raio-pequeno); padding: 6px var(--espaco-2);
+}
+.projeto__previa {
+  padding: var(--espaco-3) var(--espaco-4); border: 1px solid var(--cor-borda); border-radius: var(--raio-medio);
+  background: var(--cor-superficie);
+}

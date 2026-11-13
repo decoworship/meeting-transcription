@@ -148,3 +148,36 @@ public static class ProjetoParaTela
 
     private static string Iso(DateTime t) => t.ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture);
 }
+
+/// <summary>O briefing como a página o recebe (op <c>briefing</c>).</summary>
+public sealed class BriefingNaTela
+{
+    [JsonPropertyName("projeto")] public string Projeto { get; init; } = "";
+    [JsonPropertyName("posicao_em")] public string PosicaoEm { get; init; } = "";
+    [JsonPropertyName("secoes")] public List<SecaoDoBriefingNaTela> Secoes { get; init; } = [];
+    [JsonPropertyName("avisos")] public List<string> Avisos { get; init; } = [];
+    [JsonPropertyName("tem_o_que_dizer")] public bool TemOQueDizer { get; init; }
+
+    public static BriefingNaTela De(Briefing b) => new()
+    {
+        Projeto = b.Projeto, PosicaoEm = b.PosicaoEm, Avisos = [.. b.Avisos], TemOQueDizer = b.TemOQueDizer,
+        Secoes = [.. b.Secoes.Select(s => new SecaoDoBriefingNaTela
+        {
+            Id = s.Id, Titulo = s.Titulo,
+            Itens = [.. s.Itens.Select(i => new ItemDoBriefingNaTela { Ref = i.Ref, Texto = i.Texto })],
+        })],
+    };
+}
+
+public sealed class SecaoDoBriefingNaTela
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = "";
+    [JsonPropertyName("titulo")] public string Titulo { get; init; } = "";
+    [JsonPropertyName("itens")] public List<ItemDoBriefingNaTela> Itens { get; init; } = [];
+}
+
+public sealed class ItemDoBriefingNaTela
+{
+    [JsonPropertyName("ref")] public string Ref { get; init; } = "";
+    [JsonPropertyName("texto")] public string Texto { get; init; } = "";
+}

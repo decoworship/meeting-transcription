@@ -13,6 +13,8 @@ import { pedir, assinar } from "/ponte.js";
 import { alerta } from "/pecas.js";
 import { ouvir } from "/tocador.js";
 import { relogioDoTocador } from "/reuniao-regras.js";
+import { markdownDoBriefing, assuntoDoBriefing } from "/briefing-regras.js";
+import { htmlParaEmail } from "/ata-regras.js";
 import {
   abertasPorLado, rotuloDoItem, linhaDoTempo, avisoDoPainel, frasePasso,
   opcoesDeSerie, filtrarPorSerie, listaDeProjetos, resumoDoEstadoProposto, gruposDoEstadoProposto, tiposDoProjeto,
@@ -138,6 +140,122 @@ export async function telaDoProjeto(cliente, projeto, { cabecalho, tela, voltarA
       ocupado = false;
     }
     desenhar();
+  }
+
+  // ── o briefing antes da reunião (passo 3)
+
+  let briefing = null;          // a resposta da op "briefing", quando aberto
+  let briefingDaSerie = null;   // a série para a qual ele foi montado
+  const tirados = new Set();    // só deste texto: morre ao sair da página
+  let abertura = "";
+
+  /** A série do filtro, como o núcleo a entende: "todas" e "avulsas" são o projeto todo. */
+  const serieDoBriefing = () => (serie === "todas" || serie === "avulsas" ? null : serie);
+
+  async function abrirBriefing() {
+    try {
+      ({ briefing } = await pedir("briefing", { cliente, projeto, serie: serieDoBriefing() }));
+      briefingDaSerie = serieDoBriefing();
+      tirados.clear();
+    } catch (e) {
+      erro = e.message;
+    }
+    desenhar();
+  }
+
+  /** A prévia do texto: as mesmas construções da ata, em nós. */
+  function previa(markdown) {
+    const box = el("div", "projeto__previa ata__texto");
+    let lista = null;
+    for (const linha of markdown.split("\n")) {
+      if (linha.startsWith("- ")) {
+        if (!lista) { lista = el("ul"); box.appendChild(lista); }
+        lista.appendChild(el("li", null, linha.slice(2)));
+        continue;
+      }
+      lista = null;
+      if (!linha.trim()) continue;
+      const p = el("p");
+      const negrito = /^\*\*(.*)\*\*$/.exec(linha);
+      if (negrito) p.appendChild(el("strong", null, negrito[1])); else p.textContent = linha;
+      box.appendChild(p);
+    }
+    return box;
+  }
+
+  /**
+   * O briefing: o que mandar aos convidados antes da reunião. Sai do registro,
+   * sem modelo; a pessoa tira o que não quer só deste texto, escreve uma abertura
+   * se quiser, e copia. Os avisos ficam aqui, e nunca no que se copia.
+   */
+  function painelDoBriefing() {
+    const s = secao("Briefing", serieDoBriefing() ? `da série ${painel.series.find((x) => x.chave === serie)?.nome ?? ""}` : "do projeto");
+    if (!briefing) {
+      s.appendChild(el("p", "projeto__vazio",
+        "O texto para mandar antes da reunião: o que está pendente de cada lado, o que se decidiu na última, "
+        + "o que foi entregue desde então. Escolha a série no filtro acima para o briefing dela."));
+      s.appendChild(el("div", "projeto__acoes")).appendChild(
+        botao("Preparar o briefing", "aa-btn-secundario aa-btn--pequeno", abrirBriefing));
+      return s;
+    }
+    if (briefingDaSerie !== serieDoBriefing()) { abrirBriefing(); return s; }
+    for (const a of briefing.avisos) s.appendChild(alerta(a, "atencao"));
+    if (!briefing.tem_o_que_dizer) {
+      s.appendChild(el("p", "projeto__vazio", "Nada aberto neste projeto."));
+      return s;
+    }
+    for (const sec of briefing.secoes) {
+      s.appendChild(el("h3", "projeto__briefing-titulo", sec.titulo));
+      for (const i of sec.itens) {
+        const l = el("label", "projeto__briefing-item");
+        const c = el("input");
+        c.type = "checkbox";
+        c.checked = !tirados.has(i.ref);
+        c.addEventListener("change", () => { if (c.checked) tirados.delete(i.ref); else tirados.add(i.ref); desenhar(); });
+        l.append(c, el("span", null, i.texto));
+        s.appendChild(l);
+      }
+    }
+    const lab = el("label", "projeto__briefing-abertura");
+    const entrada = el("input");
+    entrada.type = "text";
+    entrada.value = abertura;
+    entrada.placeholder = "Ex.: Segue a posição para a reunião de amanhã.";
+    entrada.addEventListener("change", () => { abertura = entrada.value; desenhar(); });
+    lab.append("Abertura (opcional)", entrada);
+    s.appendChild(lab);
+
+    const markdown = markdownDoBriefing(briefing, { tirados, abertura });
+    s.appendChild(previa(markdown));
+
+    const titulo = serieDoBriefing() ? painel.series.find((x) => x.chave === serie)?.nome ?? projeto : projeto;
+    const hoje = new Date();
+    const iso = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}-${String(hoje.getDate()).padStart(2, "0")}`;
+    const assunto = assuntoDoBriefing(titulo, iso);
+    const linhaAssunto = el("p", "projeto__rotulo", `Assunto: ${assunto}`);
+    s.appendChild(linhaAssunto);
+
+    const acoes = el("div", "projeto__acoes");
+    const copiar = botao("Copiar", "aa-btn-primario aa-btn--pequeno", async () => {
+      try {
+        await navigator.clipboard.write([new ClipboardItem({
+          "text/html": new Blob([htmlParaEmail(markdown)], { type: "text/html" }),
+          "text/plain": new Blob([markdown], { type: "text/plain" }),
+        })]);
+      } catch {
+        await navigator.clipboard.writeText(markdown).catch(() => {});
+      }
+      copiar.textContent = "Copiado";
+      setTimeout(() => { copiar.textContent = "Copiar"; }, 1500);
+    });
+    const copiarAssunto = botao("Copiar assunto", "aa-btn-texto aa-btn--pequeno", async () => {
+      await navigator.clipboard.writeText(assunto).catch(() => {});
+      copiarAssunto.textContent = "Copiado";
+      setTimeout(() => { copiarAssunto.textContent = "Copiar assunto"; }, 1500);
+    });
+    acoes.append(copiar, copiarAssunto, botao("Fechar", "aa-btn-texto aa-btn--pequeno", () => { briefing = null; desenhar(); }));
+    s.appendChild(acoes);
+    return s;
   }
 
   // ── o estado que o Claude propôs
@@ -492,7 +610,7 @@ export async function telaDoProjeto(cliente, projeto, { cabecalho, tela, voltarA
     if (proposto?.itens?.length) raiz.appendChild(painelDaProposta());
     const filtro = filtroDeSerie();
     if (filtro) raiz.appendChild(filtro);
-    raiz.append(pendentes(), decisoes(), tempo(), reunioesETipos());
+    raiz.append(pendentes(), painelDoBriefing(), decisoes(), tempo(), reunioesETipos());
     tela.replaceChildren(raiz);
   }
 
