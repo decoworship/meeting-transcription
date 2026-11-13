@@ -243,6 +243,20 @@ caminhos, e nenhum é obrigatório:
 5. **Quem pode concluir?** Só a pessoa, no app — ou uma pendência do lado do
    cliente pode ser fechada por ele, de algum jeito (isso é o passo 4)?
 
+### Respondidas pelo dono em 13/11/2026
+
+- **A página do projeto** é um destino do trilho, **Projetos**, ao lado de
+  Reuniões e Gravador; os parâmetros ficam em Ajustes › Clientes. Dentro do
+  projeto, **as séries de reunião** (a diária, a semanal) são um filtro, achadas
+  pelo evento recorrente da agenda ou pelo título — e o projeto é a unidade das
+  pendências, para a pendência nascida na semanal se ligar à diária.
+- **A linha do tempo abre**: cada decisão ou entrega mostra o rastreio — de
+  onde nasceu, o que revisou ou fechou, as falas com *Ouvir*.
+- **Pendência interna** não existe; só a nota interna num item.
+- **"Entregue"** é a pendência concluída.
+- **O ritmo:** os quatro passos com validações pequenas, e o que mudar sai do
+  uso — este é o primeiro corte.
+
 ## 11. Critérios de pronto
 
 1. Conferir a ata de uma segunda reunião de um projeto propõe ligações com os

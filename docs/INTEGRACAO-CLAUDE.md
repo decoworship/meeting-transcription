@@ -36,8 +36,9 @@ O MCP tem três primitivas, e cada uma resolve uma parte do pedido:
 | `ler_transcricao` | uma fala por linha, `[mm:ss] Falante: texto`, inteira ou por trecho |
 | `buscar` | palavras nas atas, nas notas e nas transcrições, da reunião mais nova para a mais antiga |
 | `reuniao_aberta` | a última reunião aberta no app — o "esta reunião" |
-| `preparar_ata` | o que escrever a ata pede: as pessoas com o lado, o vocabulário, as notas, as regras da formalização e as falas numeradas (`[L12 03:45] Falante: texto`), com a versão da transcrição |
-| `propor_ata` | grava a proposta de ata do Claude em `proposta-do-claude.json`: resolvidos, pendentes e a confirmar, cada um com as falas que o sustentam; responde o que caiu e o que ficou com aviso |
+| `preparar_ata` | o que escrever a ata pede: as pessoas com o lado, o vocabulário, as notas, as regras da formalização, os itens abertos do projeto e as falas numeradas (`[L12 03:45] Falante: texto`), com a versão da transcrição |
+| `propor_ata` | grava a proposta de ata do Claude em `proposta-do-claude.json`: resolvidos, pendentes e a confirmar, cada um com as falas que o sustentam, e com `liga` quando continua, fecha ou revisa um item aberto do projeto (entra por confirmar); responde o que caiu e o que ficou com aviso |
+| `listar_pendencias` | as pendências abertas de um projeto por lado, as decisões vigentes, desde quando e quantas vezes foram cobradas — só das atas conferidas, e sem a nota interna |
 
 **Recursos**: `pulsemeet://reuniao/<id>/ata` e `.../transcricao` de cada
 reunião, da mais nova para a mais antiga, e `pulsemeet://reuniao-aberta/ata` e

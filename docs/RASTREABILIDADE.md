@@ -8,7 +8,7 @@ outros ainda não viraram código.
 | passo | desenho | plano | estado em 13/11/2026 |
 |---|---|---|---|
 | 1 · Ata em que dá para confiar | [a ata conferida](superpowers/specs/2026-11-11-ata-conferida-design.md) | [plano](superpowers/plans/2026-11-11-ata-conferida.md) | **construído, em validação** (13/11/2026): tarefas 1 a 15 do plano, no ramo `ata-conferida`; falta a 16, a validação com o dono em reuniões reais |
-| 2 · Pendências que atravessam reuniões | [as pendências do projeto](superpowers/specs/2026-11-11-pendencias-do-projeto-design.md) | [plano](superpowers/plans/2026-11-11-pendencias-do-projeto.md) | desenho inicial; plano escrito sobre respostas assumidas |
+| 2 · Pendências que atravessam reuniões | [as pendências do projeto](superpowers/specs/2026-11-11-pendencias-do-projeto-design.md) | [plano](superpowers/plans/2026-11-11-pendencias-do-projeto.md) | **construído, em validação** (13/11/2026): tarefas 1 a 13 no ramo `pendencias-do-projeto`, com as respostas do dono e as séries; Projetos virou destino do trilho |
 | 3 · Briefing antes da reunião | [o briefing da reunião](superpowers/specs/2026-11-11-briefing-da-reuniao-design.md) | [plano](superpowers/plans/2026-11-11-briefing-da-reuniao.md) | desenho inicial; plano escrito sobre respostas assumidas |
 | 4 · Envio e compartilhamento | [envio e compartilhamento](superpowers/specs/2026-11-11-envio-e-compartilhamento-design.md) | [plano](superpowers/plans/2026-11-11-envio-e-compartilhamento.md) | desenho inicial; plano escrito, com um portão antes do envio pelo Gmail |
 
@@ -180,6 +180,16 @@ quando, e a história de cada item.
 - **só ata conferida alimenta o registro**;
 - absorve o `ATA-2` (a ata anterior como contexto) e entra no MCP, para o
   Claude ler as pendências.
+
+**O que deixou de ser plano em 13/11/2026:** o registro do projeto, derivado
+das atas conferidas, com a história de cada item; as ligações entre atas,
+sugeridas pelo app ou pelo Claude e confirmadas na conferência; a data do prazo
+proposta e confirmada; o que acontece fora de reunião (concluir, prazo, nota
+interna, item acrescentado); **Projetos** como destino do trilho, com as séries
+de reunião dentro do projeto e a linha do tempo que abre o rastreio; e
+`listar_pendencias` no MCP. As séries respondem ao jeito como o dono separava os
+tipos de reunião criando projetos à parte: juntar esses projetos é refazer o
+vínculo das reuniões, à mão.
 
 ## Passo 3 — Briefing antes da reunião recorrente
 

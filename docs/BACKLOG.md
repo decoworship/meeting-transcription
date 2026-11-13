@@ -316,7 +316,13 @@ Desenho: [spec](superpowers/specs/2026-11-11-ata-conferida-design.md); plano:
 **Gatilho para fechar:** o dono conferir três reuniões reais com o rascunho do
 Claude e três com o local, com o tempo registrado (critério 7 do desenho).
 
-### ATA-2 · A ata anterior como contexto — `feature` · `espera`
+### ATA-2 · A ata anterior como contexto — `feature` · absorvido pelo passo 2 do [RASTREABILIDADE](RASTREABILIDADE.md) em 13/11/2026
+
+O passo 2 responde a pergunta por outro caminho: as pendências do projeto saem
+das atas conferidas, e a ata nova recebe — do app, por semelhança, ou do Claude,
+pelo `preparar_ata` — o que está aberto, para dizer o que continua ou fecha.
+Desenho: [as pendências do projeto](superpowers/specs/2026-11-11-pendencias-do-projeto-design.md).
+O texto de antes fica como registro:
 
 *"O que ficou pendente da última vez"* é a pergunta que mais se faz numa série
 de reuniões, e o app é o único que sabe respondê-la: ele tem as atas anteriores
