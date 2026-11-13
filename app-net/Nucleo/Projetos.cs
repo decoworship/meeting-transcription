@@ -44,6 +44,9 @@ public sealed class PreferenciasDoProjeto
     /// a preserva. Ver o plano 4a do redesenho de UI.
     /// </remarks>
     [JsonPropertyName("tipo_de_ata")] public string? TipoDeAta { get; set; }
+
+    /// <summary>Avisar pela bandeja, na véspera da reunião deste projeto, que o briefing está pronto. Nasce desligado.</summary>
+    [JsonPropertyName("lembrar_briefing")] public bool? LembrarBriefing { get; set; }
 }
 
 /// <summary>
@@ -133,6 +136,7 @@ public sealed class Projetos
             DiarModel = t.DiarModel ?? doProjeto.DiarModel,
             TipoDeAta = t.TipoDeAta ?? doProjeto.TipoDeAta,
             InitialPrompt = doProjeto.InitialPrompt,
+            LembrarBriefing = doProjeto.LembrarBriefing,
         };
     }
 
