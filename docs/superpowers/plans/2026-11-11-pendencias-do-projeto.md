@@ -12,17 +12,32 @@
 
 **É o passo 2 de quatro, e só começa com o passo 1 construído e validado** ([plano](2026-11-11-ata-conferida.md)). Os nomes consumidos daqui para baixo (`Conferencia`, `ItemDaConferencia`, `RevisaoDaAta`, `MudancaDaConferencia`, `ArquivosDaAta`, `FormalizacaoDeExemplo`, `ConferenciaTests.Exemplo()`) são os que aquele plano define. **Antes da Tarefa 1, confira que eles existem com essas assinaturas**; se o passo 1 mudou algum na execução, corrija este plano primeiro.
 
-## Respostas assumidas
+## Respostas do dono (13/11/2026)
 
-O desenho deixou cinco perguntas para o dono (§10). Este plano foi escrito a pedido dele antes das respostas, com a proposta mais conservadora em cada uma. **Leia antes de começar; uma resposta diferente muda só as tarefas indicadas.**
+O desenho deixou cinco perguntas (§10). O plano foi escrito antes das respostas,
+com a proposta mais conservadora em cada uma; o dono respondeu em 13/11/2026, e
+mandou começar antes de o passo 1 estar validado em seis reuniões.
 
-| pergunta | o que este plano assume | se a resposta for outra |
+| pergunta | resposta | o que muda no plano |
 |---|---|---|
-| 1. Onde mora a página do projeto? | Uma página própria, `#projeto=…`, **sem destino novo no trilho**: chega-se pelo "Cliente › Projeto" da reunião aberta e por Ajustes › Clientes | muda só a Tarefa 11 |
-| 2. Semear os projetos em andamento? | Não há semeadura em lote. A página deixa acrescentar à mão um item "fora de reunião" (§8) | nada a mudar; é dado, não código |
-| 3. Pendência interna existe? | Não neste corte. Existe só a **nota interna** num item | Tarefas 3, 4 e 7 ganham um campo `interna`, e os passos 3 e 4 um filtro |
-| 4. "Entregue" é só a pendência concluída? | Sim | Tarefa 4 ganharia um terceiro tipo de item |
-| 5. Quem pode concluir? | Só a pessoa, no app | é o passo 5 do desenho de envio, fora daqui |
+| 1. Onde mora a página do projeto? | Por cliente e projeto, **sem destino novo no trilho**, como assumido — **e com as séries de reunião dentro do projeto** (abaixo) | Tarefa 5b nova; Tarefas 5, 8 e 11 levam a série |
+| 2. Semear os projetos em andamento? | Não perguntada de novo: vale o assumido (sem semeadura; item "fora de reunião" à mão) | nada |
+| 3. Pendência interna existe? | **Não**; só a nota interna num item | nada |
+| 4. "Entregue" é só a pendência concluída? | **Sim** | nada |
+| 5. Quem pode concluir? | Não perguntada de novo: só a pessoa, no app | nada |
+
+**As séries.** O dono separa hoje os tipos de reunião criando projetos à parte
+("Faturamento B2B" e "Faturamento B2B semanal"; "Agentes" e "Agentes (Interno)"),
+e aí uma pendência nascida na semanal não se liga à diária. A decisão: **o
+projeto é a unidade das pendências, e cada reunião recorrente da agenda é uma
+série dentro dele**, achada sozinha — nada novo para preencher. A página filtra
+por série; é a mesma série que o briefing do passo 3 usa.
+
+A série sai do que o `meta.json` já guarda: o `calendar_event_id` de uma
+instância de evento recorrente do Google é `<id da série>_<AAAAMMDD>[THHMMSSZ]`.
+Sem esse formato (evento avulso), vale o título normalizado; sem título, a
+reunião é avulsa. Juntar os projetos duplicados de hoje é refazer o vínculo das
+reuniões, à mão, pelo app — não há migração.
 
 ## Global Constraints
 
@@ -649,6 +664,28 @@ Run: `dotnet test app-net/Tests/MeetingApp.Tests.csproj --filter "FullyQualified
 git add app-net/Nucleo/Projeto/LeitorDoProjeto.cs app-net/App/Ponte.cs app-net/Tests/LeitorDoProjetoTests.cs
 git commit -m "feat(projeto): o registro lido do acervo, e as abertas de cada reunião na lista"
 ```
+
+---
+
+### Task 5b: A série da reunião
+
+As séries dentro do projeto (resposta 1 do dono). Sem modelo e sem agenda: só o
+`meta.json` que já existe.
+
+**Files:**
+- Create: `app-net/Nucleo/Projeto/SerieDaReuniao.cs`
+- Modify: `app-net/Nucleo/Projeto/LeitorDoProjeto.cs`, `RegistroDoProjeto.cs` (a série no item e no projeto)
+- Test: `app-net/Tests/SerieDaReuniaoTests.cs`
+
+**Interfaces:**
+- Produces:
+  - `sealed record SerieDaReuniao(string Chave, string Nome)` com `static SerieDaReuniao? De(string? idDoEvento, string? titulo)`:
+    `idDoEvento` em `^(.+)_\d{8}(T\d{6}Z?)?$` → `Chave = "evento:" + grupo 1`; senão título não vazio → `Chave = "titulo:" + título normalizado` (sem acento, minúsculo, espaços juntos); senão nulo. `Nome` é o título.
+  - `static SerieDaReuniao? SerieDaReuniao.Ler(string pasta)`: lê `meeting.calendar_event_id` e `meeting.title` do `meta.json`. Nunca lança.
+  - no registro: cada item ganha `serie` (a chave da série da reunião em que nasceu, ou nulo), e o projeto ganha `series`: `[{ chave, nome, reunioes }]`, com o nome do título mais recente da série, da série com mais reuniões para a com menos.
+
+**Regras:** a mesma série atravessa projetos só se as reuniões estiverem no mesmo
+projeto — a série é um filtro **dentro** do projeto, e nunca junta projetos.
 
 ---
 
