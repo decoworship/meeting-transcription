@@ -12,11 +12,12 @@ namespace MeetingApp.Nucleo.Projeto;
 /// </remarks>
 public static class LeitorDoProjeto
 {
-    public static RegistroDoProjeto Ler(string raiz, string cliente, string projeto)
+    /// <param name="semAReuniao">Uma reunião a deixar de fora — a que está sendo ligada ao resto.</param>
+    public static RegistroDoProjeto Ler(string raiz, string cliente, string projeto, string? semAReuniao = null)
     {
         var chave = Chave(cliente, projeto);
         var atas = new Acervo(raiz).Listar()
-            .Where(r => Chave(r.Cliente ?? "", r.Projeto ?? "") == chave)
+            .Where(r => r.Id != semAReuniao && Chave(r.Cliente ?? "", r.Projeto ?? "") == chave)
             .Select(Ata);
         return RegistroDoProjeto.Montar(atas, ArquivoDoProjeto.Ler(raiz, cliente, projeto));
     }

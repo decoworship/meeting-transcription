@@ -1047,6 +1047,8 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                     if (p.Gravacao is not { Length: > 0 } onde)
                         throw new InvalidOperationException("sem gravação");
                     RevisaoDaAta.UsarProposta(onde, Nomes(onde));
+                    // O Claude já manda as ligações que viu; a sugestão só alcança os itens sem.
+                    MeetingApp.Nucleo.Projeto.LigacoesDoProjeto.SugerirNaPasta(pastaDasGravacoes, onde);
                     Responder(RespostaDaAta(p.Id, onde));
                     break;
                 }
@@ -2768,6 +2770,11 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                     _transcricoes.Progredir(pasta, e.Etapa, e.Fracao, e.Texto);
                     EmpurrarTranscricoes();
                 }, trabalho.Token, cfg.Formato, motor.AbrirSessaoAsync, cfg.ModeloDeAta);
+
+                // A ata nova contra o que já está aberto no projeto: ligações
+                // sugeridas, sempre por confirmar na conferência.
+                if (tipo.Id == AtaDeFormalizacao.Id)
+                    MeetingApp.Nucleo.Projeto.LigacoesDoProjeto.SugerirNaPasta(pastaDasGravacoes, pasta);
 
                 _transcricoes.Terminar(pasta);
                 Avisar($"Ata pronta: {trabalho.Nome}");
