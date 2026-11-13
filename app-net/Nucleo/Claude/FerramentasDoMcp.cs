@@ -1,8 +1,16 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
+using MeetingApp.Nucleo.Atas;
 
 namespace MeetingApp.Nucleo.Claude;
+
+/// <summary>
+/// O que escrever a ata de uma reunião pede: quem é de que lado, o vocabulário,
+/// as notas. No app, o mesmo <see cref="GeracaoDeAta.Contexto"/> que o modelo
+/// local recebe; nos testes, um falso.
+/// </summary>
+public delegate ContextoDaReuniao FonteDoContexto(string pasta, ResultadoDaTranscricao dados);
 
 /// <summary>
 /// O que o MCP oferece: ferramentas, recursos e prompts, todos sobre o acervo.
@@ -21,8 +29,17 @@ namespace MeetingApp.Nucleo.Claude;
 /// se lê sem esforço.
 /// </para>
 /// </remarks>
-public sealed class FerramentasDoMcp(Acervo acervo, string? caminhoDaReuniaoAberta = null)
+public sealed class FerramentasDoMcp(Acervo acervo, string? caminhoDaReuniaoAberta = null,
+                                     FonteDoContexto? contexto = null)
 {
+    private readonly FonteDoContexto _contexto = contexto ?? ContextoDoApp;
+
+    private static ContextoDaReuniao ContextoDoApp(string pasta, ResultadoDaTranscricao dados)
+    {
+        var cfg = ConfiguracoesDoApp.Carregar();
+        return GeracaoDeAta.Contexto(pasta, dados, cfg.DominiosDaCasa, new Projetos(), cfg.NomeDaCasa());
+    }
+
     /// <summary>O que o Claude lê ao conectar, antes de qualquer ferramenta.</summary>
     public const string Instrucoes =
         "O PulseMeet grava e transcreve as reuniões de quem usa este computador. Cada reunião "
@@ -96,7 +113,18 @@ public sealed class FerramentasDoMcp(Acervo acervo, string? caminhoDaReuniaoAber
         Ferramenta("reuniao_aberta", "Reunião aberta no PulseMeet",
             "A última reunião aberta no app do PulseMeet, e quando ela foi aberta. É \"esta "
             + "reunião\" quando a pessoa não diz qual.",
-            new JsonObject()));
+            new JsonObject()),
+
+        Ferramenta("preparar_ata", "Preparar a ata",
+            "Tudo o que escrever a ata de uma reunião pede: as pessoas com o lado de cada uma, o "
+            + "vocabulário, as notas, as regras da ata de formalização e a transcrição com as falas "
+            + "numeradas. É o primeiro passo de propor_ata.",
+            new JsonObject
+            {
+                ["reuniao"] = Campo("string", "O id da reunião, ou \"aberta\" para a aberta no PulseMeet."),
+                ["a_partir_de"] = Campo("integer",
+                    "Só para reunião longa: o número da fala de onde continuar, como a resposta anterior pediu."),
+            }, "reuniao"));
 
     /// <summary>Executa uma ferramenta; erro de uso volta como texto, para o modelo corrigir.</summary>
     public JsonObject Chamar(string? nome, JsonObject args)
@@ -109,6 +137,7 @@ public sealed class FerramentasDoMcp(Acervo acervo, string? caminhoDaReuniaoAber
             "ler_transcricao" => LerTranscricao,
             "buscar" => Buscar,
             "reuniao_aberta" => _ => DescreverAberta(),
+            "preparar_ata" => PrepararAta,
             _ => throw new ErroDoMcp(-32602, $"ferramenta desconhecida: {nome}"),
         };
 
@@ -254,6 +283,65 @@ public sealed class FerramentasDoMcp(Acervo acervo, string? caminhoDaReuniaoAber
             sb.AppendLine(a.Instante is { } t
                 ? "- " + Acervo.Linha(new Fala(t, a.Falante, a.Trecho))
                 : $"- {a.Fonte}: {a.Trecho}");
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// A reunião como o modelo local a recebe para a formalização: as pessoas,
+    /// o vocabulário, as notas, as regras do tipo e as falas numeradas.
+    /// </summary>
+    /// <remarks>
+    /// A numeração é a do <see cref="AtaDeFormalizacao.Turnos"/>, a mesma da
+    /// extração local: é ela que <c>propor_ata</c> resolve de volta em tempo e
+    /// texto. Reunião longa para numa fala inteira e diz de onde continuar.
+    /// </remarks>
+    private string PrepararAta(JsonObject args)
+    {
+        var r = Reuniao(args);
+        var dados = Acervo.Transcricao(r)
+            ?? throw new ErroDeUso("Esta reunião ainda não foi transcrita — sem transcrição não há ata.");
+        int? aPartirDe = Arg(args, "a_partir_de") is null ? null : Inteiro(args, "a_partir_de", 1, int.MaxValue);
+        var turnos = AtaDeFormalizacao.Turnos(dados.Segments);
+
+        var sb = new StringBuilder(Acervo.Cabecalho(r, dados));
+        sb.Append("versao: ").AppendLine(Acervo.VersaoDaTranscricao(r) ?? "");
+        sb.AppendLine("Mande esta versão de volta em propor_ata.");
+
+        if (aPartirDe is null)
+        {
+            var ctx = _contexto(r.Pasta, dados);
+            sb.AppendLine().AppendLine("## Pessoas");
+            foreach (var p in ctx.Pessoas)
+                sb.Append("- ").Append(p.Nome).Append(" — ").AppendLine(p.DaCasa switch
+                {
+                    true => "da casa",
+                    false => "do cliente",
+                    null => "lado desconhecido",
+                });
+            if (ctx.Pessoas.Count == 0) sb.AppendLine("A agenda não diz quem esteve, nem de que lado.");
+            sb.Append("O cliente é ").Append(ctx.Cliente is { Length: > 0 } c ? c : "(não informado)")
+              .Append("; a casa é ").Append(ctx.Casa.Length > 0 ? ctx.Casa : "(não informada)").AppendLine(".");
+
+            if (ctx.Vocabulario.Trim() is { Length: > 0 } voc)
+                sb.AppendLine().AppendLine("## Vocabulário do projeto").AppendLine(voc);
+            if (ctx.Notas.Trim() is { Length: > 0 } notas)
+                sb.AppendLine().AppendLine("## Notas de quem gravou").AppendLine(notas);
+            if (ModelosDeAta.Buscar(AtaDeFormalizacao.Id) is { } tipo)
+                sb.AppendLine().AppendLine("## Regras deste tipo de ata").AppendLine(tipo.TextoParaPrompt().Trim());
+        }
+
+        sb.AppendLine().AppendLine("## Transcrição");
+        foreach (var t in turnos.Where(t => aPartirDe is null || t.N >= aPartirDe))
+        {
+            string linha = AtaDeFormalizacao.TextoNumerado([t]);
+            if (sb.Length + linha.Length > Acervo.TranscricaoMaxima)
+            {
+                sb.AppendLine().Append("[a transcrição continua: chame preparar_ata de novo com a_partir_de = ")
+                  .Append(t.N).AppendLine("]");
+                break;
+            }
+            sb.Append(linha);
         }
         return sb.ToString();
     }

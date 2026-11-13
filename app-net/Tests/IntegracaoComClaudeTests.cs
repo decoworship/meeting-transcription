@@ -314,7 +314,13 @@ public sealed class ServidorMcpTests : IDisposable
         AcervoTests.Gravar(acervo, "2026-09-08_10-00-00", "Semanal", cliente: "Acme", projeto: "Portal",
                            segmentos: [AcervoTests.S(65, "Carla Nunes", "O dashboard atrasou uma semana.")]);
         AcervoTests.Gravar(acervo, "2026-09-09_10-00-00", "Interna");
-        _servidor = new ServidorMcp(new Acervo(acervo), "0.0.0-teste", _aberta);
+        // Para a ata conferida: "Aurora", e não "Acme", porque os testes que já
+        // existem filtram por "acme" e o filtro casa por pedaço.
+        AcervoTests.Gravar(acervo, "2026-10-21_11-30-00", "Semanal do Portal de Pedidos",
+                           cliente: "Aurora Bebidas", projeto: "Portal de Pedidos",
+                           segmentos: FormalizacaoDeExemplo.Segmentos());
+        _servidor = new ServidorMcp(new Acervo(acervo), "0.0.0-teste", _aberta,
+                                    (_, _) => FormalizacaoDeExemplo.Contexto() with { Casa = "Casa" });
     }
 
     public void Dispose() => Directory.Delete(_raiz, recursive: true);
@@ -380,9 +386,48 @@ public sealed class ServidorMcpTests : IDisposable
         var ferramentas = Pedir("tools/list")["result"]!["tools"]!.AsArray();
 
         Assert.Equal(["listar_clientes", "listar_reunioes", "ler_ata", "ler_transcricao", "buscar",
-                      "reuniao_aberta"],
+                      "reuniao_aberta", "preparar_ata"],
                      ferramentas.Select(f => f!["name"]!.GetValue<string>()));
-        Assert.All(ferramentas, f => Assert.True(f!["annotations"]!["readOnlyHint"]!.GetValue<bool>()));
+        Assert.All(ferramentas.Where(f => f!["name"]!.GetValue<string>() != "propor_ata"),
+                   f => Assert.True(f!["annotations"]!["readOnlyHint"]!.GetValue<bool>()));
+    }
+
+    [Fact]
+    public void PrepararAtaDevolveAsFalasNumeradasAVersaoEAsRegras()
+    {
+        string texto = Ferramenta("preparar_ata", new JsonObject { ["reuniao"] = "2026-10-21_11-30-00" }, out bool erro);
+
+        Assert.False(erro);
+        Assert.Matches(@"versao: \d{4}-\d{2}-\d{2}T", texto);
+        Assert.Contains("[L3 00:14] Bruno Teles: Fechado, 500 caixas por mês.", texto);
+        Assert.Contains("Carla Nunes — do cliente", texto);
+        Assert.Contains("## Regras deste tipo de ata", texto);
+    }
+
+    [Fact]
+    public void PrepararAtaLongaParaNumaFalaEDizDeOndeContinuar()
+    {
+        // 4.000 falas de 60 caracteres passam do teto de 150 mil.
+        var longa = Enumerable.Range(0, 4000).Select(i =>
+            AcervoTests.S(i * 3, i % 2 == 0 ? "Bruno Teles" : "Carla Nunes", new string('a', 60))).ToList();
+        AcervoTests.Gravar(Path.Combine(_raiz, "acervo"), "2026-10-22_09-00-00", "Longa", segmentos: longa);
+
+        string texto = Ferramenta("preparar_ata", new JsonObject { ["reuniao"] = "2026-10-22_09-00-00" }, out _);
+        var m = System.Text.RegularExpressions.Regex.Match(texto, @"a_partir_de = (\d+)\]");
+        Assert.True(m.Success);
+
+        string resto = Ferramenta("preparar_ata", new JsonObject
+            { ["reuniao"] = "2026-10-22_09-00-00", ["a_partir_de"] = int.Parse(m.Groups[1].Value) }, out _);
+        Assert.StartsWith($"[L{m.Groups[1].Value} ", resto[resto.IndexOf("## Transcrição")..].Split('\n')[1]);
+        Assert.DoesNotContain("## Regras deste tipo de ata", resto);
+    }
+
+    [Fact]
+    public void PrepararAtaSemTranscricaoEErroDeUso()
+    {
+        AcervoTests.Gravar(Path.Combine(_raiz, "acervo"), "2026-10-23_09-00-00", "Só áudio");
+        Ferramenta("preparar_ata", new JsonObject { ["reuniao"] = "2026-10-23_09-00-00" }, out bool erro);
+        Assert.True(erro);
     }
 
     [Fact]
@@ -472,6 +517,7 @@ public sealed class ServidorMcpTests : IDisposable
         [
             "pulsemeet://reuniao-aberta/ata",
             "pulsemeet://reuniao-aberta/transcricao",
+            "pulsemeet://reuniao/2026-10-21_11-30-00/transcricao",
             "pulsemeet://reuniao/2026-09-08_10-00-00/transcricao",
             "pulsemeet://reuniao/2026-09-01_10-00-00/ata",
             "pulsemeet://reuniao/2026-09-01_10-00-00/transcricao",

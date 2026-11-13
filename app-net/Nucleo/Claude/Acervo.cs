@@ -275,6 +275,26 @@ public sealed class Acervo(string pastaDasGravacoes)
         return sb.ToString();
     }
 
+    /// <summary>
+    /// A versão da transcrição: a data do arquivo, em ISO 8601, ou nulo.
+    /// </summary>
+    /// <remarks>
+    /// Os números das falas que <c>preparar_ata</c> entrega só valem para a
+    /// transcrição que foi lida. Se alguém a corrigiu entre a leitura e a
+    /// proposta, a numeração andou, e <c>propor_ata</c> recusa em vez de gravar
+    /// uma prova que aponta a fala errada.
+    /// </remarks>
+    public static string? VersaoDaTranscricao(ReuniaoNoAcervo r)
+    {
+        string caminho = Path.Combine(r.Pasta, "transcricao.json");
+        try
+        {
+            return File.Exists(caminho)
+                ? File.GetLastWriteTimeUtc(caminho).ToString("o", CultureInfo.InvariantCulture) : null;
+        }
+        catch (Exception) { return null; }
+    }
+
     /// <summary>"Cliente › Projeto", só o que existir, ou nulo.</summary>
     public static string? Vinculo(ReuniaoNoAcervo r) =>
         (r.Cliente, r.Projeto) switch
