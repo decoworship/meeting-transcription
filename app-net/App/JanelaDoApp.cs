@@ -209,6 +209,7 @@ internal sealed class JanelaDoApp : IDisposable
         // portas — este botão, o ícone da bandeja e o menu dela — e a primeira
         // versão só cobria uma. Ver Gravador.AoComecar.
         _ponte.AcompanharOGravador(_gravador);
+        _ponte.ComecarOLembreteDoBriefing();
         _web.WebMessageReceived += (_, e) =>
         {
             string pedido = e.TryGetWebMessageAsString();

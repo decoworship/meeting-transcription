@@ -8,10 +8,10 @@
 // **As regras moram em reunioes-regras.js**, sem DOM e testadas fora do
 // navegador. Este arquivo só desenha, e a prova dele é tools/provar_reunioes.py.
 
-import { pedir } from "/ponte.js";
+import { pedir, assinar } from "/ponte.js";
 import { alerta, anunciar } from "/pecas.js";
 import { assinarTranscricoes, emCurso, ultimoResultado } from "/transcricoes.js";
-import { duracao, quando, tituloDe, abrirGravacao, abrirGravador, acoesDaBarra } from "/app.js";
+import { duracao, quando, tituloDe, abrirGravacao, abrirGravador, acoesDaBarra, abrirProjeto } from "/app.js";
 import { agruparPorDia, clientesDe, colunasDaSemana, diaDe, diasComGravacao, estadoDe, filtrar, horaDe,
          hojeLocal, intervaloDoPeriodo, proximoPasso, rotuloDaSemana, rotuloDoFiltroDeData,
          rotuloLongoDoDia, segundaDe, somarDias, ESTADOS, PERIODOS, SEM_CLIENTE } from "/reunioes-regras.js";
@@ -307,6 +307,32 @@ export async function telaDeReunioes({ cabecalho, tela }) {
 
   raiz.append(ferramentas, corpo, grade, detalhe);
   tela.appendChild(raiz);
+
+  // O lembrete do briefing (passo 3): o balão da véspera abre a janela aqui, e
+  // a faixa leva ao briefing. Também chega empurrado, com a lista aberta.
+  const faixaDoBriefing = (b) => {
+    tela.querySelector(".reunioes__briefing")?.remove();
+    if (!b) return;
+    const faixa = document.createElement("div");
+    faixa.className = "reunioes__briefing";
+    const texto = document.createElement("p");
+    texto.textContent = b.texto;
+    const ir = document.createElement("button");
+    ir.type = "button";
+    ir.className = "aa-btn aa-btn-primario aa-btn--pequeno";
+    ir.textContent = "Abrir o briefing";
+    ir.addEventListener("click", () => {
+      pedir("briefing-visto", { cliente: b.cliente, projeto: b.projeto }).catch(() => {});
+      abrirProjeto(b.cliente, b.projeto, { briefing: b });
+    });
+    faixa.append(texto, ir);
+    tela.prepend(faixa);
+  };
+  pedir("briefing-pendente").then((r) => faixaDoBriefing(r.briefing_pendente)).catch(() => {});
+  const sairDoBriefing = assinar("briefing", (e) => {
+    if (!tela.isConnected || !tela.contains(raiz)) { sairDoBriefing(); return; }
+    faixaDoBriefing(e.briefing_pendente);
+  });
 
   raiz.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !detalhe.hidden) esconderDetalhe();

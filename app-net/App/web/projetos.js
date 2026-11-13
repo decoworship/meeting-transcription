@@ -88,7 +88,7 @@ export async function telaDeProjetos({ cabecalho, tela, abrirProjeto }) {
  * e a linha do tempo, cada item abrindo a sua história — de onde nasceu, onde
  * foi cobrado, o que revisou ou fechou, com a fala e *Ouvir*.
  */
-export async function telaDoProjeto(cliente, projeto, { cabecalho, tela, voltarAosProjetos, abrirGravacao }) {
+export async function telaDoProjeto(cliente, projeto, { cabecalho, tela, voltarAosProjetos, abrirGravacao, briefing: aviso = null }) {
   cabecalho(`${cliente} › ${projeto}`, "carregando…");
   let painel, gravacoes, proposto;
   try {
@@ -102,7 +102,8 @@ export async function telaDoProjeto(cliente, projeto, { cabecalho, tela, voltarA
   }
   const porNome = new Map(gravacoes.map((g) => [g.nome, g]));
 
-  let serie = "todas";
+  // Vindo do lembrete da véspera, a página abre na série daquela reunião.
+  let serie = aviso?.serie || "todas";
   let aberto = null;          // ref do item aberto
   let form = null;            // "prazo" | "dono" | "nota" | "novo"
   let erro = null;
@@ -228,9 +229,14 @@ export async function telaDoProjeto(cliente, projeto, { cabecalho, tela, voltarA
     const markdown = markdownDoBriefing(briefing, { tirados, abertura });
     s.appendChild(previa(markdown));
 
-    const titulo = serieDoBriefing() ? painel.series.find((x) => x.chave === serie)?.nome ?? projeto : projeto;
+    // O assunto é o da reunião que o lembrete anunciou, quando é dela; senão, a
+    // série ou o projeto, com a data de hoje.
+    const doAviso = aviso && (aviso.serie || null) === serieDoBriefing();
+    const titulo = doAviso ? aviso.titulo
+      : serieDoBriefing() ? painel.series.find((x) => x.chave === serie)?.nome ?? projeto : projeto;
     const hoje = new Date();
-    const iso = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}-${String(hoje.getDate()).padStart(2, "0")}`;
+    const iso = doAviso ? aviso.inicio.slice(0, 10)
+      : `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}-${String(hoje.getDate()).padStart(2, "0")}`;
     const assunto = assuntoDoBriefing(titulo, iso);
     const linhaAssunto = el("p", "projeto__rotulo", `Assunto: ${assunto}`);
     s.appendChild(linhaAssunto);
@@ -615,4 +621,8 @@ export async function telaDoProjeto(cliente, projeto, { cabecalho, tela, voltarA
   }
 
   desenhar();
+  if (aviso) {
+    await abrirBriefing();
+    tela.querySelector(".projeto__previa")?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }
 }

@@ -229,6 +229,7 @@ internal static partial class Win32
     /// <summary>Eventos que a V4 entrega em LOWORD(lParam) no lugar das mensagens de mouse.</summary>
     internal const uint NIN_SELECT = 0x0400;       // clique (WM_USER + 0)
     internal const uint NIN_KEYSELECT = 0x0401;    // Enter/espaço pelo teclado
+    internal const uint NIN_BALLOONUSERCLICK = 0x0405;  // clique no balão
 
     internal const uint NIIF_NONE = 0x00000000;
     internal const uint NIIF_INFO = 0x00000001;

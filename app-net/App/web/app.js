@@ -298,11 +298,15 @@ export function abrirProjetos() {
 }
 
 /** A página de um projeto: pendências, decisões e a linha do tempo. */
-export function abrirProjeto(cliente, projeto) {
+/**
+ * @param briefing o aviso da véspera que trouxe até aqui (`{ titulo, inicio, serie }`):
+ *   a página abre direto no briefing daquela série, com o assunto daquela reunião.
+ */
+export function abrirProjeto(cliente, projeto, { briefing = null } = {}) {
   navegar();
   destino("ir-projetos");
   return telaDoProjeto(cliente, projeto, {
-    cabecalho, tela,
+    cabecalho, tela, briefing,
     voltarAosProjetos: () => abrirProjetos(),
     abrirGravacao: (g, opcoes) => abrirGravacao(g, opcoes),
   });

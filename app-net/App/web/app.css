@@ -3164,3 +3164,11 @@ textarea.modelos-ata__texto {
   padding: var(--espaco-3) var(--espaco-4); border: 1px solid var(--cor-borda); border-radius: var(--raio-medio);
   background: var(--cor-superficie);
 }
+
+/* A faixa do lembrete do briefing, no topo da lista de reuniões. */
+.reunioes__briefing {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--espaco-2) var(--espaco-3);
+  padding: var(--espaco-3) var(--espaco-4); margin-bottom: var(--espaco-3);
+  border: 1px solid var(--cor-acao); border-radius: var(--raio-medio); background: var(--cor-info-bg);
+}
+.reunioes__briefing p { margin: 0; flex: 1; min-width: 14rem; }

@@ -277,6 +277,9 @@ internal sealed class Resposta
     /// </summary>
     [JsonPropertyName("painel")] public MeetingApp.Nucleo.Projeto.ProjetoNaTela? Painel { get; init; }
 
+    /// <summary>O último aviso de briefing ainda não aberto (op <c>briefing-pendente</c>).</summary>
+    [JsonPropertyName("briefing_pendente")] public BriefingPendente? BriefingPendente { get; init; }
+
     /// <summary>O briefing antes da reunião (op <c>briefing</c>).</summary>
     [JsonPropertyName("briefing")] public MeetingApp.Nucleo.Projeto.BriefingNaTela? Briefing { get; init; }
 
@@ -706,6 +709,17 @@ internal sealed class AmostraResumo
 /// interpretar: decidir que 3% de conteúdo útil é um problema é regra de
 /// produto, e regra de produto fica de um lado só.
 /// </remarks>
+/// <summary>Um aviso de briefing da véspera, para a faixa da lista de reuniões e o evento empurrado.</summary>
+internal sealed class BriefingPendente
+{
+    [JsonPropertyName("cliente")] public string Cliente { get; init; } = "";
+    [JsonPropertyName("projeto")] public string Projeto { get; init; } = "";
+    [JsonPropertyName("titulo")] public string Titulo { get; init; } = "";
+    [JsonPropertyName("inicio")] public string Inicio { get; init; } = "";
+    [JsonPropertyName("texto")] public string Texto { get; init; } = "";
+    [JsonPropertyName("serie")] public string? Serie { get; init; }
+}
+
 /// <summary>A proposta do Claude que está na pasta, sem os itens: só para o aviso.</summary>
 internal sealed class PropostaResumo
 {
@@ -1130,6 +1144,18 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                     Responder(new Resposta { Id = p.Id, Briefing = MeetingApp.Nucleo.Projeto.BriefingNaTela.De(b) });
                     break;
                 }
+
+                case "briefing-pendente":
+                    Responder(new Resposta { Id = p.Id, BriefingPendente = _briefingPendente });
+                    break;
+
+                case "briefing-visto":
+                    if (_briefingPendente is { } visto
+                        && MeetingApp.Nucleo.Projeto.ArquivoDoProjeto.Chave(visto.Cliente) == MeetingApp.Nucleo.Projeto.ArquivoDoProjeto.Chave(p.Cliente ?? "")
+                        && MeetingApp.Nucleo.Projeto.ArquivoDoProjeto.Chave(visto.Projeto) == MeetingApp.Nucleo.Projeto.ArquivoDoProjeto.Chave(p.Projeto ?? ""))
+                        _briefingPendente = null;
+                    Responder(new Resposta { Id = p.Id });
+                    break;
 
                 // O estado que o Claude propôs para um projeto em andamento: só vira
                 // item o que a pessoa marcou. Ver Nucleo/Projeto/EstadoPropostoDoProjeto.cs.
@@ -3438,6 +3464,94 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
     /// barra parada para sempre, que é justamente o defeito que esta fase
     /// conserta.
     /// </remarks>
+    // ───────────────────────────────────────────── o lembrete do briefing
+
+    private System.Threading.Timer? _relogioDoBriefing;
+    private int _rodandoBriefing;
+    private BriefingPendente? _briefingPendente;
+
+    /// <summary>
+    /// Liga o relógio do lembrete: a primeira rodada um minuto depois de o app
+    /// subir, e depois a cada 30 minutos. Ver <see cref="RodadaDoBriefingAsync"/>.
+    /// </summary>
+    public void ComecarOLembreteDoBriefing() =>
+        _relogioDoBriefing ??= new System.Threading.Timer(_ => _ = RodadaDoBriefingAsync(), null,
+            TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(30));
+
+    /// <summary>
+    /// Uma rodada do lembrete da véspera (desenho do briefing, §7): os eventos de
+    /// hoje e de amanhã que pertencem a um projeto com o lembrete ligado e com
+    /// algo a dizer viram um balão na bandeja, uma vez por evento.
+    /// </summary>
+    /// <remarks>
+    /// Sem projeto com o lembrete ligado, ou sem agenda autorizada, volta sem
+    /// tocar na rede. Tudo num <c>try</c> que engole, e uma rodada não começa
+    /// enquanto a anterior roda: nada disto pode chegar ao gravador.
+    /// </remarks>
+    private async Task RodadaDoBriefingAsync()
+    {
+        if (Interlocked.Exchange(ref _rodandoBriefing, 1) == 1) return;
+        try
+        {
+            var ligados = new HashSet<string>();
+            foreach (string c in _projetos.ListarClientes())
+                foreach (string pr in _projetos.ListarProjetos(c))
+                    if (_projetos.Preferencias(c, pr)?.LembrarBriefing == true)
+                        ligados.Add(MeetingApp.Nucleo.Projeto.ArquivoDoProjeto.Chave(c) + "--" + MeetingApp.Nucleo.Projeto.ArquivoDoProjeto.Chave(pr));
+            if (ligados.Count == 0 || !MeetingRecorder.Agenda.ClienteDaAgenda.EstaAutorizado()) return;
+
+            using var agenda = new MeetingRecorder.Agenda.ClienteDaAgenda();
+            var hoje = DateOnly.FromDateTime(DateTime.Now);
+            var deHoje = await agenda.DoDiaAsync(hoje);
+            var deAmanha = await agenda.DoDiaAsync(hoje.AddDays(1));
+            bool Bom(MeetingRecorder.Agenda.Proximas x) => x.Status is MeetingRecorder.Agenda.StatusDaAgenda.Ok or MeetingRecorder.Agenda.StatusDaAgenda.SemEvento;
+            if (!Bom(deHoje) || !Bom(deAmanha)) return;
+
+            var series = new Dictionary<string, string?>();
+            List<MeetingApp.Nucleo.Projeto.EventoDoProjeto> Ligar(MeetingRecorder.Agenda.Proximas x)
+            {
+                var lista = new List<MeetingApp.Nucleo.Projeto.EventoDoProjeto>();
+                foreach (var e in x.Eventos)
+                {
+                    if (e.Inicio is not { } inicio) continue;
+                    if (MeetingApp.Nucleo.Projeto.ProjetoDaAgenda.Achar(pastaDasGravacoes, e.Id, e.Titulo) is not { } p) continue;
+                    string chave = MeetingApp.Nucleo.Projeto.ArquivoDoProjeto.Chave(p.Cliente) + "--" + MeetingApp.Nucleo.Projeto.ArquivoDoProjeto.Chave(p.Projeto);
+                    if (!ligados.Contains(chave)) continue;
+                    var registro = MeetingApp.Nucleo.Projeto.LeitorDoProjeto.Ler(pastaDasGravacoes, p.Cliente, p.Projeto);
+                    var b = MeetingApp.Nucleo.Projeto.Briefing.Montar(registro, p.Projeto, NomesDosLados.Nenhum, hoje, p.Serie);
+                    if (!b.TemOQueDizer) continue;
+                    series[e.Id] = p.Serie;
+                    lista.Add(new MeetingApp.Nucleo.Projeto.EventoDoProjeto(e.Id, e.Titulo, inicio, p.Cliente, p.Projeto));
+                }
+                return lista;
+            }
+
+            var avisados = MeetingApp.Nucleo.Projeto.LembreteDeBriefing.LerAvisados();
+            var avisos = MeetingApp.Nucleo.Projeto.LembreteDeBriefing.Decidir(DateTimeOffset.Now, Ligar(deHoje), Ligar(deAmanha), avisados);
+            foreach (var a in avisos)
+            {
+                Avisar(a.Texto);
+                _briefingPendente = new BriefingPendente
+                {
+                    Cliente = a.Cliente, Projeto = a.Projeto, Titulo = a.Titulo,
+                    Inicio = a.Inicio.ToString("o", System.Globalization.CultureInfo.InvariantCulture), Texto = a.Texto,
+                    Serie = series.GetValueOrDefault(a.Chave.Split('@')[0]),
+                };
+                Responder(new Resposta { Id = 0, Tipo = "briefing", BriefingPendente = _briefingPendente });
+            }
+            if (avisos.Count > 0)
+                MeetingApp.Nucleo.Projeto.LembreteDeBriefing.GuardarAvisados(avisados.Concat(avisos.Select(a => a.Chave)));
+        }
+        catch (Exception)
+        {
+            // O lembrete é um conforto: a rodada seguinte tenta de novo.
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _rodandoBriefing, 0);
+        }
+    }
+
     private void Avisar(string texto)
     {
         try { avisar(texto); }

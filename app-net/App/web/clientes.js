@@ -380,6 +380,11 @@ function linhaDeProjeto(cliente, projeto, ctx, fecharOsOutros) {
       seletor("Tipo de ata", "projeto-tipo",
               [["", "Padrão do app"], ...tipos.map((t) => [t.id, t.nome])],
               prefs.tipo_de_ata, (v) => gravar({ tipo_de_ata: v })),
+      // O lembrete da véspera (passo 3): nasce desligado, e precisa da agenda
+      // para saber quando é a próxima reunião.
+      seletor("Briefing", "projeto-briefing",
+              [["nao", "Sem lembrete"], ["sim", "Lembrar na véspera"]],
+              prefs.lembrar_briefing ? "sim" : "nao", (v) => gravar({ lembrar_briefing: v === "sim" })),
     );
 
     const acoes = el("div", "clientes__acoes");
@@ -449,7 +454,8 @@ function linhaDeProjeto(cliente, projeto, ctx, fecharOsOutros) {
     // quando a correção fonética entrou.
     const dica = el("p", "campo__dica", "Vocabulário: nomes de pessoas, jargão, nomes de "
       + "sistemas. Sem limite de tamanho — o que o modelo escrever parecido é corrigido "
-      + "depois. É este vocabulário que alimenta a correção fonética.");
+      + "depois. É este vocabulário que alimenta a correção fonética. O lembrete do briefing precisa "
+      + "da agenda conectada (Ajustes › Geral) para saber quando é a próxima reunião.");
     mais.append(diar, dica);
 
     corpo.replaceChildren(vocab.raiz, campos, tiposDeReuniao(asr), acoes, mais);
