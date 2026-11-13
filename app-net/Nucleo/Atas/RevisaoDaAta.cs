@@ -5,8 +5,8 @@ namespace MeetingApp.Nucleo.Atas;
 /// <summary>Uma ação da pessoa na tela de conferência, como a ponte a recebe.</summary>
 /// <remarks>
 /// <see cref="Acao"/> é <c>aprovar</c>, <c>corrigir</c>, <c>tirar</c>,
-/// <c>repor</c>, <c>adicionar</c>, <c>cabecalho</c>, <c>concluir</c> ou
-/// <c>enviada</c>. Os outros campos são nulos quando não mudam.
+/// <c>repor</c>, <c>adicionar</c>, <c>cabecalho</c>, <c>aprovar-abertura</c>,
+/// <c>concluir</c> ou <c>enviada</c>. Os outros campos são nulos quando não mudam.
 /// </remarks>
 public sealed class MudancaDaConferencia
 {
@@ -45,6 +45,8 @@ public static class RevisaoDaAta
     public static IReadOnlyList<string> Bloqueios(Conferencia c)
     {
         var bloqueios = new List<string>();
+        if (c.Abertura.Trim().Length > 0 && c.AberturaRevisao == ItemDaConferencia.AConferir)
+            bloqueios.Add("A abertura ainda não foi vista");
         foreach (var i in c.Itens.Where(i => !i.Fora))
         {
             if (i.Tipo == ItemDaConferencia.AConfirmar)
@@ -126,9 +128,20 @@ public static class RevisaoDaAta
                 });
                 break;
             }
+            case "aprovar-abertura":
+                if (c.Abertura.Trim().Length == 0)
+                    throw new InvalidOperationException("esta ata não tem abertura");
+                Comecar(c, agora);
+                c.AberturaRevisao = ItemDaConferencia.Aprovado;
+                break;
             case "cabecalho":
                 Comecar(c, agora);
-                if (m.Abertura is not null) c.Abertura = m.Abertura.Trim();
+                if (m.Abertura is not null)
+                {
+                    // Escrita pela pessoa, ou tirada por ela: vista, nos dois casos.
+                    c.Abertura = m.Abertura.Trim();
+                    c.AberturaRevisao = ItemDaConferencia.Corrigido;
+                }
                 if (m.ProximaReuniao is not null) c.ProximaReuniao = m.ProximaReuniao.Trim();
                 break;
             case "concluir":
@@ -197,6 +210,7 @@ public static class RevisaoDaAta
         // A proposta nasce rascunho, diga o arquivo o que disser: só a pessoa conclui.
         proposta.Estado = Conferencia.Rascunho;
         proposta.ComecouEm = proposta.ConcluidaEm = null;
+        proposta.AberturaRevisao = ItemDaConferencia.AConferir;
         proposta.Envios = [];
         ArquivosDaAta.Arquivar(pasta);
         proposta.Salvar(pasta);

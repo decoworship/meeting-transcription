@@ -75,3 +75,18 @@ test("os minutos saem do começo e do fim, ou não saem", () => {
     concluida_em: "2026-10-21T12:19:30-03:00" }), 4.5);
   assert.equal(R.minutosDaConferencia({ comecou_em: "2026-10-21T12:15:00-03:00" }), null);
 });
+
+test("a abertura sem prova precisa ser vista antes de concluir", () => {
+  const com = { ...EXEMPLO, abertura: "A rodada ficou com 312 lojas.", abertura_revisao: "a_conferir" };
+  assert.equal(R.bloqueios(com)[0], "A abertura ainda não foi vista");
+  assert.equal(R.aberturaPedeAtencao(com), true);
+  assert.equal(R.aberturaPedeAtencao({ ...com, abertura_revisao: "aprovado" }), false);
+  assert.equal(R.aberturaPedeAtencao({ ...EXEMPLO, abertura: "" }), false);
+  assert.ok(!R.bloqueios({ ...com, abertura_revisao: "corrigido" }).includes("A abertura ainda não foi vista"));
+});
+
+test("a abertura não vista conta entre os que pedem atenção", () => {
+  const com = { ...EXEMPLO, abertura: "A rodada ficou com 312 lojas.", abertura_revisao: "a_conferir" };
+  assert.equal(R.contagens(com).atencao, 3);
+  assert.equal(R.contagens({ ...com, abertura_revisao: "aprovado" }).atencao, 2);
+});

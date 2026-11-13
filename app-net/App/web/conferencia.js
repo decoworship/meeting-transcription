@@ -17,7 +17,7 @@ import { ouvir } from "/tocador.js";
 import { relogioDoTocador } from "/reuniao-regras.js";
 import { botoesDaAta } from "/atas.js";
 import {
-  GRUPOS, visto, fora, contagens, filtrar, bloqueios, emBloco, estadoDoTopo,
+  GRUPOS, visto, fora, aberturaPedeAtencao, contagens, filtrar, bloqueios, emBloco, estadoDoTopo,
   linhaDoItem, resumoDaFala, minutosDaConferencia,
 } from "/conferencia-regras.js";
 
@@ -313,8 +313,9 @@ export function montarConferencia(corpo, g, resposta, { recarregar, aoMudar } = 
       // Mostra tudo, para o item suspeito não ficar escondido atrás de um filtro.
       filtro = "todos";
       desenhar();
-      const primeiro = c.itens.find((i) => !fora(i) && (i.tipo === "a_confirmar"
-        || (!visto(i) && (i.avisos || []).length > 0) || (i.tipo === "pendente" && !(i.lado || "").trim())));
+      const primeiro = aberturaPedeAtencao(c) ? { id: "abertura" }
+        : c.itens.find((i) => !fora(i) && (i.tipo === "a_confirmar"
+          || (!visto(i) && (i.avisos || []).length > 0) || (i.tipo === "pendente" && !(i.lado || "").trim())));
       corpo.querySelector(`[data-id="${primeiro?.id}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
       return;
     }
@@ -330,23 +331,72 @@ export function montarConferencia(corpo, g, resposta, { recarregar, aoMudar } = 
 
   // ───────────────────────────────────────── o resto da ata
 
+  /**
+   * A abertura, no topo, como um item a conferir: ela vai ao cliente e não cita
+   * fala — no caminho do Claude é texto livre, sem conferência automática.
+   * Escondida num recolhido, dava para concluir sem ninguém a ter lido.
+   */
+  function cartaoDaAbertura(c) {
+    if (editando === "abertura") {
+      const form = el("form", "conferencia__item conferencia__editor");
+      const texto = el("textarea");
+      texto.value = c.abertura || "";
+      const l = el("label", "conferencia__largo");
+      l.append("Abertura do e-mail (vazia, a ata começa direto nos resolvidos)", texto);
+      const acoes = el("div", "conferencia__acoes conferencia__largo");
+      const salvar = el("button", "aa-btn aa-btn-primario aa-btn--pequeno", "Salvar");
+      salvar.type = "submit";
+      acoes.append(salvar, botao("Cancelar", "aa-btn-texto aa-btn--pequeno", () => { editando = null; desenhar(); }));
+      form.append(l, acoes);
+      form.addEventListener("submit", (e) => { e.preventDefault(); mudar({ acao: "cabecalho", abertura: texto.value }); });
+      queueMicrotask(() => texto.focus());
+      return form;
+    }
+
+    const atencao = aberturaPedeAtencao(c);
+    const art = el("article", `conferencia__item ${atencao ? "conferencia__item--atencao" : "conferencia__item--visto"}`);
+    art.dataset.id = "abertura";
+    const marca = el("span", "conferencia__marca", atencao ? "" : "✓");
+    marca.setAttribute("aria-hidden", "true");
+    const resto = el("div", "conferencia__resto");
+    resto.appendChild(el("p", "conferencia__etiqueta", "Abertura do e-mail"));
+    resto.appendChild(el("p", "conferencia__texto", c.abertura));
+    if (atencao) resto.appendChild(el("p", "conferencia__aviso", "Não cita fala: confira antes de mandar."));
+    const acoes = el("div", "conferencia__acoes");
+    if (atencao) {
+      acoes.appendChild(botao("Aprovar", "aa-btn-secundario aa-btn--pequeno", () => mudar({ acao: "aprovar-abertura" })));
+    }
+    acoes.append(
+      botao("Corrigir", "aa-btn-texto aa-btn--pequeno", () => { editando = "abertura"; desenhar(); }),
+      botao("Tirar", "aa-btn-texto aa-btn--pequeno", () => mudar({ acao: "cabecalho", abertura: "" })));
+    resto.appendChild(acoes);
+    art.append(marca, resto);
+    return art;
+  }
+
+  /** O que se escreve à mão: a próxima reunião, e a abertura quando não há uma. */
   function cabecalhoDaAta(c) {
+    const temAbertura = !!(c.abertura || "").trim();
     const det = el("details", "conferencia__extra");
-    det.appendChild(el("summary", null, "Abertura e próxima reunião"));
+    det.appendChild(el("summary", null, temAbertura ? "Próxima reunião" : "Abertura e próxima reunião"));
     const form = el("form", "conferencia__editor");
     const abertura = el("textarea");
-    abertura.value = c.abertura || "";
     const proxima = el("input");
     proxima.type = "text";
     proxima.value = c.proxima_reuniao || "";
-    const l1 = el("label", "conferencia__largo"); l1.append("Abertura", abertura);
+    if (!temAbertura) {
+      const l1 = el("label", "conferencia__largo"); l1.append("Abertura", abertura);
+      form.appendChild(l1);
+    }
     const l2 = el("label", "conferencia__largo"); l2.append("Próxima reunião", proxima);
     const salvar = el("button", "aa-btn aa-btn-secundario aa-btn--pequeno", "Salvar");
     salvar.type = "submit";
-    form.append(l1, l2, salvar);
+    form.append(l2, salvar);
     form.addEventListener("submit", (e) => {
       e.preventDefault();
-      mudar({ acao: "cabecalho", abertura: abertura.value, proxima_reuniao: proxima.value });
+      const mudanca = { acao: "cabecalho", proxima_reuniao: proxima.value };
+      if (!temAbertura && abertura.value.trim()) mudanca.abertura = abertura.value;
+      mudar(mudanca);
     });
     det.appendChild(form);
     return det;
@@ -382,6 +432,8 @@ export function montarConferencia(corpo, g, resposta, { recarregar, aoMudar } = 
     if (r.ata_velha) {
       raiz.appendChild(alerta("A transcrição foi corrigida depois que esta ata foi escrita. Vale refazer.", "atencao"));
     }
+
+    if ((c.abertura || "").trim() || editando === "abertura") raiz.appendChild(cartaoDaAbertura(c));
 
     for (const [tipo, titulo] of GRUPOS) {
       const sec = grupo(c, tipo, titulo);

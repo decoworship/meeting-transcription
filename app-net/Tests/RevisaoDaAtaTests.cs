@@ -175,4 +175,39 @@ public sealed class RevisaoDaAtaTests : IDisposable
         Assert.Throws<InvalidOperationException>(() => RevisaoDaAta.UsarProposta(_pasta, Nomes));
         RevisaoDaAta.DescartarProposta(_pasta);
     }
+
+    [Fact]
+    public void AAberturaSemProvaPrecisaSerVistaAntesDeConcluir()
+    {
+        // A abertura vai ao cliente e não cita fala: ninguém a confere sozinho.
+        var c = ConferenciaTests.Exemplo();
+        c.Abertura = "A rodada preliminar ficou com 312 lojas.";
+        Assert.Contains("A abertura ainda não foi vista", RevisaoDaAta.Bloqueios(c));
+
+        RevisaoDaAta.Aplicar(c, M("aprovar-abertura"), T0);
+        Assert.Equal("aprovado", c.AberturaRevisao);
+        Assert.DoesNotContain("A abertura ainda não foi vista", RevisaoDaAta.Bloqueios(c));
+    }
+
+    [Fact]
+    public void CorrigirOuTirarAAberturaContaComoVista()
+    {
+        var c = ConferenciaTests.Exemplo();
+        c.Abertura = "Texto do modelo.";
+        RevisaoDaAta.Aplicar(c, new() { Acao = "cabecalho", Abertura = "Texto da pessoa." }, T0);
+        Assert.Equal(("Texto da pessoa.", "corrigido"), (c.Abertura, c.AberturaRevisao));
+
+        var d = ConferenciaTests.Exemplo();
+        d.Abertura = "Texto do modelo.";
+        RevisaoDaAta.Aplicar(d, new() { Acao = "cabecalho", Abertura = "" }, T0);
+        Assert.DoesNotContain("A abertura ainda não foi vista", RevisaoDaAta.Bloqueios(d));
+    }
+
+    [Fact]
+    public void SemAberturaNaoHaOQueVer()
+    {
+        var c = ConferenciaTests.Exemplo();
+        Assert.DoesNotContain("A abertura ainda não foi vista", RevisaoDaAta.Bloqueios(c));
+        Assert.Throws<InvalidOperationException>(() => RevisaoDaAta.Aplicar(c, M("aprovar-abertura"), T0));
+    }
 }

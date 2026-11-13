@@ -24,13 +24,22 @@ export const pedeAtencao = (item) =>
 
 const dentro = (c) => (c.itens || []).filter((i) => !fora(i));
 
+/**
+ * A abertura vai ao cliente e não cita fala: tem texto e ninguém a viu.
+ * Registro antigo, sem `abertura_revisao`, conta como não vista.
+ */
+export const aberturaPedeAtencao = (c) =>
+  !!(c.abertura || "").trim() && (c.abertura_revisao || "a_conferir") === "a_conferir";
+
 /** As contagens do topo e dos filtros, sobre os itens que não foram tirados. */
 export function contagens(c) {
   const itens = dentro(c);
   return {
     itens: itens.length,
     vistos: itens.filter(visto).length,
-    atencao: itens.filter(pedeAtencao).length,
+    // A abertura não é item, mas pede o mesmo olho: entra na conta, e o cartão
+    // dela fica no topo em qualquer filtro.
+    atencao: itens.filter(pedeAtencao).length + (aberturaPedeAtencao(c) ? 1 : 0),
     faltam: itens.filter((i) => !visto(i)).length,
   };
 }
@@ -45,6 +54,7 @@ export function filtrar(itens, filtro) {
 /** O que impede concluir — as mesmas frases de RevisaoDaAta.Bloqueios. */
 export function bloqueios(c) {
   const frases = [];
+  if (aberturaPedeAtencao(c)) frases.push("A abertura ainda não foi vista");
   for (const i of dentro(c)) {
     if (i.tipo === "a_confirmar") frases.push(`«${i.texto}» ainda está a confirmar`);
     if (!visto(i) && (i.avisos || []).length > 0) frases.push(`«${i.texto}» tem aviso e ainda não foi visto`);

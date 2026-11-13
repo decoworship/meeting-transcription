@@ -124,6 +124,17 @@ public sealed class Conferencia
     [JsonPropertyName("concluida_em")] public string? ConcluidaEm { get; set; }
     [JsonPropertyName("envios")] public List<EnvioDaAta> Envios { get; set; } = [];
     [JsonPropertyName("abertura")] public string Abertura { get; set; } = "";
+
+    /// <summary>
+    /// Se a pessoa viu a abertura: <c>a_conferir</c>, <c>aprovado</c> ou <c>corrigido</c>.
+    /// </summary>
+    /// <remarks>
+    /// A abertura vai ao cliente e não cita fala — no caminho do Claude é texto
+    /// livre da proposta, sem conferência automática. Ela não sai do
+    /// <c>ata.md</c> do rascunho (a ata local tem de sair igual à de antes), mas
+    /// concluir não passa sem alguém a ter visto.
+    /// </remarks>
+    [JsonPropertyName("abertura_revisao")] public string AberturaRevisao { get; set; } = ItemDaConferencia.AConferir;
     [JsonPropertyName("proxima_reuniao")] public string ProximaReuniao { get; set; } = "";
     [JsonPropertyName("itens")] public List<ItemDaConferencia> Itens { get; set; } = [];
     [JsonPropertyName("observacoes")] public List<string> Observacoes { get; set; } = [];
