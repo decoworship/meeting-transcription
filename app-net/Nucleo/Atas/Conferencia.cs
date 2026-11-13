@@ -61,6 +61,19 @@ public sealed class ItemDaConferencia
     [JsonPropertyName("responsavel")] public string Responsavel { get; set; } = "";
     [JsonPropertyName("prazo")] public string Prazo { get; set; } = "";
 
+    /// <summary>
+    /// A data do prazo, <c>AAAA-MM-DD</c>, só depois de a pessoa a confirmar.
+    /// </summary>
+    /// <remarks>
+    /// O <see cref="Prazo"/> é como foi dito ("sexta"); a data é o que deixa o
+    /// passo 2 dizer "vencida". Nunca se inventa: sem confirmação, a pendência
+    /// fica "sem data".
+    /// </remarks>
+    [JsonPropertyName("prazo_em")] public string? PrazoEm { get; set; }
+
+    /// <summary>O item de uma ata anterior do projeto que este continua, fecha ou revisa.</summary>
+    [JsonPropertyName("liga")] public LigacaoDoItem? Liga { get; set; }
+
     /// <summary>No a confirmar: por que não é decisão, em uma frase.</summary>
     [JsonPropertyName("motivo")] public string Motivo { get; set; } = "";
     [JsonPropertyName("falas")] public List<FalaCitada> Falas { get; set; } = [];
@@ -72,6 +85,31 @@ public sealed class ItemDaConferencia
 
     [JsonIgnore] public bool Visto => Revisao != AConferir;
     [JsonIgnore] public bool Fora => Revisao == Retirado;
+}
+
+/// <summary>
+/// A ligação de um item a um item de uma ata anterior do mesmo projeto.
+/// </summary>
+/// <remarks>
+/// Proposta pelo Claude ou por semelhança de palavras, e só vale depois que a
+/// pessoa a confirma: o app nunca fecha, cobra ou revê um item sozinho.
+/// </remarks>
+public sealed class LigacaoDoItem
+{
+    public const string Continua = "continua", Fecha = "fecha", Revisa = "revisa";
+
+    /// <summary>O id da reunião do item ligado (o nome da pasta).</summary>
+    [JsonPropertyName("reuniao")] public string Reuniao { get; set; } = "";
+    [JsonPropertyName("item")] public string Item { get; set; } = "";
+
+    /// <summary><c>continua</c>, <c>fecha</c> ou <c>revisa</c>.</summary>
+    [JsonPropertyName("como")] public string Como { get; set; } = Continua;
+    [JsonPropertyName("confirmada")] public bool Confirmada { get; set; }
+
+    /// <summary>O texto do item ligado quando a ligação foi proposta: diz à pessoa com o que se ligou.</summary>
+    [JsonPropertyName("texto_do_alvo")] public string TextoDoAlvo { get; set; } = "";
+
+    public static bool ComoValido(string? como) => como is Continua or Fecha or Revisa;
 }
 
 /// <summary>Como a ata chama cada lado quando o pendente não tem nome.</summary>
@@ -181,6 +219,42 @@ public sealed class Conferencia
     }
 
     public string ParaJson() => JsonSerializer.Serialize(this, ConferenciaJson.Default.Conferencia);
+
+    /// <summary>
+    /// Os ids continuam de onde a conferência anterior parou: soma o maior
+    /// número de id dela a todos os ids daqui, nos itens e na proposta.
+    /// </summary>
+    /// <remarks>
+    /// Uma ata refeita depois de alimentar o registro do projeto não pode ter
+    /// um "i2" que seja outro item: o "fecha o i2" de uma reunião posterior
+    /// passaria a apontar outra coisa, em silêncio.
+    /// </remarks>
+    public void ContinuarOsIdsDe(Conferencia? anterior)
+    {
+        int base_ = anterior?.MaiorNumeroDeId() ?? 0;
+        if (base_ == 0) return;
+        foreach (var i in Itens.Concat(Proposta))
+            if (NumeroDoId(i.Id) is { } n) i.Id = "i" + (n + base_);
+    }
+
+    /// <summary>O maior número de id, nos itens e na proposta; zero sem nenhum.</summary>
+    public int MaiorNumeroDeId() =>
+        Itens.Concat(Proposta).Select(i => NumeroDoId(i.Id) ?? 0).DefaultIfEmpty(0).Max();
+
+    private static int? NumeroDoId(string id) =>
+        id.StartsWith('i') && int.TryParse(id.AsSpan(1), out int n) ? n : null;
+
+    /// <summary>
+    /// De qual conferência da pasta os ids devem continuar: a atual ou a
+    /// anterior, a que foi mais longe. A anterior conta porque outro tipo de
+    /// ata gerado por cima arquiva a conferência sem apagar o que ela alimentou.
+    /// </summary>
+    public static Conferencia? DeOndeContinuar(string pasta)
+    {
+        var atual = Ler(pasta);
+        var anterior = Ler(pasta, ArquivoAnterior);
+        return (atual?.MaiorNumeroDeId() ?? 0) >= (anterior?.MaiorNumeroDeId() ?? 0) ? atual : anterior;
+    }
 
     /// <summary>Cópia funda dos itens, por ida e volta no JSON.</summary>
     public List<ItemDaConferencia> CopiaDosItens() =>

@@ -190,6 +190,8 @@ public static class GeracaoDeAta
         var nomes = NomesDosLados.De(ctx);
 
         progresso?.Invoke(new ProgressoDaAta("montagem", 0.95, "montando a ata"));
+        // Antes de arquivar: os ids da ata nova continuam de onde a anterior parou.
+        conferencia.ContinuarOsIdsDe(Conferencia.DeOndeContinuar(pasta));
         ArquivosDaAta.Arquivar(pasta);
         conferencia.Salvar(pasta);
         ArquivosDaAta.Derivar(pasta, conferencia, nomes, manterData: false);

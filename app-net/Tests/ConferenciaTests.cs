@@ -203,4 +203,31 @@ public sealed class ConferenciaTests : IDisposable
         Assert.Equal(("Carla", ""), (c.Itens[1].Responsavel, c.Itens[1].Lado));
         Assert.Contains(RevisaoDaAta.Bloqueios(c), b => b.Contains("Margem por cliente") && b.Contains("sem lado"));
     }
+
+    [Fact]
+    public void OsIdsContinuamDeOndeAConferenciaAnteriorParou()
+    {
+        var anterior = Exemplo();                        // i1..i5
+        var nova = Exemplo();
+        nova.Proposta = nova.CopiaDosItens();
+
+        nova.ContinuarOsIdsDe(anterior);
+
+        Assert.Equal(["i6", "i7", "i8", "i9", "i10"], nova.Itens.Select(i => i.Id));
+        Assert.Equal(["i6", "i7", "i8", "i9", "i10"], nova.Proposta.Select(i => i.Id));
+        nova.ContinuarOsIdsDe(null);                     // sem anterior, nada muda
+        Assert.Equal("i6", nova.Itens[0].Id);
+    }
+
+    [Fact]
+    public async Task RefazerAFormalizacaoNaoReaproveitaId()
+    {
+        Exemplo().Salvar(_pasta);                        // i1..i5 no disco
+        var dados = new ResultadoDaTranscricao { Duration = 54, Segments = FormalizacaoDeExemplo.Segmentos() };
+        await GeracaoDeAta.GerarAsync(_pasta, ModelosDeAta.Buscar(AtaDeFormalizacao.Id)!, dados,
+            FormalizacaoDeExemplo.Contexto(), (_, _, _, _, _) => throw new InvalidOperationException(),
+            null, CancellationToken.None, FormatoDaAta.Classico, FormalizacaoDeExemplo.Abrir());
+
+        Assert.Equal(["i6", "i7", "i8", "i9"], Conferencia.Ler(_pasta)!.Itens.Select(i => i.Id));
+    }
 }

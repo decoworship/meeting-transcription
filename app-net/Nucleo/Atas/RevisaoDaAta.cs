@@ -20,6 +20,14 @@ public sealed class MudancaDaConferencia
     [JsonPropertyName("prazo")] public string? Prazo { get; set; }
     [JsonPropertyName("abertura")] public string? Abertura { get; set; }
     [JsonPropertyName("proxima_reuniao")] public string? ProximaReuniao { get; set; }
+
+    /// <summary>A data do prazo, <c>AAAA-MM-DD</c>; vazio limpa.</summary>
+    [JsonPropertyName("prazo_em")] public string? PrazoEm { get; set; }
+    [JsonPropertyName("reuniao_alvo")] public string? ReuniaoAlvo { get; set; }
+    [JsonPropertyName("item_alvo")] public string? ItemAlvo { get; set; }
+
+    /// <summary><c>continua</c>, <c>fecha</c> ou <c>revisa</c>.</summary>
+    [JsonPropertyName("como")] public string? Como { get; set; }
 }
 
 /// <summary>
@@ -83,13 +91,21 @@ public static class RevisaoDaAta
                     throw new InvalidOperationException("o lado é nosso ou do cliente");
                 if (m.Texto is { } texto && texto.Trim().Length == 0)
                     throw new InvalidOperationException("o item precisa de texto");
+                if (m.PrazoEm is { } data && data.Trim().Length > 0 && !DataValida(data.Trim()))
+                    throw new InvalidOperationException("a data do prazo é AAAA-MM-DD");
                 Comecar(c, agora);
                 if (m.Tipo is not null) item.Tipo = m.Tipo;
                 if (m.Tema is not null) item.Tema = m.Tema.Trim();
                 if (m.Texto is not null) item.Texto = m.Texto.Trim();
                 if (m.Lado is not null) item.Lado = m.Lado.Trim();
                 if (m.Responsavel is not null) item.Responsavel = m.Responsavel.Trim();
-                if (m.Prazo is not null) item.Prazo = m.Prazo.Trim();
+                if (m.Prazo is not null && m.Prazo.Trim() != item.Prazo)
+                {
+                    item.Prazo = m.Prazo.Trim();
+                    // A data confirmada era do prazo antigo.
+                    if (m.PrazoEm is null) item.PrazoEm = null;
+                }
+                if (m.PrazoEm is not null) item.PrazoEm = m.PrazoEm.Trim() is { Length: > 0 } d ? d : null;
                 item.Revisao = ItemDaConferencia.Corrigido;
                 break;
             }
@@ -126,6 +142,29 @@ public static class RevisaoDaAta
                     Lado = (m.Lado ?? "").Trim(), Responsavel = (m.Responsavel ?? "").Trim(),
                     Prazo = (m.Prazo ?? "").Trim(), Origem = "manual", Revisao = ItemDaConferencia.Aprovado,
                 });
+                break;
+            }
+            case "ligar":
+            {
+                var item = Item(c, m.Item);
+                if (m.ReuniaoAlvo is not { Length: > 0 } || m.ItemAlvo is not { Length: > 0 })
+                    throw new InvalidOperationException("diga a reunião e o item que este continua");
+                if (!LigacaoDoItem.ComoValido(m.Como))
+                    throw new InvalidOperationException("a ligação continua, fecha ou revisa o item");
+                Comecar(c, agora);
+                string texto = item.Liga is { } antes && antes.Reuniao == m.ReuniaoAlvo && antes.Item == m.ItemAlvo
+                    ? antes.TextoDoAlvo : "";
+                item.Liga = new LigacaoDoItem
+                {
+                    Reuniao = m.ReuniaoAlvo, Item = m.ItemAlvo, Como = m.Como!, Confirmada = true, TextoDoAlvo = texto,
+                };
+                break;
+            }
+            case "desligar":
+            {
+                var item = Item(c, m.Item);
+                Comecar(c, agora);
+                item.Liga = null;
                 break;
             }
             case "aprovar-abertura":
@@ -212,6 +251,7 @@ public static class RevisaoDaAta
         proposta.ComecouEm = proposta.ConcluidaEm = null;
         proposta.AberturaRevisao = ItemDaConferencia.AConferir;
         proposta.Envios = [];
+        proposta.ContinuarOsIdsDe(Conferencia.DeOndeContinuar(pasta));
         ArquivosDaAta.Arquivar(pasta);
         proposta.Salvar(pasta);
         ArquivosDaAta.Derivar(pasta, proposta, nomes, manterData: false);
@@ -226,6 +266,10 @@ public static class RevisaoDaAta
     private static ItemDaConferencia Item(Conferencia c, string? id) =>
         c.Itens.FirstOrDefault(i => id is not null && i.Id == id)
         ?? throw new InvalidOperationException("este item não existe mais — a ata mudou; abra a ata de novo");
+
+    private static bool DataValida(string data) =>
+        DateOnly.TryParseExact(data, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                               System.Globalization.DateTimeStyles.None, out _);
 
     private static bool LadoValido(string lado) => lado.Trim() is "nosso" or "cliente" or "";
 

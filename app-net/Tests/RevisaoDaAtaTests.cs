@@ -210,4 +210,43 @@ public sealed class RevisaoDaAtaTests : IDisposable
         Assert.DoesNotContain("A abertura ainda não foi vista", RevisaoDaAta.Bloqueios(c));
         Assert.Throws<InvalidOperationException>(() => RevisaoDaAta.Aplicar(c, M("aprovar-abertura"), T0));
     }
+
+    [Fact]
+    public void LigarConfirmaEDesligarApaga()
+    {
+        var c = ConferenciaTests.Exemplo();
+        c.Itens[0].Liga = new() { Reuniao = "2026-10-14_11-30-00", Item = "i2", Como = "fecha", TextoDoAlvo = "Enviar a base" };
+
+        RevisaoDaAta.Aplicar(c, new() { Acao = "ligar", Item = "i1", ReuniaoAlvo = "2026-10-14_11-30-00",
+                                        ItemAlvo = "i2", Como = "fecha" }, T0);
+        Assert.True(c.Itens[0].Liga!.Confirmada);
+        Assert.Equal("Enviar a base", c.Itens[0].Liga!.TextoDoAlvo);
+        Assert.Equal("a_conferir", c.Itens[0].Revisao);
+
+        RevisaoDaAta.Aplicar(c, new() { Acao = "desligar", Item = "i1" }, T0);
+        Assert.Null(c.Itens[0].Liga);
+        Assert.Throws<InvalidOperationException>(() => RevisaoDaAta.Aplicar(c,
+            new() { Acao = "ligar", Item = "i1", ReuniaoAlvo = "x", ItemAlvo = "i2", Como = "talvez" }, T0));
+    }
+
+    [Theory]
+    [InlineData("2026-10-23", "2026-10-23")]
+    [InlineData("", null)]
+    public void ADataDoPrazoSoEntraNoFormatoCerto(string enviada, string? esperada)
+    {
+        var c = ConferenciaTests.Exemplo();
+        RevisaoDaAta.Aplicar(c, new() { Acao = "corrigir", Item = "i2", PrazoEm = enviada }, T0);
+        Assert.Equal(esperada, c.Itens[1].PrazoEm);
+        Assert.Throws<InvalidOperationException>(() => RevisaoDaAta.Aplicar(c,
+            new() { Acao = "corrigir", Item = "i2", PrazoEm = "23/10" }, T0));
+    }
+
+    [Fact]
+    public void MudarOPrazoDitoLimpaADataQueEraDoAntigo()
+    {
+        var c = ConferenciaTests.Exemplo();
+        c.Itens[1].PrazoEm = "2026-10-21";
+        RevisaoDaAta.Aplicar(c, new() { Acao = "corrigir", Item = "i2", Prazo = "sexta" }, T0);
+        Assert.Null(c.Itens[1].PrazoEm);
+    }
 }
