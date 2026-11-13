@@ -1,0 +1,115 @@
+namespace MeetingApp.Nucleo.Projeto;
+
+/// <summary>
+/// Junta um projeto em outro: as reuniões, o que aconteceu fora de reunião e o
+/// vocabulário — e o nome do que some vira o tipo de reunião.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Por que existe</b> (dono, 13/11/2026): para separar tipos de reunião ele
+/// criava projetos à parte — "Faturamento B2B" e "Faturamento B2B semanal",
+/// "Agentes" e "Agentes (Interno)" —, e as pendências de um não se ligavam às do
+/// outro. Com o tipo no vínculo, eles são um projeto só; isto desfaz a
+/// duplicação num gesto, em vez de reunião por reunião.
+/// </para>
+/// <para>
+/// O que muda no disco: o <c>reuniao.json</c> de cada reunião da origem, o
+/// arquivo do projeto em <c>_projetos/</c> (os itens manuais da origem ganham
+/// ids que não colidem) e o cadastro de clientes. As atas e as conferências não
+/// mudam — o registro é derivado delas, e passa a sair junto.
+/// </para>
+/// </remarks>
+public static class JuncaoDeProjetos
+{
+    /// <param name="tipo">O tipo das reuniões da origem que ainda não têm um. Nulo, ficam sem.</param>
+    /// <returns>Quantas reuniões mudaram de projeto.</returns>
+    public static int Juntar(string raiz, Projetos cadastro, (string Cliente, string Projeto) de,
+                             (string Cliente, string Projeto) para, string? tipo)
+    {
+        string chaveDe = Chave(de.Cliente, de.Projeto), chavePara = Chave(para.Cliente, para.Projeto);
+        if (chaveDe == chavePara) throw new InvalidOperationException("é o mesmo projeto");
+        if (string.IsNullOrWhiteSpace(para.Cliente) || string.IsNullOrWhiteSpace(para.Projeto))
+            throw new InvalidOperationException("diga o cliente e o projeto de destino");
+        string? tipoNovo = tipo?.Trim() is { Length: > 0 } t ? t : null;
+
+        // As reuniões: o vínculo de cada uma da origem aponta o destino.
+        int movidas = 0;
+        if (Directory.Exists(raiz))
+            foreach (string pasta in Directory.EnumerateDirectories(raiz))
+            {
+                if (!File.Exists(Path.Combine(pasta, "meta.json"))) continue;
+                var v = DadosDaReuniao.Ler(pasta);
+                if (v.Vazio || Chave(v.Cliente ?? "", v.Projeto ?? "") != chaveDe) continue;
+                new DadosDaReuniao { Cliente = para.Cliente.Trim(), Projeto = para.Projeto.Trim(), Tipo = v.Tipo ?? tipoNovo }
+                    .Salvar(pasta);
+                movidas++;
+            }
+
+        // O que aconteceu fora de reunião: os itens manuais da origem ganham ids
+        // depois dos do destino, e os acontecimentos deles acompanham.
+        var origem = ArquivoDoProjeto.Ler(raiz, de.Cliente, de.Projeto);
+        if (origem.Itens.Count > 0 || origem.Acontecimentos.Count > 0)
+        {
+            var destino = ArquivoDoProjeto.Ler(raiz, para.Cliente, para.Projeto);
+            int maior = destino.Itens.Select(i => Numero(i.Id)).DefaultIfEmpty(0).Max();
+            var novoId = new Dictionary<string, string>();
+            foreach (var i in origem.Itens)
+            {
+                novoId[i.Id] = "m" + (++maior);
+                i.Id = novoId[i.Id];
+                destino.Itens.Add(i);
+            }
+            foreach (var a in origem.Acontecimentos)
+            {
+                if (a.Reuniao.Length == 0 && novoId.TryGetValue(a.Item, out var id)) a.Item = id;
+                destino.Acontecimentos.Add(a);
+            }
+            destino.Salvar(raiz);
+        }
+        File.Delete(ArquivoDoProjeto.Caminho(raiz, de.Cliente, de.Projeto));
+        EstadoPropostoDoProjeto.Descartar(raiz, de.Cliente, de.Projeto);
+
+        // O cadastro: o vocabulário da origem soma ao do destino, e a origem sai.
+        var (cOrigem, pOrigem) = NoCadastro(cadastro, de);
+        var (cDestino, pDestino) = NoCadastro(cadastro, para);
+        var prefsOrigem = cOrigem is null ? null : cadastro.Preferencias(cOrigem, pOrigem!);
+        if (prefsOrigem is not null)
+        {
+            var prefsDestino = cDestino is null ? null : cadastro.Preferencias(cDestino, pDestino!);
+            if (prefsDestino is null)
+                cadastro.Salvar(para.Cliente.Trim(), para.Projeto.Trim(), prefsOrigem);
+            else
+            {
+                prefsDestino.InitialPrompt = SomarVocabulario(prefsDestino.InitialPrompt, prefsOrigem.InitialPrompt);
+                cadastro.Salvar(cDestino!, pDestino!, prefsDestino);
+            }
+            cadastro.ApagarProjeto(cOrigem!, pOrigem!);
+        }
+        return movidas;
+    }
+
+    /// <summary>"Sherlock, B2B" + "Sherlock, Kenan" = "Sherlock, B2B, Kenan".</summary>
+    public static string? SomarVocabulario(string? destino, string? origem)
+    {
+        var termos = new List<string>();
+        foreach (string t in (destino ?? "").Split(',').Concat((origem ?? "").Split(',')).Select(x => x.Trim()))
+            if (t.Length > 0 && !termos.Contains(t, StringComparer.OrdinalIgnoreCase)) termos.Add(t);
+        return termos.Count > 0 ? string.Join(", ", termos) : destino;
+    }
+
+    /// <summary>O cliente e o projeto como estão escritos no cadastro, sem olhar caixa nem acento.</summary>
+    private static (string? Cliente, string? Projeto) NoCadastro(Projetos cadastro, (string Cliente, string Projeto) alvo)
+    {
+        string? cliente = cadastro.ListarClientes()
+            .FirstOrDefault(c => ArquivoDoProjeto.Chave(c) == ArquivoDoProjeto.Chave(alvo.Cliente));
+        if (cliente is null) return (null, null);
+        string? projeto = cadastro.ListarProjetos(cliente)
+            .FirstOrDefault(p => ArquivoDoProjeto.Chave(p) == ArquivoDoProjeto.Chave(alvo.Projeto));
+        return projeto is null ? (null, null) : (cliente, projeto);
+    }
+
+    private static string Chave(string cliente, string projeto) =>
+        ArquivoDoProjeto.Chave(cliente) + "--" + ArquivoDoProjeto.Chave(projeto);
+
+    private static int Numero(string id) => id.StartsWith('m') && int.TryParse(id.AsSpan(1), out int n) ? n : 0;
+}

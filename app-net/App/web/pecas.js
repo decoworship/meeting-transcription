@@ -366,7 +366,51 @@ export function perguntarTexto(rotulo, valor = "", opcoes = {}) {
   });
 }
 
-/** A casca das duas caixas acima: título, parágrafos e o lugar dos botões. */
+/**
+ * Pergunta uma escolha de uma lista. Resolve com o valor escolhido, ou nulo se
+ * cancelou. `opcoes` é `[[valor, texto], …]`.
+ */
+export function perguntarEscolha(rotulo, opcoes, config = {}) {
+  const { titulo = rotulo, ok = "Continuar", texto = "" } = config;
+
+  return new Promise((resolver) => {
+    const { dialogo, corpo, acoes } = caixa(titulo, texto);
+
+    const escolha = document.createElement("select");
+    escolha.className = "aa-entrada";
+    for (const [valor, t] of opcoes) {
+      const o = document.createElement("option");
+      o.value = valor;
+      o.textContent = t;
+      escolha.appendChild(o);
+    }
+    const linha = document.createElement("label");
+    linha.className = "campo";
+    const span = document.createElement("span");
+    span.textContent = rotulo;
+    linha.append(span, escolha);
+    corpo.appendChild(linha);
+
+    const nao = document.createElement("button");
+    nao.className = "aa-btn aa-btn-secundario";
+    nao.type = "button";
+    nao.textContent = "Cancelar";
+    nao.addEventListener("click", () => dialogo.close(""));
+
+    const sim = document.createElement("button");
+    sim.className = "aa-btn aa-btn-primario";
+    sim.type = "button";
+    sim.textContent = ok;
+    sim.addEventListener("click", () => dialogo.close("sim"));
+
+    acoes.append(nao, sim);
+    corpo.appendChild(acoes);
+
+    abrirCaixa(dialogo, () => resolver(dialogo.returnValue === "sim" ? escolha.value : null), escolha);
+  });
+}
+
+/** A casca das caixas acima: título, parágrafos e o lugar dos botões. */
 function caixa(titulo, texto) {
   const dialogo = document.createElement("dialog");
   dialogo.className = "modal";

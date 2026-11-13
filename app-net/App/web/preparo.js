@@ -1,5 +1,6 @@
 import { pedir } from "/ponte.js";
 import { alerta, campo, secao, campoComSugestoes, preencherSugestoes, corDoFalante } from "/pecas.js";
+import { tiposDoProjeto } from "/projeto-regras.js";
 import { transcrever as pedirTranscricao, assinarTranscricoes, emCurso,
          ultimoResultado, cancelar } from "/transcricoes.js";
 import { blocoDeNotas } from "/notas.js";
@@ -132,6 +133,9 @@ export async function telaDePreparo(g, { cabecalho, tela, navegar, aoTerminar })
     campoComSugestoes("Cliente", "cliente", Object.keys(clientes), vinculo.cliente ?? ""),
     campoComSugestoes("Projeto", "projeto", clientes[vinculo.cliente] ?? [],
                       vinculo.projeto ?? ""),
+    // O tipo separa as reuniões dentro do projeto (diária, semanal…), e manda na
+    // série da página do projeto. Opcional: sem ele, a série sai da agenda.
+    campoComSugestoes("Tipo de reunião", "tipo-de-reuniao", [], vinculo.tipo_de_reuniao ?? ""),
     campo("Data", "input", { id: "data", tipo: "date", valor: dataDe(g.nome) }),
   );
   reuniao.appendChild(linha1);
@@ -267,6 +271,13 @@ export async function telaDePreparo(g, { cabecalho, tela, navegar, aoTerminar })
   // ---- ligações entre os campos
   const campoCliente = document.getElementById("cliente");
   const campoProjeto = document.getElementById("projeto");
+  const campoTipo = document.getElementById("tipo-de-reuniao");
+  campoTipo.placeholder = "opcional: diária, semanal…";
+  // As sugestões são os tipos que o projeto já usa; a lista de gravações sai uma vez.
+  const gravacoesDoAcervo = pedir("gravacoes").then((r) => r.gravacoes).catch(() => []);
+  const sugerirTipos = async () => preencherSugestoes(document.getElementById("tipo-de-reuniao-lista"),
+    tiposDoProjeto(await gravacoesDoAcervo, campoCliente.value.trim(), campoProjeto.value.trim()));
+  sugerirTipos();
 
   // O que foi mandado, numa linha: é o que o formulário diz enquanto não se
   // pode mais editá-lo.
@@ -346,6 +357,7 @@ export async function telaDePreparo(g, { cabecalho, tela, navegar, aoTerminar })
         gravacao: g.caminho,
         cliente: campoCliente.value.trim(),
         projeto: campoProjeto.value.trim(),
+        tipo_de_reuniao: campoTipo.value.trim(),
       });
     } catch {
       // Não vale interromper o preparo por causa disto: o vínculo é gravado de
@@ -417,7 +429,8 @@ export async function telaDePreparo(g, { cabecalho, tela, navegar, aoTerminar })
     atualizarProjetos(); carregarEliberar(); guardarVinculo();
   });
   campoCliente.addEventListener("input", atualizarProjetos);
-  campoProjeto.addEventListener("change", () => { carregarEliberar(); guardarVinculo(); });
+  campoProjeto.addEventListener("change", () => { carregarEliberar(); guardarVinculo(); sugerirTipos(); });
+  campoTipo.addEventListener("change", guardarVinculo);
   // O blur é a rede: grava de novo quando o campo perde o foco, inclusive nos
   // caminhos em que o change não chega a disparar. Gravar duas vezes o mesmo
   // valor não custa nada — são dois campos num JSON pequeno.

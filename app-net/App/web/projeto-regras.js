@@ -178,3 +178,28 @@ export function gruposDoEstadoProposto(estado) {
     ["Decisões", itens.filter((x) => x.tipo === "resolvido")],
   ].filter(([, l]) => l.length > 0);
 }
+
+/** Os tipos de reunião já usados no projeto, do mais usado para o menos — as sugestões do campo. */
+export function tiposDoProjeto(gravacoes, cliente, projeto) {
+  if (!cliente && !projeto) return [];
+  const k = chave(cliente) + "--" + chave(projeto);
+  const conta = new Map();
+  for (const g of gravacoes || []) {
+    if (!g.tipo_de_reuniao || chave(g.cliente) + "--" + chave(g.projeto) !== k) continue;
+    conta.set(g.tipo_de_reuniao, (conta.get(g.tipo_de_reuniao) || 0) + 1);
+  }
+  return [...conta.entries()].sort((a, b) => b[1] - a[1]).map(([t]) => t);
+}
+
+/**
+ * O tipo sugerido ao juntar um projeto em outro: o que o nome da origem tem a
+ * mais ("Faturamento B2B semanal" em "Faturamento B2B" → "Semanal"); sem nada em
+ * comum, o nome inteiro da origem.
+ */
+export function tipoSugeridoNaJuncao(origem, destino) {
+  const o = (origem || "").trim();
+  if (semAcento(o) === semAcento(destino)) return "";
+  const resto = semAcento(o).startsWith(semAcento(destino)) ? o.slice((destino || "").trim().length) : o;
+  const limpo = resto.replace(/^[\s\-–—:·]+|[\s\-–—:·]+$/g, "").replace(/^\((.*)\)$/, "$1").trim();
+  return limpo ? limpo[0].toUpperCase() + limpo.slice(1) : o;
+}

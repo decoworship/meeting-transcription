@@ -124,3 +124,18 @@ test("o resumo do estado que o Claude propôs", () => {
   assert.deepEqual(R.gruposDoEstadoProposto(estado).map(([t, l]) => [t, l.map((x) => x.indice)]),
     [["Abertas", [0, 1]], ["Entregues ou canceladas", [2, 3]], ["Decisões", [4]]]);
 });
+
+test("os tipos de reunião que o projeto já usa, para sugerir", () => {
+  const g = (cliente, projeto, tipo) => ({ nome: "x", cliente, projeto, tipo_de_reuniao: tipo });
+  const gs = [g("Vivo", "Faturamento B2B", "Diária"), g("vivo", "faturamento b2b", "Semanal"), g("Vivo", "Faturamento B2B", "Diária"),
+              g("Vivo", "Outro", "Comitê"), g("Vivo", "Faturamento B2B", null)];
+  assert.deepEqual(R.tiposDoProjeto(gs, "Vivo", "Faturamento B2B"), ["Diária", "Semanal"]);
+  assert.deepEqual(R.tiposDoProjeto(gs, "", ""), []);
+});
+
+test("ao juntar, o tipo sugerido é o que o nome da origem tem a mais", () => {
+  assert.equal(R.tipoSugeridoNaJuncao("Faturamento B2B semanal", "Faturamento B2B"), "Semanal");
+  assert.equal(R.tipoSugeridoNaJuncao("Agentes (Interno)", "Agentes"), "Interno");
+  assert.equal(R.tipoSugeridoNaJuncao("RTM Merchan", "Pedido Sugerido"), "RTM Merchan");
+  assert.equal(R.tipoSugeridoNaJuncao("faturamento b2b", "Faturamento B2B"), "");
+});

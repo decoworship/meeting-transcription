@@ -254,6 +254,12 @@ caminhos, e nenhum é obrigatório:
   onde nasceu, o que revisou ou fechou, as falas com *Ouvir*.
 - **Pendência interna** não existe; só a nota interna num item.
 - **"Entregue"** é a pendência concluída.
+- **O tipo de reunião no vínculo** (dono, 13/11/2026, depois de ver as séries):
+  cliente › projeto › tipo. O tipo é opcional e manda na série; sem ele, vale a
+  série automática da agenda. Os projetos que eram tipos disfarçados se juntam
+  num gesto, em Ajustes › Clientes › *Juntar com outro projeto*: as reuniões vão
+  com o tipo, as pendências fora de reunião e o vocabulário vão junto, e o
+  projeto antigo some. As atas não mudam.
 - **Semear os projetos em andamento** (pergunta 2), revista no mesmo dia: o
   Claude propõe o estado atual do projeto pelo MCP (`propor_estado_do_projeto`
   e o pedido `organizar-projeto`), usando o que já sabe dele e o acervo, e a

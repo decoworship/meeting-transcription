@@ -15,7 +15,7 @@ import { ouvir } from "/tocador.js";
 import { relogioDoTocador } from "/reuniao-regras.js";
 import {
   abertasPorLado, rotuloDoItem, linhaDoTempo, avisoDoPainel, frasePasso,
-  opcoesDeSerie, filtrarPorSerie, listaDeProjetos, resumoDoEstadoProposto, gruposDoEstadoProposto,
+  opcoesDeSerie, filtrarPorSerie, listaDeProjetos, resumoDoEstadoProposto, gruposDoEstadoProposto, tiposDoProjeto,
 } from "/projeto-regras.js";
 
 const dm = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : "");
@@ -431,6 +431,49 @@ export async function telaDoProjeto(cliente, projeto, { cabecalho, tela, voltarA
     return s;
   }
 
+  /**
+   * As reuniões do projeto com o tipo de cada uma, editável no lugar: é como as
+   * reuniões antigas ganham tipo sem abrir uma por uma. O tipo manda na série.
+   */
+  function reunioesETipos() {
+    const chave = (t) => (t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-");
+    const doProjeto = gravacoes
+      .filter((g) => chave(g.cliente) === chave(cliente) && chave(g.projeto) === chave(projeto))
+      .sort((a, b) => b.nome.localeCompare(a.nome));
+    const det = el("details", "projeto__reunioes");
+    det.appendChild(el("summary", null, `Reuniões e tipos (${doProjeto.length})`));
+    det.appendChild(el("p", "projeto__vazio",
+      "O tipo separa as reuniões dentro do projeto (diária, semanal…) e vira o filtro de série acima. "
+      + "Sem tipo, a série sai da agenda."));
+    const lista = el("datalist");
+    lista.id = "tipos-do-projeto";
+    for (const t of tiposDoProjeto(gravacoes, cliente, projeto)) { const o = el("option"); o.value = t; lista.appendChild(o); }
+    det.appendChild(lista);
+    for (const g of doProjeto) {
+      const linha = el("label", "projeto__reuniao-tipo");
+      const entrada = el("input");
+      entrada.setAttribute("list", "tipos-do-projeto");
+      entrada.value = g.tipo_de_reuniao || "";
+      entrada.placeholder = "sem tipo";
+      entrada.addEventListener("change", async () => {
+        try {
+          await pedir("salvar-reuniao", { gravacao: g.caminho, cliente: g.cliente, projeto: g.projeto,
+                                          tipo_de_reuniao: entrada.value.trim() });
+          g.tipo_de_reuniao = entrada.value.trim() || null;
+          ({ painel } = await pedir("projeto", { cliente, projeto }));
+          desenhar();
+          tela.querySelector(".projeto__reunioes").open = true;
+        } catch (e) {
+          erro = e.message;
+          desenhar();
+        }
+      });
+      linha.append(el("span", "projeto__quando", dma(g.nome.slice(0, 10))), el("span", "projeto__texto", g.titulo || g.nome), entrada);
+      det.appendChild(linha);
+    }
+    return det;
+  }
+
   function desenhar() {
     cabecalho(`${cliente} › ${projeto}`, subtitulo());
     const raiz = el("div", "projeto");
@@ -449,7 +492,7 @@ export async function telaDoProjeto(cliente, projeto, { cabecalho, tela, voltarA
     if (proposto?.itens?.length) raiz.appendChild(painelDaProposta());
     const filtro = filtroDeSerie();
     if (filtro) raiz.appendChild(filtro);
-    raiz.append(pendentes(), decisoes(), tempo());
+    raiz.append(pendentes(), decisoes(), tempo(), reunioesETipos());
     tela.replaceChildren(raiz);
   }
 

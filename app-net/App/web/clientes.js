@@ -11,7 +11,8 @@
 // fica abaixo do que a prancha mostra. Nada saiu.
 
 import { pedir } from "/ponte.js";
-import { campo, confirmar, avisar, perguntarTexto } from "/pecas.js";
+import { campo, confirmar, avisar, perguntarTexto, perguntarEscolha } from "/pecas.js";
+import { tipoSugeridoNaJuncao } from "/projeto-regras.js";
 import { popover } from "/popover.js";
 import { campoDeEtiquetas } from "/etiquetas.js";
 import { contar, rotuloDoCliente, rotuloDoProjeto, filtrarClientes, ordenar } from "/clientes-regras.js";
@@ -138,7 +139,7 @@ export function abaClientes({ clientes, gravacoes, catalogo, diarizadores, tipos
 
     function desenharDetalhe() {
       detalhe.replaceChildren(detalheDoCliente(escolha.cliente, clientes[escolha.cliente],
-        { contagem, catalogo, diarizadores, tipos, recarregar, estado, nomes }));
+        { contagem, catalogo, diarizadores, tipos, recarregar, estado, nomes, clientes, gravacoes }));
     }
 
     mestre.append(busca, lista);
@@ -335,6 +336,39 @@ function linhaDeProjeto(cliente, projeto, ctx, fecharOsOutros) {
         executar("Não deu para renomear",
                  () => pedir("renomear-projeto", { cliente, projeto, nome: para }), recarregar,
                  () => { escolha.projeto = para; });
+      }),
+      // Para desfazer os projetos que eram tipos de reunião disfarçados
+      // ("Faturamento B2B semanal"): as reuniões vão para o outro, com o tipo.
+      botao("Juntar com outro projeto", "aa-btn-texto", async () => {
+        const destinos = [];
+        for (const c of ordenar(Object.keys(ctx.clientes || {})))
+          for (const p of ordenar(ctx.clientes[c] || []))
+            if (!(c === cliente && p === projeto)) destinos.push([JSON.stringify([c, p]), `${c} › ${p}`]);
+        if (destinos.length === 0) { await avisar("Não há outro projeto para juntar.", { titulo: "Juntar" }); return; }
+        const doMesmo = destinos.find(([v]) => JSON.parse(v)[0] === cliente);
+        if (doMesmo) destinos.splice(destinos.indexOf(doMesmo), 1), destinos.unshift(doMesmo);
+        const escolhido = await perguntarEscolha("Juntar em", destinos, {
+          titulo: `Juntar "${projeto}" em outro projeto`,
+          texto: "As reuniões deste projeto passam para o escolhido, com um tipo de reunião que as separa lá "
+            + "dentro. As pendências e o vocabulário vão junto, e este projeto some da lista.",
+        });
+        if (!escolhido) return;
+        const [destinoCliente, destinoProjeto] = JSON.parse(escolhido);
+        const tipo = await perguntarTexto("Tipo de reunião destas reuniões", tipoSugeridoNaJuncao(projeto, destinoProjeto), {
+          titulo: "O tipo de reunião", ok: "Continuar",
+          texto: "É como elas vão se separar dentro do outro projeto (diária, semanal, interna…). As que já têm "
+            + "um tipo ficam com o delas.",
+        });
+        if (tipo === null) return;
+        const n = (ctx.gravacoes || []).filter((g) => g.cliente === cliente && g.projeto === projeto).length;
+        if (!await confirmar(`${n === 1 ? "1 reunião vai" : `${n} reuniões vão`} de "${projeto}" para `
+          + `"${destinoProjeto}", com o tipo "${tipo}".\n\nAs atas não mudam. Desfazer é mudar o vínculo de cada reunião de volta.`,
+          { titulo: "Juntar", ok: "Juntar" })) return;
+        escolha.cliente = destinoCliente;
+        escolha.projeto = destinoProjeto;
+        executar("Não deu para juntar", () => pedir("juntar-projetos", {
+          cliente, projeto, destino_cliente: destinoCliente, destino_projeto: destinoProjeto, tipo_de_reuniao: tipo,
+        }), recarregar);
       }),
       botao("Apagar projeto", "aa-btn-texto clientes__perigo", async () => {
         if (!await confirmar(`Apagar o projeto "${projeto}" de ${cliente}?\n\n`

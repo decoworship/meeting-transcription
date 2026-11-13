@@ -3129,3 +3129,16 @@ textarea.modelos-ata__texto {
 }
 .projeto__proposto input { margin-top: 3px; accent-color: var(--cor-acao); }
 .projeto__aviso { font-size: var(--texto-rotulo); color: var(--cor-atencao); }
+
+/* As reuniões do projeto com o tipo de cada uma (projetos.js). */
+.projeto__reunioes summary { cursor: pointer; font-size: var(--texto-pequeno); color: var(--cor-texto-suave); }
+.projeto__reunioes { display: grid; gap: var(--espaco-1); }
+.projeto__reuniao-tipo {
+  display: grid; grid-template-columns: 6rem minmax(0, 1fr) 11rem; gap: var(--espaco-2); align-items: center;
+  font-size: var(--texto-pequeno); padding: 2px 0; border-bottom: 1px solid var(--cor-borda);
+}
+.projeto__reuniao-tipo input {
+  font: inherit; color: var(--cor-texto); background: var(--cor-superficie); width: 100%; box-sizing: border-box;
+  border: 1px solid var(--cor-borda-controle); border-radius: var(--raio-pequeno); padding: 3px var(--espaco-2);
+}
+@media (max-width: 620px) { .projeto__reuniao-tipo { grid-template-columns: 5rem minmax(0, 1fr); } .projeto__reuniao-tipo input { grid-column: 1 / -1; } }

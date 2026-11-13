@@ -184,7 +184,10 @@ public sealed class RegistroDoProjeto
         foreach (var a in comSerie)
         {
             string titulo = "titulo:" + AtaDeFormalizacao.SemAcento(a.Serie!.Nome);
-            if (a.Serie.Nome.Length > 0) Unir(a.Serie.Chave, titulo);
+            // O tipo que a pessoa deu é a série, e não se junta a uma automática
+            // só porque o título coincide.
+            if (a.Serie.Nome.Length > 0 && !a.Serie.Chave.StartsWith("tipo:", StringComparison.Ordinal))
+                Unir(a.Serie.Chave, titulo);
             else pai.TryAdd(a.Serie.Chave, a.Serie.Chave);
         }
 

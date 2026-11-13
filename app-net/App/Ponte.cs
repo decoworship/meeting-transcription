@@ -68,6 +68,15 @@ internal sealed class Pedido
     /// <summary>Uma ação na página do projeto. Ver <c>Nucleo/Projeto/AcoesDoProjeto.cs</c>.</summary>
     [JsonPropertyName("mudanca_do_projeto")] public MeetingApp.Nucleo.Projeto.MudancaDoProjeto? MudancaDoProjeto { get; init; }
 
+    /// <summary>
+    /// O tipo de reunião do vínculo. Ausente, o que estava fica; vazio, limpa.
+    /// </summary>
+    [JsonPropertyName("tipo_de_reuniao")] public string? TipoDeReuniao { get; init; }
+
+    /// <summary>O projeto em que outro é juntado (op <c>juntar-projetos</c>).</summary>
+    [JsonPropertyName("destino_cliente")] public string? DestinoCliente { get; init; }
+    [JsonPropertyName("destino_projeto")] public string? DestinoProjeto { get; init; }
+
     /// <summary>As posições dos itens aceitos no estado que o Claude propôs para o projeto.</summary>
     [JsonPropertyName("aceitos")] public List<int>? Aceitos { get; init; }
 
@@ -228,6 +237,7 @@ internal sealed class Resposta
     /// <summary>O vínculo desta gravação, na resposta a <c>reuniao</c>.</summary>
     [JsonPropertyName("cliente")] public string? Cliente { get; init; }
     [JsonPropertyName("projeto")] public string? Projeto { get; init; }
+    [JsonPropertyName("tipo_de_reuniao")] public string? TipoDeReuniao { get; init; }
 
     /// <summary>O que está escrito em notas.md.</summary>
     [JsonPropertyName("notas")] public string? Notas { get; init; }
@@ -717,6 +727,9 @@ internal sealed class GravacaoResumo
     [JsonPropertyName("cliente")] public string? Cliente { get; init; }
     [JsonPropertyName("projeto")] public string? Projeto { get; init; }
 
+    /// <summary>O tipo de reunião dentro do projeto (diária, semanal…), quando a pessoa deu um.</summary>
+    [JsonPropertyName("tipo_de_reuniao")] public string? TipoDeReuniao { get; init; }
+
     /// <summary>Alguém escreveu notas nesta reunião.</summary>
     [JsonPropertyName("com_notas")] public bool ComNotas { get; init; }
 
@@ -991,8 +1004,14 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                     // A reunião que muda de projeto leva junto o que aconteceu com os
                     // itens dela fora de reunião: senão eles ficam órfãos no antigo.
                     var antes = DadosDaReuniao.Ler(onde);
-                    new DadosDaReuniao { Cliente = p.Cliente, Projeto = p.Projeto }
-                        .Salvar(onde);
+                    // O tipo só muda quando vem: o preparo e o gravador mandam só
+                    // cliente e projeto, e não podem apagar o tipo que a pessoa deu.
+                    new DadosDaReuniao
+                    {
+                        Cliente = p.Cliente, Projeto = p.Projeto,
+                        Tipo = p.TipoDeReuniao is null ? antes.Tipo
+                            : p.TipoDeReuniao.Trim() is { Length: > 0 } tipo ? tipo : null,
+                    }.Salvar(onde);
                     if (antes.Cliente is { Length: > 0 } || antes.Projeto is { Length: > 0 })
                         MeetingApp.Nucleo.Projeto.ArquivoDoProjeto.MoverAcontecimentos(pastaDasGravacoes,
                             (antes.Cliente ?? "", antes.Projeto ?? ""), (p.Cliente ?? "", p.Projeto ?? ""),
@@ -1290,7 +1309,7 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                     var d = DadosDaReuniao.Ler(onde);
                     Responder(new Resposta
                     {
-                        Id = p.Id, Cliente = d.Cliente, Projeto = d.Projeto,
+                        Id = p.Id, Cliente = d.Cliente, Projeto = d.Projeto, TipoDeReuniao = d.Tipo,
                     });
                     break;
                 }
@@ -1339,6 +1358,21 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                         throw new InvalidOperationException("não deu para renomear: já existe um projeto com esse nome, ou o projeto não existe mais");
                     Responder(new Resposta { Id = p.Id, Clientes = MapaDeClientes() });
                     break;
+
+                // Junta um projeto em outro: as reuniões, o que aconteceu fora de
+                // reunião e o vocabulário; o nome do que some vira o tipo de reunião.
+                case "juntar-projetos":
+                {
+                    int movidas = MeetingApp.Nucleo.Projeto.JuncaoDeProjetos.Juntar(pastaDasGravacoes, _projetos,
+                        (p.Cliente ?? "", p.Projeto ?? ""), (p.DestinoCliente ?? "", p.DestinoProjeto ?? ""),
+                        p.TipoDeReuniao);
+                    Responder(new Resposta
+                    {
+                        Id = p.Id, Clientes = MapaDeClientes(),
+                        Texto = movidas == 1 ? "1 reunião mudou de projeto." : $"{movidas} reuniões mudaram de projeto.",
+                    });
+                    break;
+                }
 
                 case "apagar-cliente":
                     _projetos.ApagarCliente(p.Cliente ?? "");
@@ -3472,6 +3506,7 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
             Transcrita = File.Exists(Path.Combine(pasta, "transcricao.json")),
             Cliente = dados.Cliente,
             Projeto = dados.Projeto,
+            TipoDeReuniao = dados.Tipo,
             ComNotas = Notas.Existem(pasta),
             Avisos = avisos,
             Nomes = nomes,

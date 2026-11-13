@@ -39,11 +39,24 @@ public sealed record SerieDaReuniao(string Chave, string Nome)
         return new SerieDaReuniao("titulo:" + AtaDeFormalizacao.SemAcento(nome), nome);
     }
 
-    /// <summary>Do <c>meta.json</c> da pasta. Nunca lança.</summary>
+    /// <summary>
+    /// O tipo de reunião do vínculo, se a pessoa deu um; senão, do <c>meta.json</c>
+    /// da pasta. Nunca lança.
+    /// </summary>
     public static SerieDaReuniao? Ler(string pasta)
     {
         try
         {
+            // O reuniao.json direto, e não DadosDaReuniao.Ler: sem ele, aquele lê
+            // a transcrição inteira atrás do vínculo, e aqui só interessa o tipo.
+            string vinculo = Path.Combine(pasta, DadosDaReuniao.NomeDoArquivo);
+            if (File.Exists(vinculo))
+            {
+                using var v = JsonDocument.Parse(File.ReadAllText(vinculo));
+                if (Texto(v.RootElement, "tipo") is { } tipo && Espacos.Replace(tipo, " ").Trim() is { Length: > 0 } t)
+                    return new SerieDaReuniao("tipo:" + AtaDeFormalizacao.SemAcento(t), t);
+            }
+
             string meta = Path.Combine(pasta, "meta.json");
             if (!File.Exists(meta)) return null;
             using var doc = JsonDocument.Parse(File.ReadAllText(meta));
