@@ -1,3 +1,4 @@
+using MeetingApp.Nucleo.Atas;
 using System.Text.Json.Nodes;
 using MeetingApp.Nucleo;
 using MeetingApp.Nucleo.Claude;
@@ -386,10 +387,14 @@ public sealed class ServidorMcpTests : IDisposable
         var ferramentas = Pedir("tools/list")["result"]!["tools"]!.AsArray();
 
         Assert.Equal(["listar_clientes", "listar_reunioes", "ler_ata", "ler_transcricao", "buscar",
-                      "reuniao_aberta", "preparar_ata"],
+                      "reuniao_aberta", "preparar_ata", "propor_ata"],
                      ferramentas.Select(f => f!["name"]!.GetValue<string>()));
         Assert.All(ferramentas.Where(f => f!["name"]!.GetValue<string>() != "propor_ata"),
                    f => Assert.True(f!["annotations"]!["readOnlyHint"]!.GetValue<bool>()));
+        // A única que escreve se declara assim: o Claude Desktop pede permissão à pessoa.
+        var propor = ferramentas.Single(f => f!["name"]!.GetValue<string>() == "propor_ata")!;
+        Assert.False(propor["annotations"]!["readOnlyHint"]!.GetValue<bool>());
+        Assert.False(propor["annotations"]!["destructiveHint"]!.GetValue<bool>());
     }
 
     [Fact]
@@ -420,6 +425,95 @@ public sealed class ServidorMcpTests : IDisposable
             { ["reuniao"] = "2026-10-22_09-00-00", ["a_partir_de"] = int.Parse(m.Groups[1].Value) }, out _);
         Assert.StartsWith($"[L{m.Groups[1].Value} ", resto[resto.IndexOf("## Transcrição")..].Split('\n')[1]);
         Assert.DoesNotContain("## Regras deste tipo de ata", resto);
+    }
+
+    private JsonObject Proposta(string versao) => new()
+    {
+        ["reuniao"] = "2026-10-21_11-30-00", ["versao"] = versao,
+        ["resolvidos"] = new JsonArray(
+            new JsonObject { ["tema"] = "Corte de volume", ["decisao"] = "500 caixas por mês.", ["linhas"] = new JsonArray(3) },
+            new JsonObject { ["tema"] = "Rateio", ["decisao"] = "Seguimos com o de 2025.", ["linhas"] = new JsonArray(99) }),
+        ["pendentes"] = new JsonArray(
+            new JsonObject { ["o_que"] = "Margem por cliente", ["lado"] = "cliente", ["responsavel"] = "Carla",
+                             ["prazo"] = "hoje", ["linhas"] = new JsonArray(4, "7", -2, "x") },
+            new JsonObject { ["o_que"] = "Lista das lojas novas", ["lado"] = "marte", ["responsavel"] = "",
+                             ["prazo"] = "28/10/2026", ["linhas"] = new JsonArray(9) }),
+        ["a_confirmar"] = new JsonArray(
+            new JsonObject { ["texto"] = "O cálculo usa a média de três meses",
+                             ["motivo"] = "é uma explicação de como funciona hoje", ["linhas"] = new JsonArray(8) }),
+    };
+
+    private string Versao() => System.Text.RegularExpressions.Regex.Match(
+        Ferramenta("preparar_ata", new JsonObject { ["reuniao"] = "2026-10-21_11-30-00" }, out _),
+        @"versao: (\S+)").Groups[1].Value;
+
+    [Fact]
+    public void ProporAtaGravaSoAPropostaEContaOQueCaiu()
+    {
+        string pasta = Path.Combine(_raiz, "acervo", "2026-10-21_11-30-00");
+        var antes = Directory.GetFiles(pasta).Select(Path.GetFileName).ToHashSet();
+
+        string texto = Ferramenta("propor_ata", Proposta(Versao()), out bool erro);
+
+        Assert.False(erro);
+        Assert.Contains("1 resolvido, 2 pendentes, 1 a confirmar", texto);
+        Assert.Contains("Lista das lojas novas — O prazo \"28/10/2026\"", texto);
+        Assert.Contains("Descartado por não citar a fala de onde saiu: Rateio", texto);
+        Assert.Equal(antes.Append("proposta-do-claude.json").Order(),
+                     Directory.GetFiles(pasta).Select(Path.GetFileName).Order());
+
+        var p = Conferencia.LerProposta(pasta)!;
+        Assert.Equal("claude", p.EscritaPor);
+        Assert.Equal(2, p.Itens[1].Falas.Count);            // 4 e "7"; -2 e "x" fora
+        Assert.Equal("", p.Itens[2].Lado);                  // "marte" não é lado
+        Assert.Equal(34, p.Itens[1].Falas[1].Inicio);       // a fala já resolvida em tempo
+    }
+
+    [Fact]
+    public void ProporAtaRecusaAVersaoVelhaENaoGravaNada()
+    {
+        string pasta = Path.Combine(_raiz, "acervo", "2026-10-21_11-30-00");
+        string versao = Versao();
+        File.SetLastWriteTimeUtc(Path.Combine(pasta, "transcricao.json"), DateTime.UtcNow.AddMinutes(5));
+
+        string texto = Ferramenta("propor_ata", Proposta(versao), out bool erro);
+
+        Assert.True(erro);
+        Assert.Contains("Chame preparar_ata de novo", texto);
+        Assert.False(File.Exists(Path.Combine(pasta, "proposta-do-claude.json")));
+    }
+
+    [Theory]
+    [InlineData("../fora")]
+    [InlineData("C:\\Windows")]
+    public void ProporAtaNaoEscreveForaDoAcervo(string id)
+    {
+        var args = Proposta("x");
+        args["reuniao"] = id;
+        Ferramenta("propor_ata", args, out bool erro);
+        Assert.True(erro);
+    }
+
+    [Fact]
+    public void ProporAtaComListasQueNaoSaoListasEErroDeUsoENaoExcecao()
+    {
+        var args = new JsonObject { ["reuniao"] = "2026-10-21_11-30-00", ["versao"] = Versao(),
+                                    ["resolvidos"] = "nenhum", ["pendentes"] = new JsonArray("solto", 3) };
+        string texto = Ferramenta("propor_ata", args, out bool erro);
+        Assert.True(erro);
+        Assert.Contains("não tem nenhum item", texto);
+    }
+
+    [Fact]
+    public void UmaPropostaNovaSubstituiAAnterior()
+    {
+        Ferramenta("propor_ata", Proposta(Versao()), out _);
+        var menor = Proposta(Versao());
+        menor["pendentes"] = new JsonArray();
+        menor["a_confirmar"] = new JsonArray();
+        Ferramenta("propor_ata", menor, out _);
+
+        Assert.Single(Conferencia.LerProposta(Path.Combine(_raiz, "acervo", "2026-10-21_11-30-00"))!.Itens);
     }
 
     [Fact]

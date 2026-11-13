@@ -124,7 +124,43 @@ public sealed class FerramentasDoMcp(Acervo acervo, string? caminhoDaReuniaoAber
                 ["reuniao"] = Campo("string", "O id da reunião, ou \"aberta\" para a aberta no PulseMeet."),
                 ["a_partir_de"] = Campo("integer",
                     "Só para reunião longa: o número da fala de onde continuar, como a resposta anterior pediu."),
-            }, "reuniao"));
+            }, "reuniao"),
+
+        Ferramenta("propor_ata", "Propor a ata",
+            "Propõe a ata de formalização de uma reunião: resolvidos, pendentes e a confirmar, cada item "
+            + "com os números das falas (L) que o sustentam, lidos em preparar_ata. Grava uma proposta que "
+            + "a pessoa confere no PulseMeet; não substitui a ata que existe. Item sem fala citada não entra.",
+            new JsonObject
+            {
+                ["reuniao"] = Campo("string", "O id da reunião, ou \"aberta\" para a aberta no PulseMeet."),
+                ["versao"] = Campo("string", "A versão que preparar_ata devolveu."),
+                ["abertura"] = Campo("string", "Uma frase com o estado do trabalho, só se a reunião a disser."),
+                ["resolvidos"] = Lista("O que a reunião fechou, com a concordância dos dois lados.", new JsonObject
+                {
+                    ["tema"] = Campo("string", "1 a 4 palavras."),
+                    ["decisao"] = Campo("string", "A decisão, com os números exatos."),
+                    ["linhas"] = Linhas(),
+                }),
+                ["pendentes"] = Lista("O que alguém ficou de fazer depois da reunião.", new JsonObject
+                {
+                    ["o_que"] = Campo("string", "Só o que falta, curto."),
+                    ["lado"] = new JsonObject
+                    {
+                        ["type"] = "string", ["enum"] = new JsonArray("nosso", "cliente"),
+                        ["description"] = "De que lado está quem faz.",
+                    },
+                    ["responsavel"] = Campo("string", "O nome, quando a fala o diz; senão vazio."),
+                    ["prazo"] = Campo("string", "Só quando foi dito, como foi dito; senão vazio."),
+                    ["linhas"] = Linhas(),
+                }),
+                ["a_confirmar"] = Lista("O que parece decisão e não tem a fala em que o outro lado concorda.",
+                    new JsonObject
+                    {
+                        ["texto"] = Campo("string", "O que parece decidido."),
+                        ["motivo"] = Campo("string", "Por que não é decisão, em uma frase."),
+                        ["linhas"] = Linhas(),
+                    }),
+            }, escreve: true, "reuniao", "versao"));
 
     /// <summary>Executa uma ferramenta; erro de uso volta como texto, para o modelo corrigir.</summary>
     public JsonObject Chamar(string? nome, JsonObject args)
@@ -138,6 +174,7 @@ public sealed class FerramentasDoMcp(Acervo acervo, string? caminhoDaReuniaoAber
             "buscar" => Buscar,
             "reuniao_aberta" => _ => DescreverAberta(),
             "preparar_ata" => PrepararAta,
+            "propor_ata" => ProporAta,
             _ => throw new ErroDoMcp(-32602, $"ferramenta desconhecida: {nome}"),
         };
 
@@ -344,6 +381,110 @@ public sealed class FerramentasDoMcp(Acervo acervo, string? caminhoDaReuniaoAber
             sb.Append(linha);
         }
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// A única ferramenta que escreve, e só num arquivo: <c>proposta-do-claude.json</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Nunca toca no <c>ata.md</c>, no <c>ata.json</c> nem no
+    /// <c>conferencia.json</c>.</b> Quem transforma a proposta em rascunho é o
+    /// app, por um gesto da pessoa: nada do que ela já tem muda sem isso, e dois
+    /// processos nunca escrevem o mesmo arquivo (desenho da ata conferida, §8.2).
+    /// </para>
+    /// <para>
+    /// A entrada vem de um modelo e é lida à mão, com tolerância: o que não é
+    /// lista vale lista vazia, item que não é objeto é pulado, número de fala
+    /// aceita texto. O que cai sai dito na resposta, para o Claude corrigir a
+    /// citação e propor de novo — nunca uma exceção.
+    /// </para>
+    /// </remarks>
+    private string ProporAta(JsonObject args)
+    {
+        var r = Reuniao(args);
+        var dados = Acervo.Transcricao(r)
+            ?? throw new ErroDeUso("Esta reunião ainda não foi transcrita — sem transcrição não há ata.");
+        string versao = Arg(args, "versao")
+            ?? throw new ErroDeUso("Mande em \"versao\" a versão que preparar_ata devolveu.");
+        if (versao != Acervo.VersaoDaTranscricao(r))
+            throw new ErroDeUso("A transcrição mudou desde que você a leu. Chame preparar_ata de novo e "
+                                + "refaça as citações.");
+
+        var resolvidos = Objetos(args, "resolvidos")
+            .Select(o => new AtaDeFormalizacao.Resolvido(Arg(o, "tema") ?? "", Arg(o, "decisao") ?? "", NumerosDasFalas(o)))
+            .ToList();
+        var pendentes = Objetos(args, "pendentes")
+            .Select(o => new AtaDeFormalizacao.Pendente(Arg(o, "o_que") ?? "", Arg(o, "responsavel") ?? "",
+                                                        Arg(o, "prazo") ?? "", NumerosDasFalas(o))
+                         { Lado = Arg(o, "lado") ?? "" })
+            .ToList();
+        var aConfirmar = Objetos(args, "a_confirmar")
+            .Select(o => new AtaDeFormalizacao.AConfirmar(Arg(o, "texto") ?? "", Arg(o, "motivo") ?? "", NumerosDasFalas(o)))
+            .ToList();
+        if (resolvidos.Count + pendentes.Count + aConfirmar.Count == 0)
+            throw new ErroDeUso("A proposta não tem nenhum item. Mande resolvidos, pendentes ou a_confirmar, "
+                                + "cada um com as linhas que o sustentam.");
+
+        var turnos = AtaDeFormalizacao.Turnos(dados.Segments);
+        var (conferida, obs) = AtaDeFormalizacao.Conferir(
+            new AtaDeFormalizacao.Extracao(resolvidos, pendentes) { AConfirmar = aConfirmar },
+            turnos, _contexto(r.Pasta, dados));
+        var proposta = Conferencia.DoClaude(conferida, obs, turnos, Arg(args, "abertura") ?? "", DateTimeOffset.Now);
+        proposta.SalvarComoProposta(r.Pasta);
+
+        int Conta(string tipo) => proposta.Itens.Count(i => i.Tipo == tipo);
+        int nr = Conta(ItemDaConferencia.Resolvido), np = Conta(ItemDaConferencia.Pendente),
+            nc = Conta(ItemDaConferencia.AConfirmar);
+        var sb = new StringBuilder();
+        sb.Append("Proposta gravada para a reunião ").Append(r.Id).Append(": ")
+          .Append(nr == 1 ? "1 resolvido" : $"{nr} resolvidos").Append(", ")
+          .Append(np == 1 ? "1 pendente" : $"{np} pendentes").Append(", ")
+          .Append(nc).AppendLine(" a confirmar.");
+
+        var comAviso = proposta.Itens.Where(i => i.Avisos.Count > 0).ToList();
+        if (comAviso.Count > 0)
+        {
+            sb.AppendLine().AppendLine("Ficaram com aviso, para a pessoa conferir:");
+            foreach (var i in comAviso)
+                foreach (var a in i.Avisos)
+                    sb.Append("- ").Append(i.Tipo == ItemDaConferencia.Resolvido && i.Tema.Length > 0
+                        ? $"{i.Tema}: {i.Texto}" : i.Texto).Append(" — ").AppendLine(a.Texto);
+        }
+        if (obs.Count > 0)
+        {
+            sb.AppendLine().AppendLine("Ficaram de fora ou foram anotados:");
+            foreach (var o in obs) sb.Append("- ").AppendLine(o);
+        }
+        sb.AppendLine().AppendLine("A proposta ainda não é a ata. Diga à pessoa para abrir a aba Ata desta "
+                                   + "reunião no PulseMeet e conferir item por item.");
+        return sb.ToString();
+    }
+
+    /// <summary>Os objetos de uma lista; o que não é lista vale vazia, e o que não é objeto é pulado.</summary>
+    private static IEnumerable<JsonObject> Objetos(JsonObject args, string chave) =>
+        args[chave] is JsonArray lista ? lista.OfType<JsonObject>() : [];
+
+    /// <summary>
+    /// Os números das falas citadas: número, ou texto com número ("7", "L7").
+    /// O resto, e o que é menor que 1, é jogado fora.
+    /// </summary>
+    private static List<int> NumerosDasFalas(JsonObject item)
+    {
+        var numeros = new List<int>();
+        if (item["linhas"] is not JsonArray linhas) return numeros;
+        foreach (var no in linhas)
+        {
+            if (no is not JsonValue v) continue;
+            double n;
+            if (v.TryGetValue<double>(out double d)) n = d;
+            else if (v.TryGetValue<string>(out var s)
+                     && double.TryParse(s.Trim().TrimStart('L', 'l'), NumberStyles.Float, CultureInfo.InvariantCulture, out double ds))
+                n = ds;
+            else continue;
+            if (n >= 1 && n <= int.MaxValue && n == Math.Floor(n)) numeros.Add((int)n);
+        }
+        return numeros;
     }
 
     private string DescreverAberta()
@@ -622,7 +763,16 @@ public sealed class FerramentasDoMcp(Acervo acervo, string? caminhoDaReuniaoAber
     // ───────────────────────────────────────────────────────── montagem
 
     private static JsonObject Ferramenta(string nome, string titulo, string descricao,
-                                         JsonObject propriedades, params string[] obrigatorios) => new()
+                                         JsonObject propriedades, params string[] obrigatorios) =>
+        Ferramenta(nome, titulo, descricao, propriedades, escreve: false, obrigatorios);
+
+    /// <param name="escreve">
+    /// A ferramenta grava no disco. Ela se declara assim — não destrutiva, e
+    /// repetir dá o mesmo resultado —, e o Claude Desktop pede permissão à
+    /// pessoa para chamá-la.
+    /// </param>
+    private static JsonObject Ferramenta(string nome, string titulo, string descricao,
+                                         JsonObject propriedades, bool escreve, params string[] obrigatorios) => new()
     {
         ["name"] = nome,
         ["title"] = titulo,
@@ -633,14 +783,37 @@ public sealed class FerramentasDoMcp(Acervo acervo, string? caminhoDaReuniaoAber
             ["properties"] = propriedades,
             ["required"] = new JsonArray([.. obrigatorios.Select(o => (JsonNode?)o)]),
         },
-        // Só lê, e só o disco desta máquina: o Claude Desktop pode chamar sem
-        // pedir confirmação a cada vez, se a pessoa quiser.
-        ["annotations"] = new JsonObject
-        {
-            ["title"] = titulo,
-            ["readOnlyHint"] = true,
-            ["openWorldHint"] = false,
-        },
+        // Só o disco desta máquina. As que só leem o Claude Desktop pode chamar
+        // sem pedir confirmação a cada vez, se a pessoa quiser.
+        ["annotations"] = escreve
+            ? new JsonObject
+            {
+                ["title"] = titulo,
+                ["readOnlyHint"] = false,
+                ["destructiveHint"] = false,
+                ["idempotentHint"] = true,
+                ["openWorldHint"] = false,
+            }
+            : new JsonObject
+            {
+                ["title"] = titulo,
+                ["readOnlyHint"] = true,
+                ["openWorldHint"] = false,
+            },
+    };
+
+    private static JsonObject Lista(string descricao, JsonObject propriedades) => new()
+    {
+        ["type"] = "array",
+        ["description"] = descricao,
+        ["items"] = new JsonObject { ["type"] = "object", ["properties"] = propriedades },
+    };
+
+    private static JsonObject Linhas() => new()
+    {
+        ["type"] = "array",
+        ["description"] = "Os números L das falas que sustentam o item, como em preparar_ata.",
+        ["items"] = new JsonObject { ["type"] = "integer" },
     };
 
     private static JsonObject Campo(string tipo, string descricao) =>
