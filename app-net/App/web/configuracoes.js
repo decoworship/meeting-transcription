@@ -452,12 +452,15 @@ function secaoDoClaude() {
   const item = ajuste({
     titulo: "Claude Desktop",
     dica: [
-      "O Claude Desktop abre o PulseMeet num processo à parte, que só lê as reuniões "
-      + "deste computador. Funciona com o app fechado, e nada muda nas gravações.",
+      "O Claude Desktop abre o PulseMeet num processo à parte, que lê as reuniões deste "
+      + "computador. Funciona com o app fechado. A única coisa que ele grava é a proposta de "
+      + "ata, num arquivo à parte: a ata, a transcrição e as notas não mudam.",
       "Com a reunião anexada pelo +, ou pedindo direto (\"faça a linha do tempo do cliente "
       + "X\"), o Claude lê a ata, a transcrição e as notas. O que ele lê vai para a "
       + "conversa — e, como toda conversa com o Claude, para a Anthropic. O resto do "
       + "acervo não sai daqui.",
+      "O Claude também pode propor a ata de uma reunião. A proposta fica à parte e só vira "
+      + "ata quando você a aceita e confere, na aba Ata.",
       "\"Esta reunião\" é a última que você abriu aqui.",
     ],
     controle: botao,
