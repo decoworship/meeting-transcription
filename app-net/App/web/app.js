@@ -7,7 +7,7 @@ import { abrirGaveta, fecharGavetas, pararAudio, alerta, confirmar, avisar,
 import { sincronizar } from "/transcricoes.js";
 import { telaDeReunioes } from "/reunioes.js";
 import { telaDeProjetos, telaDoProjeto } from "/projetos.js";
-import { lerEndereco } from "/projeto-regras.js";
+import { lerEndereco, noRegistro } from "/projeto-regras.js";
 import { ligarBolinhas } from "/trilho.js";
 import { telaDePreparo as montarPreparo } from "/preparo.js";
 
@@ -194,9 +194,12 @@ export function botaoApagarGravacao(g) {
   b.type = "button";
   b.textContent = "Apagar gravação";
   b.addEventListener("click", async () => {
+    const { abertas } = await noRegistro(pedir, g);
+    const doProjeto = abertas === 0 ? "" : `\nEsta reunião tem ${abertas === 1 ? "1 pendência aberta" : `${abertas} pendências abertas`} `
+      + `no projeto ${g.projeto}. Apagá-la as tira do painel.`;
     if (!await confirmar(
       "Isto apaga o áudio, os metadados e a transcrição desta reunião.\n"
-      + "O áudio original não pode ser recuperado.",
+      + "O áudio original não pode ser recuperado." + doProjeto,
       { titulo: `Apagar "${tituloDe(g)}"?`, ok: "Apagar" })) return;
 
     b.disabled = true;

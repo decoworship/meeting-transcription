@@ -108,3 +108,8 @@ test("a lista de projetos sai das gravações, com as abertas das atas conferida
     ["Zeta", "Rede", 1, 0, 0, "2026-09-01"],
   ]);
 });
+
+test("o que uma reunião tem no registro, para os avisos de refazer e apagar", () => {
+  assert.deepEqual(R.itensDaReuniao(PROJETO, "r2"), { todos: 3, abertas: 2 });
+  assert.deepEqual(R.itensDaReuniao(PROJETO, "nada"), { todos: 0, abertas: 0 });
+});

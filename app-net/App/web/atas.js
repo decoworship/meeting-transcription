@@ -13,6 +13,7 @@ import { assinarTranscricoes, emCurso, ultimoResultado, cancelar } from "/transc
 import { tituloDe } from "/app.js";
 import { blocosDaAta, htmlParaEmail, eFormalizacaoAntiga } from "/ata-regras.js";
 import { montarConferencia } from "/conferencia.js";
+import { noRegistro } from "/projeto-regras.js";
 
 // A transcrição e a separação de falantes dividem o registro com a ata. A aba
 // Ata só acompanha o que é dela: tomar a separação de falantes por uma ata
@@ -158,8 +159,14 @@ export async function montarAta(painel, g, { aoContar, aoMudarEstado } = {}) {
 
   botao.addEventListener("click", async () => {
     if (ultima?.conferencia?.estado === "conferida") {
+      // A ata conferida alimenta as pendências do projeto: refazer muda os ids,
+      // e o que reuniões posteriores ligaram aos itens dela fica perdido.
+      const { todos } = await noRegistro(pedir, g);
+      const doProjeto = todos === 0 ? "" : `\n${todos === 1 ? "1 item desta ata faz" : `${todos} itens desta ata fazem`} `
+        + "parte das pendências do projeto. O que reuniões posteriores ligaram a eles vai aparecer "
+        + "como ligação perdida, para você religar.";
       const ok = await confirmar(
-        "Refazer joga fora a conferência desta ata. A atual fica guardada como anterior.",
+        "Refazer joga fora a conferência desta ata. A atual fica guardada como anterior." + doProjeto,
         { titulo: "Refazer a ata", ok: "Refazer" });
       if (!ok) return;
     }

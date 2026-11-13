@@ -135,3 +135,23 @@ export function listaDeProjetos(gravacoes) {
   }
   return [...porChave.values()].sort((a, b) => b.ultima.localeCompare(a.ultima));
 }
+
+/** Quantos itens do registro nasceram numa reunião, e quantos deles são pendências abertas. */
+export function itensDaReuniao(projeto, reuniao) {
+  const dela = (projeto.itens || []).filter((i) => i.reuniao === reuniao);
+  return { todos: dela.length, abertas: dela.filter((i) => i.tipo === "pendencia" && i.estado === "aberta").length };
+}
+
+/**
+ * O que a reunião tem no registro do projeto dela, perguntado ao núcleo. Nunca
+ * rejeita: sem projeto, ou sem resposta, é zero — o aviso é um conforto.
+ */
+export async function noRegistro(pedir, g) {
+  if (!g.cliente || !g.projeto) return { todos: 0, abertas: 0 };
+  try {
+    const { painel } = await pedir("projeto", { cliente: g.cliente, projeto: g.projeto });
+    return itensDaReuniao(painel, g.nome);
+  } catch {
+    return { todos: 0, abertas: 0 };
+  }
+}
