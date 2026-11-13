@@ -914,6 +914,7 @@ function textoDaAta(g, rodando) {
   if (!g.transcrita) return "A ata é escrita a partir da transcrição.";
   if (!g.tem_ata) return "Ainda não foi escrita.";
   if (g.ata_velha) return "A transcrição foi corrigida depois que esta ata foi escrita.";
+  if (g.ata_estado === "rascunho") return "Escrita, falta conferir item por item.";
   return "Pronta.";
 }
 

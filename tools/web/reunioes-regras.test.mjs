@@ -263,3 +263,20 @@ test("um estado escrito inteiro na busca vale como estado, e não como palavras 
   // Palavra solta continua solta: "ata" acha tudo o que tem "ata" em algum lugar.
   assert.deepEqual(titulos("ata"), ["Sherlock Diário", "Semanal — Beegol", "Update Squad"]);
 });
+
+test("a ata em rascunho não é pronta: falta conferir", () => {
+  const rascunho = G("a", { tem_ata: true, ata_estado: "rascunho" });
+  assert.deepEqual(R.estadoDe(rascunho), { chave: "ata-a-conferir", rotulo: "Ata a conferir", tom: "atencao" });
+  assert.deepEqual(R.proximoPasso(rascunho), { acao: "conferir-ata", rotulo: "Conferir a ata" });
+  // Conferida é pronta; desatualizada continua mandando, porque conferir uma ata velha não adianta.
+  assert.equal(R.estadoDe(G("a", { tem_ata: true, ata_estado: "conferida" })).chave, "ata-pronta");
+  assert.equal(R.estadoDe(G("a", { tem_ata: true, ata_velha: true, ata_estado: "rascunho" })).chave, "ata-velha");
+  assert.ok(R.ESTADOS.some(([v]) => v === "ata-a-conferir"));
+});
+
+test("a busca acha a ata a conferir pelo nome do estado", () => {
+  const lista = [G("2026-10-21_11-30-00", { tem_ata: true, ata_estado: "rascunho" }),
+                 G("2026-10-22_11-30-00", { tem_ata: true })];
+  assert.deepEqual(R.filtrar(lista, { texto: "ata a conferir" }).map((g) => g.nome), ["2026-10-21_11-30-00"]);
+  assert.deepEqual(R.filtrar(lista, { estado: "ata-a-conferir" }).map((g) => g.nome), ["2026-10-21_11-30-00"]);
+});

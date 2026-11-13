@@ -34,6 +34,7 @@ export const ESTADOS = [
   ["sem-ata", "Sem ata"],
   ["com-pendencias", "Com pendências"],
   ["ata-velha", "Ata desatualizada"],
+  ["ata-a-conferir", "Ata a conferir"],
   ["ata-pronta", "Ata pronta"],
 ];
 
@@ -283,6 +284,9 @@ export function estadoDe(g, rodando = null) {
   if (!g.transcrita) return { chave: "nao-transcrita", rotulo: "Não transcrita", tom: "neutro" };
   if (!g.tem_ata) return { chave: "sem-ata", rotulo: "Sem ata", tom: "neutro" };
   if (g.ata_velha) return { chave: "ata-velha", rotulo: "Ata desatualizada", tom: "atencao" };
+  // A formalização escrita e ainda não conferida item por item: existe, pode
+  // ser copiada, e não é pronta — é o que lembra de conferir antes de mandar.
+  if (g.ata_estado === "rascunho") return { chave: "ata-a-conferir", rotulo: "Ata a conferir", tom: "atencao" };
   return { chave: "ata-pronta", rotulo: "Ata pronta", tom: "sucesso" };
 }
 
@@ -295,6 +299,7 @@ export function proximoPasso(g, rodando = null) {
   if (!g.transcrita) return { acao: "transcrever", rotulo: "Transcrever" };
   if (!g.tem_ata) return { acao: "gerar-ata", rotulo: "Gerar a ata" };
   if (g.ata_velha) return { acao: "refazer-ata", rotulo: "Refazer a ata" };
+  if (g.ata_estado === "rascunho") return { acao: "conferir-ata", rotulo: "Conferir a ata" };
   return { acao: "abrir-ata", rotulo: "Abrir a ata" };
 }
 
@@ -326,7 +331,7 @@ export function textoDeBusca(g, rodando = null) {
  * achava a "Semanal" com a ata pronta — o "sem" do título, o "ata" do estado.
  * Do mais longo ao mais curto, para "escrevendo a ata" não virar "a ata".
  */
-const FRASES_DE_ESTADO = ["Não transcrita", "Sem ata", "Ata desatualizada", "Ata pronta",
+const FRASES_DE_ESTADO = ["Não transcrita", "Sem ata", "Ata desatualizada", "Ata a conferir", "Ata pronta",
                           "Escrevendo a ata", "Separando falantes", "Somando as faixas"]
   .map((f) => normalizar(f)).sort((a, b) => b.length - a.length);
 
