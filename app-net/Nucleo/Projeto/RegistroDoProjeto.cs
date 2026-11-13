@@ -9,6 +9,9 @@ namespace MeetingApp.Nucleo.Projeto;
 public sealed record AtaDoProjeto(string Reuniao, DateTime Quando, string? Titulo, Conferencia? Conferencia, bool TemAta,
                                   SerieDaReuniao? Serie = null);
 
+/// <summary>Uma ata conferida como o registro a viu: quando, de que série, e a próxima reunião que ela disse.</summary>
+public sealed record AtaConferida(string Reuniao, DateTime Quando, string? Serie, string ProximaReuniao);
+
 /// <summary>Uma série do projeto, com o título da reunião mais recente dela.</summary>
 public sealed record SerieDoProjeto(string Chave, string Nome, int Reunioes);
 
@@ -91,6 +94,12 @@ public sealed class RegistroDoProjeto
     /// <summary>A data da última ata conferida: até onde o painel vai.</summary>
     public DateTime? VaiAte { get; private init; }
 
+    /// <summary>As atas conferidas, em ordem de data: é delas que o briefing sai.</summary>
+    public IReadOnlyList<AtaConferida> Conferidas { get; private init; } = [];
+
+    /// <summary>A próxima reunião que a última ata conferida registrou, ou vazio.</summary>
+    public string ProximaReuniaoDita => Conferidas.Count > 0 ? Conferidas[^1].ProximaReuniao : "";
+
     /// <summary>As séries das reuniões do projeto, da com mais reuniões para a com menos.</summary>
     public IReadOnlyList<SerieDoProjeto> Series { get; private init; } = [];
 
@@ -141,6 +150,8 @@ public sealed class RegistroDoProjeto
             Perdidas = perdidas,
             NaoConferidas = [.. ordenadas.Where(a => a.TemAta && a.Conferencia?.Estado != Conferencia.Conferida)],
             VaiAte = conferidas.Count > 0 ? conferidas[^1].Quando : null,
+            Conferidas = [.. conferidas.Select(a => new AtaConferida(a.Reuniao, a.Quando,
+                serieDe.GetValueOrDefault(a.Reuniao), a.Conferencia!.ProximaReuniao.Trim()))],
             Series = [.. ordenadas.Where(a => serieDe.ContainsKey(a.Reuniao)).GroupBy(a => serieDe[a.Reuniao])
                 .Select(g => new SerieDoProjeto(g.Key, g.Last().Serie!.Nome, g.Count()))
                 .OrderByDescending(s => s.Reunioes).ThenBy(s => s.Nome, StringComparer.Ordinal)],
