@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
 using MeetingApp.Nucleo.Atas;
+using MeetingApp.Nucleo.Projeto;
 
 namespace MeetingApp.Nucleo.Claude;
 
@@ -143,6 +144,7 @@ public sealed class FerramentasDoMcp(Acervo acervo, string? caminhoDaReuniaoAber
                     ["tema"] = Campo("string", "1 a 4 palavras."),
                     ["decisao"] = Campo("string", "A decisão, com os números exatos."),
                     ["linhas"] = Linhas(),
+                    ["liga"] = Liga(),
                 }),
                 ["pendentes"] = Lista("O que alguém ficou de fazer depois da reunião.", new JsonObject
                 {
@@ -155,6 +157,7 @@ public sealed class FerramentasDoMcp(Acervo acervo, string? caminhoDaReuniaoAber
                     ["responsavel"] = Campo("string", "O nome, quando a fala o diz; senão vazio."),
                     ["prazo"] = Campo("string", "Só quando foi dito, como foi dito; senão vazio."),
                     ["linhas"] = Linhas(),
+                    ["liga"] = Liga(),
                 }),
                 ["a_confirmar"] = Lista("O que parece decisão e não tem a fala em que o outro lado concorda.",
                     new JsonObject
@@ -163,7 +166,22 @@ public sealed class FerramentasDoMcp(Acervo acervo, string? caminhoDaReuniaoAber
                         ["motivo"] = Campo("string", "Por que não é decisão, em uma frase."),
                         ["linhas"] = Linhas(),
                     }),
-            }, escreve: true, "reuniao", "versao"));
+            }, escreve: true, "reuniao", "versao"),
+
+        Ferramenta("listar_pendencias", "Pendências do projeto",
+            "O que está aberto num projeto, com quem, desde quando, e quantas vezes foi cobrado: as "
+            + "pendências de cada lado e as decisões vigentes. Sai só das atas conferidas por uma pessoa, "
+            + "e diz até que reunião vai. Comece por aqui para saber o que ficou pendente.",
+            new JsonObject
+            {
+                ["cliente"] = Campo("string", "Pedaço do nome do cliente."),
+                ["projeto"] = Campo("string", "Pedaço do nome do projeto; obrigatório se o cliente tem mais de um."),
+                ["estado"] = new JsonObject
+                {
+                    ["type"] = "string", ["enum"] = new JsonArray("abertas", "todas"),
+                    ["description"] = "abertas (o padrão) ou todas, com as concluídas e as decisões revistas.",
+                },
+            }, "cliente"));
 
     /// <summary>Executa uma ferramenta; erro de uso volta como texto, para o modelo corrigir.</summary>
     public JsonObject Chamar(string? nome, JsonObject args)
@@ -178,6 +196,7 @@ public sealed class FerramentasDoMcp(Acervo acervo, string? caminhoDaReuniaoAber
             "reuniao_aberta" => _ => DescreverAberta(),
             "preparar_ata" => PrepararAta,
             "propor_ata" => ProporAta,
+            "listar_pendencias" => ListarPendencias,
             _ => throw new ErroDoMcp(-32602, $"ferramenta desconhecida: {nome}"),
         };
 
@@ -394,6 +413,17 @@ public sealed class FerramentasDoMcp(Acervo acervo, string? caminhoDaReuniaoAber
                 sb.AppendLine().AppendLine("## Notas de quem gravou").AppendLine(notas);
             if (ModelosDeAta.Buscar(AtaDeFormalizacao.Id) is { } tipo)
                 sb.AppendLine().AppendLine("## Regras deste tipo de ata").AppendLine(tipo.TextoParaPrompt().Trim());
+
+            // O que está aberto no projeto, sem esta reunião: é por estas refs que
+            // propor_ata diz o que um item continua, fecha ou revisa.
+            var abertos = AbertosDoProjeto(r);
+            if (abertos.Count > 0)
+            {
+                sb.AppendLine().AppendLine("## Itens abertos do projeto");
+                sb.AppendLine("Se um item desta reunião continua, fecha ou revisa um destes, diga em \"liga\" "
+                              + "no propor_ata. A pessoa confirma a ligação no PulseMeet.");
+                foreach (var i in abertos) sb.AppendLine(LinhaDoAberto(i));
+            }
         }
 
         sb.AppendLine().AppendLine("## Transcrição");
@@ -439,13 +469,40 @@ public sealed class FerramentasDoMcp(Acervo acervo, string? caminhoDaReuniaoAber
             throw new ErroDeUso("A transcrição mudou desde que você a leu. Chame preparar_ata de novo e "
                                 + "refaça as citações.");
 
+        // As ligações só valem para um item aberto do projeto; a que não vale cai
+        // e fica dita, e o item entra sem ela. Entram por confirmar: só a pessoa,
+        // no app, transforma uma ligação em acontecimento.
+        var abertos = AbertosDoProjeto(r).ToDictionary(i => i.Ref);
+        var descartadas = new List<string>();
+        LigacaoDoItem? Ligacao(JsonObject o, string texto)
+        {
+            if (o["liga"] is not JsonObject liga) return null;
+            string alvo = Arg(liga, "ref") ?? "";
+            string? como = Arg(liga, "como");
+            if (!LigacaoDoItem.ComoValido(como))
+            {
+                descartadas.Add($"Ligação descartada (\"como\" é continua, fecha ou revisa): {texto}");
+                return null;
+            }
+            if (!abertos.TryGetValue(alvo, out var item))
+            {
+                descartadas.Add($"Ligação descartada (o item {alvo} não está aberto no projeto): {texto}");
+                return null;
+            }
+            return new LigacaoDoItem
+            {
+                Reuniao = item.Reuniao, Item = item.Item, Como = como!, Confirmada = false, TextoDoAlvo = item.Texto,
+            };
+        }
+
         var resolvidos = Objetos(args, "resolvidos")
-            .Select(o => new AtaDeFormalizacao.Resolvido(Arg(o, "tema") ?? "", Arg(o, "decisao") ?? "", NumerosDasFalas(o)))
+            .Select(o => new AtaDeFormalizacao.Resolvido(Arg(o, "tema") ?? "", Arg(o, "decisao") ?? "", NumerosDasFalas(o))
+                         { Liga = Ligacao(o, Arg(o, "decisao") ?? "") })
             .ToList();
         var pendentes = Objetos(args, "pendentes")
             .Select(o => new AtaDeFormalizacao.Pendente(Arg(o, "o_que") ?? "", Arg(o, "responsavel") ?? "",
                                                         Arg(o, "prazo") ?? "", NumerosDasFalas(o))
-                         { Lado = Arg(o, "lado") ?? "" })
+                         { Lado = Arg(o, "lado") ?? "", Liga = Ligacao(o, Arg(o, "o_que") ?? "") })
             .ToList();
         var aConfirmar = Objetos(args, "a_confirmar")
             .Select(o => new AtaDeFormalizacao.AConfirmar(Arg(o, "texto") ?? "", Arg(o, "motivo") ?? "", NumerosDasFalas(o)))
@@ -479,6 +536,11 @@ public sealed class FerramentasDoMcp(Acervo acervo, string? caminhoDaReuniaoAber
                     sb.Append("- ").Append(i.Tipo == ItemDaConferencia.Resolvido && i.Tema.Length > 0
                         ? $"{i.Tema}: {i.Texto}" : i.Texto).Append(" — ").AppendLine(a.Texto);
         }
+        if (descartadas.Count > 0)
+        {
+            sb.AppendLine().AppendLine("Ligações que não entraram:");
+            foreach (var d in descartadas) sb.Append("- ").AppendLine(d);
+        }
         if (obs.Count > 0)
         {
             sb.AppendLine().AppendLine("Ficaram de fora ou foram anotados:");
@@ -487,6 +549,103 @@ public sealed class FerramentasDoMcp(Acervo acervo, string? caminhoDaReuniaoAber
         sb.AppendLine().AppendLine("A proposta ainda não é a ata. Diga à pessoa para abrir a aba Ata desta "
                                    + "reunião no PulseMeet e conferir item por item.");
         return sb.ToString();
+    }
+
+    /// <summary>O que está aberto no projeto da reunião, sem ela. Sem projeto, nada.</summary>
+    private List<ItemDoProjeto> AbertosDoProjeto(ReuniaoNoAcervo r)
+    {
+        if (r.Cliente is not { Length: > 0 } && r.Projeto is not { Length: > 0 }) return [];
+        try
+        {
+            return [.. LeitorDoProjeto.Ler(acervo.Raiz, r.Cliente ?? "", r.Projeto ?? "", semAReuniao: r.Id)
+                .Itens.Where(i => i.Aberto)];
+        }
+        catch (Exception)
+        {
+            return [];
+        }
+    }
+
+    /// <summary><c>- ref — pendente (cliente, Carla, sexta): texto</c>, ou <c>- ref — decisão: texto</c>.</summary>
+    private static string LinhaDoAberto(ItemDoProjeto i)
+    {
+        if (i.Tipo == ItemDoProjeto.Decisao) return $"- {i.Ref} — decisão: {i.Texto}";
+        var partes = new[] { i.Lado, i.Responsavel, i.Prazo }.Where(x => x.Length > 0).ToList();
+        return $"- {i.Ref} — pendente" + (partes.Count > 0 ? $" ({string.Join(", ", partes)})" : "") + $": {i.Texto}";
+    }
+
+    /// <summary>
+    /// As pendências e as decisões de um projeto, do registro derivado das atas
+    /// conferidas. <b>A nota interna não aparece</b>: ela nunca sai do app.
+    /// </summary>
+    private string ListarPendencias(JsonObject args)
+    {
+        string cliente = Arg(args, "cliente") ?? throw new ErroDeUso("Diga o cliente em \"cliente\".");
+        string? projeto = Arg(args, "projeto");
+        bool todas = Arg(args, "estado") == "todas";
+
+        string c = Acervo.Normalizar(cliente), p = projeto is null ? "" : Acervo.Normalizar(projeto);
+        var pares = acervo.Listar()
+            .Where(r => r.Cliente is { Length: > 0 } && Acervo.Normalizar(r.Cliente).Contains(c)
+                        && (projeto is null || Acervo.Normalizar(r.Projeto ?? "").Contains(p)))
+            .GroupBy(r => ArquivoDoProjeto.Chave(r.Cliente!) + "--" + ArquivoDoProjeto.Chave(r.Projeto ?? ""))
+            .Select(g => (Cliente: g.Last().Cliente!, Projeto: g.Last().Projeto ?? ""))
+            .ToList();
+        if (pares.Count == 0)
+            throw new ErroDeUso($"Nenhum projeto de cliente \"{cliente}\"" + (projeto is null ? "" : $" e projeto \"{projeto}\"")
+                                + ". Use listar_clientes para ver os nomes como estão gravados.");
+        if (pares.Count > 1)
+            throw new ErroDeUso("Esse nome casa com mais de um projeto; diga qual em \"projeto\":\n"
+                                + string.Join("\n", pares.Select(x => $"- {x.Cliente} › {x.Projeto}")));
+
+        var (cl, pr) = pares[0];
+        var registro = LeitorDoProjeto.Ler(acervo.Raiz, cl, pr);
+        var hoje = DateOnly.FromDateTime(DateTime.Now);
+
+        var sb = new StringBuilder();
+        sb.Append("# Pendências — ").Append(cl).Append(" › ").AppendLine(pr);
+        sb.AppendLine(registro.VaiAte is { } ate
+            ? $"O registro sai das atas conferidas, e vai até a reunião de {ate:dd/MM/yyyy}."
+            : "Nenhuma ata deste projeto foi conferida ainda: o registro está vazio. Parta das atas, com ler_ata.");
+        foreach (var n in registro.NaoConferidas)
+            sb.AppendLine($"A reunião de {n.Quando:dd/MM/yyyy} ainda não foi conferida: o que saiu dela não está aqui.");
+
+        void Secao(string titulo, IEnumerable<ItemDoProjeto> itens)
+        {
+            var lista = itens.ToList();
+            if (lista.Count == 0) return;
+            sb.AppendLine().Append("## ").AppendLine(titulo);
+            foreach (var i in lista) sb.AppendLine(LinhaDaPendencia(i, hoje));
+        }
+        bool Pend(ItemDoProjeto i) => i.Tipo == ItemDoProjeto.Pendencia;
+        Secao("Pendentes do lado do cliente", registro.Abertas("cliente"));
+        Secao("Pendentes do nosso lado", registro.Abertas("nosso"));
+        Secao("Pendentes sem lado", registro.Itens.Where(i => Pend(i) && i.Estado == "aberta" && i.Lado is not ("nosso" or "cliente")));
+        Secao("Decisões vigentes", registro.Itens.Where(i => !Pend(i) && i.Estado == "vigente"));
+        if (todas)
+        {
+            Secao("Concluídas e canceladas", registro.Itens.Where(i => Pend(i) && i.Estado != "aberta"));
+            Secao("Decisões revistas", registro.Itens.Where(i => !Pend(i) && i.Estado == "revista"));
+        }
+        if (registro.Itens.Count == 0 && registro.VaiAte is not null) sb.AppendLine().AppendLine("Nada registrado.");
+        return sb.ToString();
+    }
+
+    private static string LinhaDaPendencia(ItemDoProjeto i, DateOnly hoje)
+    {
+        var partes = new List<string> { i.Tipo == ItemDoProjeto.Decisao && i.Tema.Length > 0 ? $"{i.Tema}: {i.Texto}" : i.Texto };
+        if (i.Responsavel.Length > 0) partes.Add(i.Responsavel);
+        if (i.Prazo.Length > 0 || i.PrazoEm is not null)
+        {
+            string prazo = i.PrazoEm is { } d ? $"{i.Prazo} ({d:dd/MM})".Trim() : i.Prazo;
+            if (i.Estado == "aberta" && i.PrazoEm is { } v && v < hoje)
+                prazo += $", vencida há {hoje.DayNumber - v.DayNumber} dias";
+            partes.Add("prazo: " + prazo);
+        }
+        partes.Add($"desde {i.NasceuEm:dd/MM/yyyy}");
+        if (i.Mencoes > 1) partes.Add($"cobrada em {i.Mencoes} reuniões");
+        if (i.FechouEm is { } f) partes.Add($"{i.Estado} em {f:dd/MM/yyyy}");
+        return $"- {i.Ref} — " + string.Join(" · ", partes);
     }
 
     /// <summary>Os objetos de uma lista; o que não é lista vale vazia, e o que não é objeto é pulado.</summary>
@@ -686,19 +845,28 @@ public sealed class FerramentasDoMcp(Acervo acervo, string? caminhoDaReuniaoAber
         };
     }
 
+    /// <summary>
+    /// O primeiro passo das tarefas sobre um projeto: o registro das pendências,
+    /// que só tem o que uma pessoa conferiu, antes das atas, que podem errar.
+    /// </summary>
+    private const string PassoDasPendencias =
+        "Chame listar_pendencias. Se o projeto tiver atas conferidas, parta do registro e diga que "
+        + "partiu dele; senão, parta das atas, como abaixo, e diga isso.";
+
     private static string TextoDaTimeline(string cliente, string? projeto, string? desde) =>
         $"Monte a linha do tempo do que aconteceu com o cliente {cliente}"
         + (projeto is not null ? $", no projeto {projeto}" : "")
         + (desde is not null ? $", desde {desde}" : "")
         + ", a partir das reuniões gravadas no PulseMeet.\n\n"
-        + "1. Use listar_reunioes com o filtro do cliente para achar as reuniões. Se o nome casar "
+        + "1. " + PassoDasPendencias + "\n"
+        + "2. Use listar_reunioes com o filtro do cliente para achar as reuniões. Se o nome casar "
         + "com mais de um cliente, diga quais são e pergunte se junto ou separo.\n"
-        + "2. Leia a ata de cada uma com ler_ata, em ordem de data. Reunião sem ata: leia a transcrição.\n"
-        + "3. De cada reunião, registre a data, o que mudou, as decisões e as ações com responsável e prazo.\n"
-        + "4. Acompanhe as ações de uma reunião para a outra: quando uma foi concluída, quando voltou "
+        + "3. Leia a ata de cada uma com ler_ata, em ordem de data. Reunião sem ata: leia a transcrição.\n"
+        + "4. De cada reunião, registre a data, o que mudou, as decisões e as ações com responsável e prazo.\n"
+        + "5. Acompanhe as ações de uma reunião para a outra: quando uma foi concluída, quando voltou "
         + "a ser cobrada, e quando sumiu sem ninguém dizer que foi feita.\n"
-        + "5. Aponte as decisões que foram revistas ou revertidas depois.\n"
-        + "6. Quando uma ata parecer errada ou vaga num ponto que importa, confira com buscar ou "
+        + "6. Aponte as decisões que foram revistas ou revertidas depois.\n"
+        + "7. Quando uma ata parecer errada ou vaga num ponto que importa, confira com buscar ou "
         + "ler_transcricao e cite o minuto.\n\n"
         + "Entregue um resumo de onde o projeto está hoje, a linha do tempo em ordem de data, as "
         + "pendências em aberto e os riscos. Cite a data da reunião em cada item.";
@@ -715,7 +883,7 @@ public sealed class FerramentasDoMcp(Acervo acervo, string? caminhoDaReuniaoAber
     private static string TextoDoPreparo(string cliente, string? projeto) =>
         $"Prepare a minha próxima reunião com o cliente {cliente}"
         + (projeto is not null ? $", no projeto {projeto}" : "")
-        + ".\n\nUse listar_reunioes para achar as últimas reuniões — as três ou quatro mais recentes "
+        + ".\n\n" + PassoDasPendencias + "\n\nUse listar_reunioes para achar as últimas reuniões — as três ou quatro mais recentes "
         + "bastam, a menos que algo mais antigo continue em aberto — e leia as atas. Entregue o que "
         + "ficou pendente do nosso lado e do lado deles, o que foi prometido e ainda não foi cumprido, "
         + "as decisões em suspenso, os riscos que apareceram, e uma pauta com as perguntas que vale "
@@ -871,6 +1039,17 @@ public sealed class FerramentasDoMcp(Acervo acervo, string? caminhoDaReuniaoAber
         ["type"] = "array",
         ["description"] = descricao,
         ["items"] = new JsonObject { ["type"] = "object", ["properties"] = propriedades },
+    };
+
+    private static JsonObject Liga() => new()
+    {
+        ["type"] = "object",
+        ["description"] = "Quando o item continua, fecha ou revisa um item aberto do projeto (os de preparar_ata).",
+        ["properties"] = new JsonObject
+        {
+            ["ref"] = Campo("string", "A referência do item aberto, como em preparar_ata."),
+            ["como"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("continua", "fecha", "revisa") },
+        },
     };
 
     private static JsonObject Linhas() => new()

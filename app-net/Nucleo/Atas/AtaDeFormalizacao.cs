@@ -64,6 +64,9 @@ public static class AtaDeFormalizacao
     public sealed record Resolvido(string Tema, string Decisao, IReadOnlyList<int> Linhas)
     {
         public IReadOnlyList<Aviso> Avisos { get; init; } = [];
+
+        /// <summary>A ligação que o Claude propôs a um item aberto do projeto; a conferência não a toca.</summary>
+        public LigacaoDoItem? Liga { get; init; }
     }
 
     public sealed record Pendente(string OQue, string Responsavel, string Prazo, IReadOnlyList<int> Linhas)
@@ -72,6 +75,9 @@ public static class AtaDeFormalizacao
 
         /// <summary><c>"nosso"</c>, <c>"cliente"</c>, ou vazio quando não se sabe.</summary>
         public string Lado { get; init; } = "";
+
+        /// <summary>A ligação que o Claude propôs a um item aberto do projeto; a conferência não a toca.</summary>
+        public LigacaoDoItem? Liga { get; init; }
     }
 
     /// <summary>

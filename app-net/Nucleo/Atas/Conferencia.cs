@@ -425,7 +425,7 @@ public sealed class Conferencia
             c.Itens.Add(new ItemDaConferencia
             {
                 Tipo = ItemDaConferencia.Resolvido, Tema = r.Tema.Trim().TrimEnd(':'), Texto = r.Decisao.Trim(),
-                Falas = Falas(r.Linhas), Avisos = Avisos(r.Avisos),
+                Falas = Falas(r.Linhas), Avisos = Avisos(r.Avisos), Liga = r.Liga,
             });
         }
         foreach (var p in conferida.Pendentes)
@@ -433,7 +433,7 @@ public sealed class Conferencia
             {
                 Tipo = ItemDaConferencia.Pendente, Texto = p.OQue.Trim(), Responsavel = p.Responsavel.Trim(),
                 Prazo = p.Prazo.Trim(), Lado = p.Lado.Trim() is "nosso" or "cliente" ? p.Lado.Trim() : "",
-                Falas = Falas(p.Linhas), Avisos = Avisos(p.Avisos),
+                Falas = Falas(p.Linhas), Avisos = Avisos(p.Avisos), Liga = p.Liga,
             });
         foreach (var a in conferida.AConfirmar)
             c.Itens.Add(new ItemDaConferencia
