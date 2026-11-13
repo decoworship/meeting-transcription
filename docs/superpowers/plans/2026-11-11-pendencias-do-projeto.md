@@ -26,6 +26,20 @@ mandou começar antes de o passo 1 estar validado em seis reuniões.
 | 4. "Entregue" é só a pendência concluída? | **Sim** | nada |
 | 5. Quem pode concluir? | Não perguntada de novo: só a pessoa, no app | nada |
 
+**O protótipo (Tarefa 10), aprovado em 13/11/2026** com duas mudanças, que
+valem para a Tarefa 11:
+
+- **Projetos é um destino do trilho**, o terceiro, ao lado de Reuniões e
+  Gravador: a lista dos projetos, e em cada um as pendências e a linha do tempo.
+  Isso troca a resposta 1 ("sem destino novo"). Os parâmetros continuam em
+  Ajustes › Clientes.
+- **Os itens da linha do tempo abrem**, com o rastreio da decisão ou da entrega:
+  de onde nasceu, o que revisou ou fechou, as falas com *Ouvir*, e as reuniões
+  em que apareceu.
+
+O dono pediu os quatro passos com validações pequenas, e vai anotar o que mudar
+com o uso — este é o primeiro corte, e não o desenho final.
+
 **As séries.** O dono separa hoje os tipos de reunião criando projetos à parte
 ("Faturamento B2B" e "Faturamento B2B semanal"; "Agentes" e "Agentes (Interno)"),
 e aí uma pendência nascida na semanal não se liga à diária. A decisão: **o
