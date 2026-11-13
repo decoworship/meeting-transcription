@@ -66,7 +66,10 @@ public static class JuncaoDeProjetos
             }
             destino.Salvar(raiz);
         }
-        File.Delete(ArquivoDoProjeto.Caminho(raiz, de.Cliente, de.Projeto));
+        // Sem a pasta _projetos, File.Delete lança — e a junção pararia no meio,
+        // com as reuniões já movidas e o cadastro por limpar.
+        string arquivoDaOrigem = ArquivoDoProjeto.Caminho(raiz, de.Cliente, de.Projeto);
+        if (File.Exists(arquivoDaOrigem)) File.Delete(arquivoDaOrigem);
         EstadoPropostoDoProjeto.Descartar(raiz, de.Cliente, de.Projeto);
 
         // O cadastro: o vocabulário da origem soma ao do destino, e a origem sai.
@@ -82,6 +85,26 @@ public static class JuncaoDeProjetos
             {
                 prefsDestino.InitialPrompt = SomarVocabulario(prefsDestino.InitialPrompt, prefsOrigem.InitialPrompt);
                 cadastro.Salvar(cDestino!, pDestino!, prefsDestino);
+            }
+            // O que a origem tinha de diferente do destino vira o parâmetro do tipo:
+            // era por isso que ela existia como projeto à parte.
+            if (tipoNovo is not null)
+            {
+                var destino = cadastro.Preferencias(para.Cliente.Trim(), para.Projeto.Trim())
+                              ?? (cDestino is null ? null : cadastro.Preferencias(cDestino, pDestino!));
+                string? Dif(string? o, string? d) => o is { Length: > 0 } && o != d ? o : null;
+                var doTipo = new PreferenciasDoProjeto
+                {
+                    Language = Dif(prefsOrigem.Language, destino?.Language),
+                    ModelSize = Dif(prefsOrigem.ModelSize, destino?.ModelSize),
+                    Engine = Dif(prefsOrigem.Engine, destino?.Engine),
+                    DiarModel = Dif(prefsOrigem.DiarModel, destino?.DiarModel),
+                    TipoDeAta = Dif(prefsOrigem.TipoDeAta, destino?.TipoDeAta),
+                    Diarization = prefsOrigem.Diarization is { } d && d != (destino?.Diarization ?? true) ? d : null,
+                };
+                if ((doTipo.Language ?? doTipo.ModelSize ?? doTipo.Engine ?? doTipo.DiarModel ?? doTipo.TipoDeAta) is not null
+                    || doTipo.Diarization is not null)
+                    cadastro.SalvarTipo(cDestino ?? para.Cliente.Trim(), pDestino ?? para.Projeto.Trim(), tipoNovo, doTipo);
             }
             cadastro.ApagarProjeto(cOrigem!, pOrigem!);
         }

@@ -985,12 +985,30 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                     Responder(new Resposta { Id = p.Id, Clientes = MapaDeClientes() });
                     break;
 
+                // Com tipo de reunião, as preferências dele já com o que herda do
+                // projeto: é o que o preparo e a escolha do tipo de ata usam.
                 case "prefs":
                     Responder(new Resposta
                     {
                         Id = p.Id,
-                        Prefs = _projetos.Preferencias(p.Cliente ?? "", p.Projeto ?? ""),
+                        Prefs = _projetos.Preferencias(p.Cliente ?? "", p.Projeto ?? "", p.TipoDeReuniao),
                     });
+                    break;
+
+                // Só o que o tipo sobrepõe, sem herança: o que Ajustes › Clientes mostra.
+                case "prefs-do-tipo":
+                    Responder(new Resposta
+                    {
+                        Id = p.Id,
+                        Prefs = _projetos.PreferenciasDoTipo(p.Cliente ?? "", p.Projeto ?? "", p.TipoDeReuniao ?? "")
+                                ?? new PreferenciasDoProjeto(),
+                    });
+                    break;
+
+                case "salvar-tipo":
+                    _projetos.SalvarTipo(p.Cliente ?? "", p.Projeto ?? "", p.TipoDeReuniao ?? "",
+                                         p.Prefs ?? new PreferenciasDoProjeto());
+                    Responder(new Resposta { Id = p.Id });
                     break;
 
                 // O vínculo da reunião com cliente/projeto, guardado na hora em

@@ -85,4 +85,19 @@ public sealed class TipoDeReuniaoTests : IDisposable
         Assert.Throws<InvalidOperationException>(() =>
             JuncaoDeProjetos.Juntar(_raiz, cadastro, ("Vivo", "B2B"), ("vivo", "b2b"), null));
     }
+
+    [Fact]
+    public void JuntarFazOsParametrosDaOrigemViraremOsDoTipo()
+    {
+        AcervoTests.Gravar(_raiz, "2026-10-14_10-00-00", "Daily", cliente: "Algar", projeto: "Agentes (Interno)");
+        var cadastro = new Projetos(Path.Combine(_raiz, "projects.json"));
+        cadastro.Salvar("Algar", "Agentes (Interno)", new PreferenciasDoProjeto { TipoDeAta = "daily", Language = "pt" });
+        cadastro.Salvar("Algar", "Agentes", new PreferenciasDoProjeto { TipoDeAta = "formalizacao", Language = "pt" });
+
+        JuncaoDeProjetos.Juntar(_raiz, cadastro, ("Algar", "Agentes (Interno)"), ("Algar", "Agentes"), "Interno");
+
+        var doTipo = cadastro.PreferenciasDoTipo("Algar", "Agentes", "Interno")!;
+        Assert.Equal(("daily", null), (doTipo.TipoDeAta, doTipo.Language));     // só o que era diferente
+        Assert.Equal("formalizacao", cadastro.Preferencias("Algar", "Agentes", null)!.TipoDeAta);
+    }
 }

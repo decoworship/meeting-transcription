@@ -12,7 +12,7 @@
 
 import { pedir } from "/ponte.js";
 import { campo, confirmar, avisar, perguntarTexto, perguntarEscolha } from "/pecas.js";
-import { tipoSugeridoNaJuncao } from "/projeto-regras.js";
+import { tipoSugeridoNaJuncao, tiposDoProjeto } from "/projeto-regras.js";
 import { popover } from "/popover.js";
 import { campoDeEtiquetas } from "/etiquetas.js";
 import { contar, rotuloDoCliente, rotuloDoProjeto, filtrarClientes, ordenar } from "/clientes-regras.js";
@@ -290,6 +290,67 @@ function linhaDeProjeto(cliente, projeto, ctx, fecharOsOutros) {
     return c;
   }
 
+  /**
+   * Os tipos de reunião do projeto (diária, semanal…), cada um herdando tudo do
+   * projeto e podendo sobrepor o tipo de ata, o idioma, o modelo e o modelo de
+   * diarização. O vocabulário é sempre o do projeto.
+   */
+  function tiposDeReuniao(asr) {
+    const nomes = tiposDoProjeto(ctx.gravacoes || [], cliente, projeto);
+    const box = el("div", "clientes__tipos");
+    box.appendChild(el("h3", "clientes__tipos-titulo", "Tipos de reunião"));
+    if (nomes.length === 0) {
+      box.appendChild(el("p", "campo__dica", "Nenhuma reunião deste projeto tem tipo ainda. O tipo se põe ao "
+        + "preparar a reunião, ou em Projetos › este projeto › Reuniões e tipos."));
+      return box;
+    }
+    box.appendChild(el("p", "campo__dica", "Cada tipo usa o que o projeto usa, menos o que for escolhido aqui. "
+      + "O vocabulário é sempre o do projeto."));
+    const doProjeto = (chave, nomeDoValor) => `Igual ao projeto (${nomeDoValor(prefs[chave])})`;
+    nomes.forEach((tipoDeReuniao, n) => {
+      const reunioes = (ctx.gravacoes || []).filter((g) => g.cliente === cliente && g.projeto === projeto
+        && g.tipo_de_reuniao === tipoDeReuniao).length;
+      const det = el("details", "clientes__tipo-de-reuniao");
+      const sumario = el("summary", null, `${tipoDeReuniao} · ${reunioes === 1 ? "1 reunião" : `${reunioes} reuniões`}`);
+      det.appendChild(sumario);
+      det.addEventListener("toggle", async () => {
+        if (!det.open || det.dataset.montado) return;
+        det.dataset.montado = "1";
+        let proprias = {};
+        try { ({ prefs: proprias } = await pedir("prefs-do-tipo", { cliente, projeto, tipo_de_reuniao: tipoDeReuniao })); }
+        catch { proprias = {}; }
+        const gravarTipo = async (mudanca) => {
+          estado.textContent = "salvando…";
+          try {
+            await pedir("salvar-tipo", { cliente, projeto, tipo_de_reuniao: tipoDeReuniao, prefs: mudanca });
+            estado.textContent = "salvo";
+          } catch (e) {
+            estado.textContent = `não salvou: ${e.message}`;
+          }
+        };
+        const idiomas = [...IDIOMAS];
+        const campos = el("div", "clientes__campos");
+        campos.append(
+          seletor("Tipo de ata", `tipo-${n}-ata`,
+                  [["", doProjeto("tipo_de_ata", nomeDoTipo)], ...tipos.map((t) => [t.id, t.nome])],
+                  proprias?.tipo_de_ata, (v) => gravarTipo({ tipo_de_ata: v })),
+          seletor("Idioma", `tipo-${n}-idioma`,
+                  [["", doProjeto("language", (v) => v || "automático")], ...idiomas.filter(([v]) => v)],
+                  proprias?.language, (v) => gravarTipo({ language: v })),
+          seletor("Modelo", `tipo-${n}-modelo`,
+                  [["", doProjeto("model_size", (v) => v || "padrão do app")], ...asr.map((i) => [i.pacote.id, i.pacote.nome])],
+                  proprias?.model_size, (v) => gravarTipo({ model_size: v })),
+          seletor("Modelo de diarização", `tipo-${n}-diarizacao`,
+                  [["", doProjeto("diar_model", (v) => v || "padrão do app")], ...diarizadores.map((d) => [d, d])],
+                  proprias?.diar_model, (v) => gravarTipo({ diar_model: v })),
+        );
+        det.appendChild(campos);
+      });
+      box.appendChild(det);
+    });
+    return box;
+  }
+
   function montar() {
     const asr = catalogo.filter((i) => i.pacote.familia === "asr");
 
@@ -391,7 +452,7 @@ function linhaDeProjeto(cliente, projeto, ctx, fecharOsOutros) {
       + "depois. É este vocabulário que alimenta a correção fonética.");
     mais.append(diar, dica);
 
-    corpo.replaceChildren(vocab.raiz, campos, acoes, mais);
+    corpo.replaceChildren(vocab.raiz, campos, tiposDeReuniao(asr), acoes, mais);
   }
 
   function abrir() {

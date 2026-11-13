@@ -110,7 +110,7 @@ export async function montarAta(painel, g, { aoContar, aoMudarEstado } = {}) {
     [{ tipos }, doProjeto] = await Promise.all([
       pedir("modelos-de-ata"),
       g.cliente && g.projeto
-        ? pedir("prefs", { cliente: g.cliente, projeto: g.projeto })
+        ? pedir("prefs", { cliente: g.cliente, projeto: g.projeto, tipo_de_reuniao: g.tipo_de_reuniao || "" })
           .then((r) => r.prefs?.tipo_de_ata || null, () => null)
         : null,
     ]);

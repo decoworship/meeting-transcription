@@ -260,6 +260,11 @@ caminhos, e nenhum é obrigatório:
   num gesto, em Ajustes › Clientes › *Juntar com outro projeto*: as reuniões vão
   com o tipo, as pendências fora de reunião e o vocabulário vão junto, e o
   projeto antigo some. As atas não mudam.
+- **Parâmetros por tipo de reunião** (dono, 13/11/2026): em Ajustes › Clientes,
+  cada tipo do projeto herda tudo dele e pode sobrepor o tipo de ata, o idioma,
+  o modelo e o modelo de diarização. O vocabulário é sempre o do projeto — o
+  preparo o grava de volta, e um termo por tipo vazaria para todos. Ao juntar
+  projetos, o que a origem tinha de diferente vira o parâmetro do tipo.
 - **Semear os projetos em andamento** (pergunta 2), revista no mesmo dia: o
   Claude propõe o estado atual do projeto pelo MCP (`propor_estado_do_projeto`
   e o pedido `organizar-projeto`), usando o que já sabe dele e o acervo, e a

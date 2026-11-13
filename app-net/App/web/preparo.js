@@ -302,9 +302,11 @@ export async function telaDePreparo(g, { cabecalho, tela, navegar, aoTerminar })
   async function carregarPreferencias() {
     if (!campoCliente.value || !campoProjeto.value) return;
     const minhaCarga = ++cargaDeProjeto;
+    // Com tipo de reunião, as dele: o que ele sobrepõe, e o resto do projeto.
     const { prefs } = await pedir("prefs", {
       cliente: campoCliente.value,
       projeto: campoProjeto.value,
+      tipo_de_reuniao: campoTipo.value.trim(),
     });
 
     // Uma troca de projeto mais nova já começou enquanto esta resposta vinha:
@@ -385,17 +387,14 @@ export async function telaDePreparo(g, { cabecalho, tela, navegar, aoTerminar })
     if (!prefsProntas) return;
 
     try {
-      await pedir("salvar-projeto", {
-        cliente, projeto,
-        prefs: {
-          language: document.getElementById("idioma").value.trim(),
-          model_size: document.getElementById("modelo").value,
-          engine: "faster-whisper",
-          diarization: document.getElementById("diarizacao").value === "sim",
-          diar_model: modeloDeDiarizacao,
-          condition_on_previous_text: false,
-          initial_prompt: termos.valor(),
-        },
+      await gravarPreferenciasDaTela(cliente, projeto, {
+        language: document.getElementById("idioma").value.trim(),
+        model_size: document.getElementById("modelo").value,
+        engine: "faster-whisper",
+        diarization: document.getElementById("diarizacao").value === "sim",
+        diar_model: modeloDeDiarizacao,
+        condition_on_previous_text: false,
+        initial_prompt: termos.valor(),
       });
     } catch {
       // O vocabulário é gravado de novo ao transcrever; falhar aqui não pode
@@ -430,7 +429,7 @@ export async function telaDePreparo(g, { cabecalho, tela, navegar, aoTerminar })
   });
   campoCliente.addEventListener("input", atualizarProjetos);
   campoProjeto.addEventListener("change", () => { carregarEliberar(); guardarVinculo(); sugerirTipos(); });
-  campoTipo.addEventListener("change", guardarVinculo);
+  campoTipo.addEventListener("change", () => { guardarVinculo(); carregarEliberar(); });
   // O blur é a rede: grava de novo quando o campo perde o foco, inclusive nos
   // caminhos em que o change não chega a disparar. Gravar duas vezes o mesmo
   // valor não custa nada — são dois campos num JSON pequeno.
@@ -618,9 +617,7 @@ async function transcrever(g, botao, partes, modeloDeDiarizacao = null, vocabula
     const cliente = document.getElementById("cliente").value.trim();
     const projeto = document.getElementById("projeto").value.trim();
     if (cliente && projeto) {
-      await pedir("salvar-projeto", {
-        cliente, projeto,
-        prefs: {
+      await gravarPreferenciasDaTela(cliente, projeto, {
           language: document.getElementById("idioma").value.trim(),
           model_size: document.getElementById("modelo").value,
           engine: "faster-whisper",
@@ -632,7 +629,6 @@ async function transcrever(g, botao, partes, modeloDeDiarizacao = null, vocabula
           diar_model: modeloDeDiarizacao,
           condition_on_previous_text: false,
           initial_prompt: vocabulario,
-        },
       });
     }
 
@@ -663,4 +659,30 @@ async function transcrever(g, botao, partes, modeloDeDiarizacao = null, vocabula
     botao.textContent = "Tentar de novo";
     mostrarFim(partes, alerta(e.message, "erro"));
   }
+}
+
+/**
+ * Grava as preferências que a tela mostra — no projeto, ou no tipo de reunião.
+ *
+ * Sem tipo, tudo vai para o projeto, como sempre foi. Com tipo, os campos da tela
+ * mostram as preferências dele (herdadas do projeto, mais o que ele sobrepõe), e
+ * gravá-las no projeto as vazaria para as outras reuniões: o vocabulário vai
+ * para o projeto, que é de quem ele é, e o resto vai para o tipo só onde for
+ * diferente do projeto — igual, a sobreposição é limpa e o tipo volta a herdar.
+ */
+async function gravarPreferenciasDaTela(cliente, projeto, prefs) {
+  const tipo = document.getElementById("tipo-de-reuniao")?.value.trim() || "";
+  if (!tipo) return pedir("salvar-projeto", { cliente, projeto, prefs });
+
+  const { prefs: base } = await pedir("prefs", { cliente, projeto });
+  await pedir("salvar-projeto", { cliente, projeto, prefs: {
+    initial_prompt: prefs.initial_prompt, engine: prefs.engine,
+    condition_on_previous_text: prefs.condition_on_previous_text,
+  } });
+  const doTipo = {};
+  for (const k of ["language", "model_size", "diar_model"])
+    doTipo[k] = (prefs[k] ?? "") === (base?.[k] ?? "") ? "" : (prefs[k] ?? "");
+  // Booleano não tem "vazio": igual ao projeto, não se mexe.
+  if (prefs.diarization !== (base?.diarization ?? true)) doTipo.diarization = prefs.diarization;
+  await pedir("salvar-tipo", { cliente, projeto, tipo_de_reuniao: tipo, prefs: doTipo });
 }

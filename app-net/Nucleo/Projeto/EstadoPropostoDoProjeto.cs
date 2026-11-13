@@ -134,8 +134,12 @@ public sealed class EstadoPropostoDoProjeto
     }
 
     /// <summary>Apaga a proposta, e não reclama se ela não existe.</summary>
-    public static void Descartar(string raiz, string cliente, string projeto) =>
-        File.Delete(Caminho(raiz, cliente, projeto));
+    public static void Descartar(string raiz, string cliente, string projeto)
+    {
+        // File.Exists antes: sem a pasta _projetos, File.Delete lança.
+        string caminho = Caminho(raiz, cliente, projeto);
+        if (File.Exists(caminho)) File.Delete(caminho);
+    }
 
     private static string? Dia(string? texto) =>
         DateOnly.TryParseExact(texto ?? "", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)
