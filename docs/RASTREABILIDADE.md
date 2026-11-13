@@ -9,7 +9,7 @@ outros ainda não viraram código.
 |---|---|---|---|
 | 1 · Ata em que dá para confiar | [a ata conferida](superpowers/specs/2026-11-11-ata-conferida-design.md) | [plano](superpowers/plans/2026-11-11-ata-conferida.md) | **construído, em validação** (13/11/2026): tarefas 1 a 15 do plano, no ramo `ata-conferida`; falta a 16, a validação com o dono em reuniões reais |
 | 2 · Pendências que atravessam reuniões | [as pendências do projeto](superpowers/specs/2026-11-11-pendencias-do-projeto-design.md) | [plano](superpowers/plans/2026-11-11-pendencias-do-projeto.md) | **construído, em validação** (13/11/2026): tarefas 1 a 13 no ramo `pendencias-do-projeto`, com as respostas do dono e as séries; Projetos virou destino do trilho |
-| 3 · Briefing antes da reunião | [o briefing da reunião](superpowers/specs/2026-11-11-briefing-da-reuniao-design.md) | [plano](superpowers/plans/2026-11-11-briefing-da-reuniao.md) | desenho inicial; plano escrito sobre respostas assumidas |
+| 3 · Briefing antes da reunião | [o briefing da reunião](superpowers/specs/2026-11-11-briefing-da-reuniao-design.md) | [plano](superpowers/plans/2026-11-11-briefing-da-reuniao.md) | **construído, em validação** (13/11/2026): no ramo `briefing-da-reuniao`, por série de reunião; o lembrete da véspera nasce desligado |
 | 4 · Envio e compartilhamento | [envio e compartilhamento](superpowers/specs/2026-11-11-envio-e-compartilhamento-design.md) | [plano](superpowers/plans/2026-11-11-envio-e-compartilhamento.md) | desenho inicial; plano escrito, com um portão antes do envio pelo Gmail |
 
 **Os planos dos passos 2 a 4 foram escritos em 12/11/2026, a pedido do dono,
@@ -209,6 +209,14 @@ que foi entregue desde então.
   da reunião. Responder dentro da conversa do convite exige ler a caixa de
   entrada, que é o escopo mais caro do Gmail. Quando o dono é o organizador,
   escrever o briefing na descrição do evento fica como opção.
+
+**O que deixou de ser plano em 13/11/2026:** o painel Briefing na página do
+projeto — pendências de cada lado, o que se decidiu na última reunião, o que foi
+entregue desde então, a próxima reunião —, por série: o briefing da Semanal conta
+da última Semanal. A pessoa tira o que não quer daquele texto, escreve uma
+abertura e copia, com o assunto. O lembrete pela bandeja na véspera (17h), ou na
+manhã do dia, liga-se por projeto em Ajustes › Clientes. As cinco respostas do
+desenho foram as assumidas no plano.
 
 ## Passo 4 — Envio e compartilhamento
 

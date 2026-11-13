@@ -158,6 +158,16 @@ trouxer, aquele projeto cai no caminho do título.
 5. **Quando o passo 4 chegar:** o briefing vai num e-mail novo, ou — nos
    convites em que você é o organizador — escrito na descrição do evento?
 
+### Respostas, 13/11/2026
+
+O dono mandou seguir com as propostas do desenho: uma versão só, para todos,
+sem nota interna; cliente primeiro; a véspera a partir das 17h, ou a manhã do
+dia; reunião avulsa vale pelo título; o envio é assunto do passo 4. Com o passo
+2 entregando séries e tipos de reunião, **o briefing é por série**: "a última
+reunião" é a última daquela série, e as pendências abertas são do projeto todo.
+O id da série não precisou ser gravado no `meta.json`: ele já sai do
+`calendar_event_id` que o gravador guarda.
+
 ## 10. Critérios de pronto
 
 1. Num projeto com atas conferidas, o painel mostra o briefing sem esperar por
