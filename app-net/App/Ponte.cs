@@ -65,6 +65,9 @@ internal sealed class Pedido
     /// <summary>Uma ação da tela de conferência. Ver <c>Nucleo/Atas/RevisaoDaAta.cs</c>.</summary>
     [JsonPropertyName("mudanca")] public MudancaDaConferencia? Mudanca { get; init; }
 
+    /// <summary>Uma ação na página do projeto. Ver <c>Nucleo/Projeto/AcoesDoProjeto.cs</c>.</summary>
+    [JsonPropertyName("mudanca_do_projeto")] public MeetingApp.Nucleo.Projeto.MudancaDoProjeto? MudancaDoProjeto { get; init; }
+
     /// <summary>
     /// A pendência que a tela marcou: o texto dela confere o índice
     /// (Nucleo/Atas/Pendencias.cs), e <c>feita</c> é o estado novo da caixinha.
@@ -251,6 +254,16 @@ internal sealed class Resposta
     /// fonte da ata; o <see cref="Ata"/> é derivado dele.
     /// </summary>
     [JsonPropertyName("conferencia")] public Conferencia? Conferencia { get; init; }
+
+    /// <summary>
+    /// O painel do projeto, nas ops <c>projeto</c> e <c>projeto-acao</c>. Não se
+    /// chama <c>projeto</c> porque esse campo já é o nome do projeto do vínculo.
+    /// </summary>
+    [JsonPropertyName("painel")] public MeetingApp.Nucleo.Projeto.ProjetoNaTela? Painel { get; init; }
+
+    /// <summary>As sugestões do fim da conferência: datas de prazo e o que a ata não menciona.</summary>
+    [JsonPropertyName("sugestoes_da_conferencia")]
+    public MeetingApp.Nucleo.Projeto.SugestoesDaConferencia? SugestoesDaConferencia { get; init; }
 
     /// <summary>A proposta do Claude esperando um gesto, quando há.</summary>
     [JsonPropertyName("proposta")] public PropostaResumo? Proposta { get; init; }
@@ -969,8 +982,15 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                 {
                     if (p.Gravacao is not { Length: > 0 } onde)
                         throw new InvalidOperationException("sem gravação");
+                    // A reunião que muda de projeto leva junto o que aconteceu com os
+                    // itens dela fora de reunião: senão eles ficam órfãos no antigo.
+                    var antes = DadosDaReuniao.Ler(onde);
                     new DadosDaReuniao { Cliente = p.Cliente, Projeto = p.Projeto }
                         .Salvar(onde);
+                    if (antes.Cliente is { Length: > 0 } || antes.Projeto is { Length: > 0 })
+                        MeetingApp.Nucleo.Projeto.ArquivoDoProjeto.MoverAcontecimentos(pastaDasGravacoes,
+                            (antes.Cliente ?? "", antes.Projeto ?? ""), (p.Cliente ?? "", p.Projeto ?? ""),
+                            Path.GetFileName(onde));
                     CorrigirLegendaDeNovo(onde);
                     Responder(new Resposta { Id = p.Id });
                     break;
@@ -1039,6 +1059,54 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                         p.Mudanca ?? throw new InvalidOperationException("sem mudança"),
                         Nomes(onde), DateTimeOffset.Now);
                     Responder(RespostaDaAta(p.Id, onde));
+                    break;
+                }
+
+                // ─────────────────────────────────────────────── o projeto
+                // As pendências que atravessam reuniões. A regra mora em
+                // Nucleo/Projeto/; aqui só se repassa.
+
+                case "projeto":
+                    Responder(new Resposta
+                    {
+                        Id = p.Id,
+                        Painel = MeetingApp.Nucleo.Projeto.ProjetoParaTela.De(
+                            MeetingApp.Nucleo.Projeto.LeitorDoProjeto.Ler(pastaDasGravacoes, p.Cliente ?? "", p.Projeto ?? ""),
+                            DateOnly.FromDateTime(DateTime.Now)),
+                    });
+                    break;
+
+                case "projeto-acao":
+                    Responder(new Resposta
+                    {
+                        Id = p.Id,
+                        Painel = MeetingApp.Nucleo.Projeto.ProjetoParaTela.De(
+                            MeetingApp.Nucleo.Projeto.AcoesDoProjeto.AplicarNoDisco(pastaDasGravacoes,
+                                p.Cliente ?? "", p.Projeto ?? "",
+                                p.MudancaDoProjeto ?? throw new InvalidOperationException("sem mudança"),
+                                DateTimeOffset.Now),
+                            DateOnly.FromDateTime(DateTime.Now)),
+                    });
+                    break;
+
+                case "sugestoes-da-conferencia":
+                {
+                    if (p.Gravacao is not { Length: > 0 } onde)
+                        throw new InvalidOperationException("sem gravação");
+                    var c = Conferencia.Ler(onde) ?? throw new InvalidOperationException("esta ata não tem conferência");
+                    var vinculo = DadosDaReuniao.Ler(onde);
+                    var registro = vinculo.Cliente is { Length: > 0 } || vinculo.Projeto is { Length: > 0 }
+                        ? MeetingApp.Nucleo.Projeto.LeitorDoProjeto.Ler(pastaDasGravacoes, vinculo.Cliente ?? "",
+                            vinculo.Projeto ?? "", semAReuniao: Path.GetFileName(onde))
+                        : MeetingApp.Nucleo.Projeto.RegistroDoProjeto.Montar([], new());
+                    var dia = new MeetingApp.Nucleo.Claude.Acervo(pastaDasGravacoes).Achar(Path.GetFileName(onde))?.Quando
+                              ?? DateTime.Now;
+                    Responder(new Resposta
+                    {
+                        Id = p.Id,
+                        SugestoesDaConferencia = MeetingApp.Nucleo.Projeto.ProjetoParaTela.Sugestoes(
+                            c, DateOnly.FromDateTime(dia), registro, DateOnly.FromDateTime(DateTime.Now)),
+                    });
                     break;
                 }
 
