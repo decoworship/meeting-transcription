@@ -687,6 +687,14 @@ As séries dentro do projeto (resposta 1 do dono). Sem modelo e sem agenda: só 
 **Regras:** a mesma série atravessa projetos só se as reuniões estiverem no mesmo
 projeto — a série é um filtro **dentro** do projeto, e nunca junta projetos.
 
+**Junção (medida no acervo em 13/11/2026):** dentro do projeto, duas reuniões são
+da mesma série se têm o mesmo evento recorrente **ou** o mesmo título sem acento
+e sem caixa — a semanal de um cliente saiu em três séries porque o evento foi
+recriado e o título perdeu o acento. A chave do grupo é a da reunião mais
+recente. Das 199 reuniões vinculadas, 136 têm série pelo evento, 62 pelo título
+e 1 é avulsa. A página (Tarefa 11) põe as séries de uma reunião só num grupo
+"avulsas", e não num filtro cada.
+
 ---
 
 ### Task 6: A sugestão de ligação, sem modelo

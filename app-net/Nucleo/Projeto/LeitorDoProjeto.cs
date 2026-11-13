@@ -79,7 +79,7 @@ public static class LeitorDoProjeto
     }
 
     private static AtaDoProjeto Ata(ReuniaoNoAcervo r) =>
-        new(r.Id, r.Quando, r.Titulo, Conferencia.Ler(r.Pasta), r.TemAta);
+        new(r.Id, r.Quando, r.Titulo, Conferencia.Ler(r.Pasta), r.TemAta, SerieDaReuniao.Ler(r.Pasta));
 
     private static string Chave(string cliente, string projeto) =>
         ArquivoDoProjeto.Chave(cliente) + "--" + ArquivoDoProjeto.Chave(projeto);

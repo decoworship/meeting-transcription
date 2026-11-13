@@ -5,7 +5,12 @@ namespace MeetingApp.Nucleo.Projeto;
 
 /// <summary>Uma reunião do projeto como o registro a lê: quando, e a conferência dela.</summary>
 /// <param name="TemAta">Tem <c>ata.md</c>, conferida ou não — para dizer até onde o painel vai.</param>
-public sealed record AtaDoProjeto(string Reuniao, DateTime Quando, string? Titulo, Conferencia? Conferencia, bool TemAta);
+/// <param name="Serie">A reunião recorrente de que ela faz parte, ou nulo se avulsa.</param>
+public sealed record AtaDoProjeto(string Reuniao, DateTime Quando, string? Titulo, Conferencia? Conferencia, bool TemAta,
+                                  SerieDaReuniao? Serie = null);
+
+/// <summary>Uma série do projeto, com o título da reunião mais recente dela.</summary>
+public sealed record SerieDoProjeto(string Chave, string Nome, int Reunioes);
 
 /// <summary>Um passo da história de um item.</summary>
 /// <param name="Tipo">
@@ -34,6 +39,9 @@ public sealed class ItemDoProjeto
     public string Responsavel { get; set; } = "";
     public string Prazo { get; set; } = "";
     public DateOnly? PrazoEm { get; set; }
+
+    /// <summary>A chave da série da reunião em que nasceu; nulo para avulsa e item manual.</summary>
+    public string? Serie { get; init; }
 
     /// <summary>Pendência: <c>aberta</c>, <c>concluida</c>, <c>cancelada</c>. Decisão: <c>vigente</c>, <c>revista</c>.</summary>
     public string Estado { get; set; } = "aberta";
@@ -80,10 +88,14 @@ public sealed class RegistroDoProjeto
     /// <summary>A data da última ata conferida: até onde o painel vai.</summary>
     public DateTime? VaiAte { get; private init; }
 
+    /// <summary>As séries das reuniões do projeto, da com mais reuniões para a com menos.</summary>
+    public IReadOnlyList<SerieDoProjeto> Series { get; private init; } = [];
+
     public static RegistroDoProjeto Montar(IEnumerable<AtaDoProjeto> atas, ArquivoDoProjeto arquivo)
     {
         var ordenadas = atas.OrderBy(a => a.Quando).ThenBy(a => a.Reuniao, StringComparer.Ordinal).ToList();
         var conferidas = ordenadas.Where(a => a.Conferencia?.Estado == Conferencia.Conferida).ToList();
+        var serieDe = JuntarSeries(ordenadas);
 
         // Tudo o que acontece, numa linha só do tempo. No empate, a ata vem antes
         // do acontecimento: ele é aplicado depois de todas as atas até aquele instante.
@@ -104,7 +116,7 @@ public sealed class RegistroDoProjeto
             }, null, [])));
         }
         foreach (var ata in conferidas)
-            linha.Add((ata.Quando, 1, () => AplicarAta(ata, itens, perdidas)));
+            linha.Add((ata.Quando, 1, () => AplicarAta(ata, serieDe.GetValueOrDefault(ata.Reuniao), itens, perdidas)));
         foreach (var a in arquivo.Acontecimentos)
             linha.Add((Relogio(a.Em) ?? DateTime.MaxValue, 2, () => AplicarAcontecimento(a, itens, perdidas)));
 
@@ -126,6 +138,9 @@ public sealed class RegistroDoProjeto
             Perdidas = perdidas,
             NaoConferidas = [.. ordenadas.Where(a => a.TemAta && a.Conferencia?.Estado != Conferencia.Conferida)],
             VaiAte = conferidas.Count > 0 ? conferidas[^1].Quando : null,
+            Series = [.. ordenadas.Where(a => serieDe.ContainsKey(a.Reuniao)).GroupBy(a => serieDe[a.Reuniao])
+                .Select(g => new SerieDoProjeto(g.Key, g.Last().Serie!.Nome, g.Count()))
+                .OrderByDescending(s => s.Reunioes).ThenBy(s => s.Nome, StringComparer.Ordinal)],
         };
     }
 
@@ -137,7 +152,47 @@ public sealed class RegistroDoProjeto
 
     // ------------------------------------------------------------------ as atas
 
-    private static void AplicarAta(AtaDoProjeto ata, Dictionary<string, ItemDoProjeto> itens, List<LigacaoPerdida> perdidas)
+    /// <summary>
+    /// A série de cada reunião, juntando o que é a mesma série por um de dois
+    /// lados: o mesmo evento recorrente, ou o mesmo título sem acento e sem caixa.
+    /// </summary>
+    /// <remarks>
+    /// Medido no acervo do dono em 13/11/2026: a semanal de um cliente saiu em três
+    /// séries — o evento recorrente foi recriado, e o título perdeu o acento. Só o
+    /// evento parte a série quando ele é recriado; só o título, quando ela é
+    /// renomeada. A chave da série juntada é a da reunião mais recente dela.
+    /// </remarks>
+    private static Dictionary<string, string> JuntarSeries(List<AtaDoProjeto> ordenadas)
+    {
+        var pai = new Dictionary<string, string>();
+        string Raiz(string k)
+        {
+            while (pai[k] != k) k = pai[k] = pai[pai[k]];
+            return k;
+        }
+        void Unir(string a, string b)
+        {
+            pai.TryAdd(a, a);
+            pai.TryAdd(b, b);
+            pai[Raiz(a)] = Raiz(b);
+        }
+
+        var comSerie = ordenadas.Where(a => a.Serie is not null).ToList();
+        foreach (var a in comSerie)
+        {
+            string titulo = "titulo:" + AtaDeFormalizacao.SemAcento(a.Serie!.Nome);
+            if (a.Serie.Nome.Length > 0) Unir(a.Serie.Chave, titulo);
+            else pai.TryAdd(a.Serie.Chave, a.Serie.Chave);
+        }
+
+        // A chave de cada grupo: a da série da reunião mais recente dele.
+        var nomeDoGrupo = new Dictionary<string, string>();
+        foreach (var a in comSerie) nomeDoGrupo[Raiz(a.Serie!.Chave)] = a.Serie.Chave;
+        return comSerie.ToDictionary(a => a.Reuniao, a => nomeDoGrupo[Raiz(a.Serie!.Chave)]);
+    }
+
+    private static void AplicarAta(AtaDoProjeto ata, string? serie, Dictionary<string, ItemDoProjeto> itens,
+                                   List<LigacaoPerdida> perdidas)
     {
         foreach (var item in ata.Conferencia!.Itens)
         {
@@ -183,7 +238,7 @@ public sealed class RegistroDoProjeto
 
             Nascer(itens, new ItemDoProjeto
             {
-                Reuniao = ata.Reuniao, Item = item.Id, NasceuEm = ata.Quando,
+                Reuniao = ata.Reuniao, Item = item.Id, NasceuEm = ata.Quando, Serie = serie,
                 Tipo = decisao ? ItemDoProjeto.Decisao : ItemDoProjeto.Pendencia,
                 Estado = decisao ? "vigente" : "aberta",
                 Tema = item.Tema, Texto = item.Texto, Lado = item.Lado, Responsavel = item.Responsavel,
