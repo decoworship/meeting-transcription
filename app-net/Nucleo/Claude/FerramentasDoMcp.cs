@@ -49,8 +49,11 @@ public sealed class FerramentasDoMcp(Acervo acervo, string? caminhoDaReuniaoAber
         + "as reuniões com listar_reunioes e leia as atas com ler_ata; vá à transcrição (buscar, "
         + "ler_transcricao) para conferir um ponto ou citar o que foi dito. Quando a pessoa disser "
         + "\"esta reunião\" ou \"a reunião aberta\", use reuniao_aberta. Cite a data da reunião de "
-        + "onde saiu cada coisa. As atas foram escritas por um modelo local e podem errar nomes e "
-        + "números; a transcrição também pode errar nomes próprios.";
+        + "onde saiu cada coisa. As atas são escritas por um modelo e podem errar nomes e números; "
+        + "ler_ata diz na primeira linha se a ata foi conferida por uma pessoa, e só a conferida é "
+        + "confiável. A transcrição também pode errar nomes próprios. Para escrever a ata de uma "
+        + "reunião, leia com preparar_ata e proponha com propor_ata: a proposta só vira ata depois "
+        + "que a pessoa a confere no PulseMeet.";
 
     private const string Esquema = "pulsemeet://";
 
@@ -265,7 +268,8 @@ public sealed class FerramentasDoMcp(Acervo acervo, string? caminhoDaReuniaoAber
     {
         var r = Reuniao(args);
         if (Acervo.TextoDaAta(r) is { } ata)
-            return $"id: {r.Id}" + (Acervo.Vinculo(r) is { } v ? $" · {v}" : "") + "\n\n" + ata;
+            return EstadoDaAta(r) + "\n" + $"id: {r.Id}" + (Acervo.Vinculo(r) is { } v ? $" · {v}" : "")
+                   + "\n\n" + ata;
 
         var sb = new StringBuilder(Acervo.Cabecalho(r)).AppendLine();
         sb.AppendLine(r.Transcrita
@@ -274,6 +278,30 @@ public sealed class FerramentasDoMcp(Acervo acervo, string? caminhoDaReuniaoAber
         Acervo.AnexarNotas(sb, r);
         return sb.ToString();
     }
+
+    /// <summary>
+    /// A primeira linha de <c>ler_ata</c>: se uma pessoa conferiu a ata. É o que
+    /// o Claude, e o passo 2, usam para saber em que confiar.
+    /// </summary>
+    /// <remarks>
+    /// Só na ferramenta, e não no recurso <c>…/ata</c>: o recurso é o que se
+    /// anexa pelo "+", e continua sendo a ata como está no disco.
+    /// </remarks>
+    private static string EstadoDaAta(ReuniaoNoAcervo r)
+    {
+        var c = Conferencia.Ler(r.Pasta);
+        if (c is null) return "Estado: escrita por um modelo, sem conferência.";
+        if (c.Estado != Conferencia.Conferida) return "Estado: rascunho, não conferida.";
+        string linha = $"Estado: conferida em {DiaDoIso(c.ConcluidaEm)}.";
+        if (c.Envios.Count > 0) linha += $" Enviada em {DiaDoIso(c.Envios[^1].Em)}.";
+        return linha;
+    }
+
+    /// <summary>"2026-09-01T11:00:00-03:00" → "01/09/2026", pelo texto: o dia de quem escreveu.</summary>
+    private static string DiaDoIso(string? iso) =>
+        iso is { Length: >= 10 } && DateOnly.TryParseExact(iso[..10], "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                                                            DateTimeStyles.None, out var dia)
+            ? dia.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) : "data desconhecida";
 
     private string LerTranscricao(JsonObject args)
     {
@@ -624,7 +652,11 @@ public sealed class FerramentasDoMcp(Acervo acervo, string? caminhoDaReuniaoAber
         DefinicaoDePrompt("preparar-reuniao", "Preparar a próxima reunião",
             "O que está pendente com um cliente, e uma pauta para a próxima reunião.",
             Argumento("cliente", "O cliente, como está no PulseMeet (ou um pedaço do nome).", true),
-            Argumento("projeto", "Só este projeto.", false)));
+            Argumento("projeto", "Só este projeto.", false)),
+
+        DefinicaoDePrompt("fazer-ata", "Fazer a ata",
+            "A ata de formalização de uma reunião, proposta ao PulseMeet para a pessoa conferir.",
+            Argumento("reuniao", "O id da reunião. Vazio, a reunião aberta no PulseMeet.", false)));
 
     public static JsonObject Prompt(string? nome, JsonObject args)
     {
@@ -639,6 +671,7 @@ public sealed class FerramentasDoMcp(Acervo acervo, string? caminhoDaReuniaoAber
             "follow-up" => ("E-mail de follow-up", TextoDoFollowUp(Valor("reuniao"))),
             "preparar-reuniao" => ("Preparar a próxima reunião", TextoDoPreparo(
                 Obrigatorio("cliente"), Valor("projeto"))),
+            "fazer-ata" => ("Fazer a ata", TextoDoFazerAta(Valor("reuniao"))),
             _ => throw new ErroDoMcp(-32602, $"prompt desconhecido: {nome}"),
         };
 
@@ -687,6 +720,37 @@ public sealed class FerramentasDoMcp(Acervo acervo, string? caminhoDaReuniaoAber
         + "ficou pendente do nosso lado e do lado deles, o que foi prometido e ainda não foi cumprido, "
         + "as decisões em suspenso, os riscos que apareceram, e uma pauta com as perguntas que vale "
         + "fazer. Cite a data da reunião de onde saiu cada ponto.";
+
+    /// <summary>
+    /// O pedido pronto para a ata: as regras da extração de hoje mais o que o
+    /// teste de 11/11/2026 ensinou — a conversa antes da pauta, o recap como
+    /// lista de conferência, e o que alguém ficou de verificar nunca resolvido.
+    /// Ver o desenho da ata conferida, §8.3.
+    /// </summary>
+    private static string TextoDoFazerAta(string? reuniao)
+    {
+        string qual = reuniao is not null
+            ? $"reunião {reuniao} do PulseMeet"
+            : "reunião aberta no PulseMeet (use reuniao_aberta para saber qual é)";
+        return ""
+        + "Escreva a ata de formalização da " + qual + ".\n"
+        + "\n"
+        + "1. Leia a reunião com preparar_ata. Se a transcrição vier cortada, continue com a_partir_de até o fim antes de escrever qualquer coisa.\n"
+        + "2. Leia a reunião inteira, inclusive a conversa antes da pauta: prazo e combinado também aparecem ali.\n"
+        + "3. Quando alguém recapitular em voz alta o que ficou combinado, use o recap como lista de conferência do que você extraiu.\n"
+        + "4. Separe em três grupos:\n"
+        + "   - resolvidos: o que a reunião fechou e o outro lado aceitou;\n"
+        + "   - pendentes: o que alguém ficou de fazer, enviar, decidir ou confirmar depois;\n"
+        + "   - a_confirmar: o que parece decisão mas não tem a fala em que o outro lado concorda. Diga o motivo em uma frase.\n"
+        + "5. Explicação de como algo funciona hoje não é decisão. Exemplo não é fato. O que alguém ficou de verificar é pendente ou a confirmar, nunca resolvido.\n"
+        + "6. Prazo só quando foi dito, e como foi dito. Se a reunião disse dois, vale o último.\n"
+        + "7. Todo pendente tem lado (nosso ou cliente). Responsável pelo nome quando a fala o diz; sem nome, deixe vazio.\n"
+        + "8. Mudança de data ou a próxima reunião entra como um resolvido de tema \"Próxima reunião\".\n"
+        + "9. Cada item cita em \"linhas\" os números L das falas que o sustentam. Sem fala, o item não existe.\n"
+        + "10. Proponha com propor_ata, mandando de volta a versao que preparar_ata deu. Se a resposta disser que algo caiu por citação errada, corrija e proponha de novo.\n"
+        + "\n"
+        + "Não entregue a ata no chat como se estivesse pronta. Termine dizendo quantos itens propôs em cada grupo, quais ficaram com aviso, e que a pessoa precisa conferir na aba Ata da reunião, no PulseMeet.";
+    }
 
     // ───────────────────────────────────────────────────────── argumentos
 

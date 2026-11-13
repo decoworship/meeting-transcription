@@ -517,6 +517,51 @@ public sealed class ServidorMcpTests : IDisposable
     }
 
     [Fact]
+    public void LerAtaDizOEstadoNaPrimeiraLinha()
+    {
+        string pasta = Path.Combine(_raiz, "acervo", "2026-09-01_10-00-00");
+        Assert.StartsWith("Estado: escrita por um modelo, sem conferência.",
+            Ferramenta("ler_ata", new JsonObject { ["reuniao"] = "2026-09-01_10-00-00" }, out _));
+
+        var c = ConferenciaTests.Exemplo();
+        c.Salvar(pasta);
+        Assert.StartsWith("Estado: rascunho, não conferida.",
+            Ferramenta("ler_ata", new JsonObject { ["reuniao"] = "2026-09-01_10-00-00" }, out _));
+
+        c.Estado = "conferida";
+        c.ConcluidaEm = "2026-09-01T11:00:00-03:00";
+        c.Envios.Add(new EnvioDaAta { Em = "2026-09-02T09:00:00-03:00", Modo = "manual" });
+        c.Salvar(pasta);
+        Assert.StartsWith("Estado: conferida em 01/09/2026. Enviada em 02/09/2026.",
+            Ferramenta("ler_ata", new JsonObject { ["reuniao"] = "2026-09-01_10-00-00" }, out _));
+    }
+
+    [Fact]
+    public void OPedidoFazerAtaMandaLerProporEConferirNoApp()
+    {
+        var nomes = Pedir("prompts/list")["result"]!["prompts"]!.AsArray().Select(p => p!["name"]!.GetValue<string>());
+        Assert.Contains("fazer-ata", nomes);
+
+        string texto = Pedir("prompts/get", new JsonObject { ["name"] = "fazer-ata",
+            ["arguments"] = new JsonObject { ["reuniao"] = "2026-10-21_11-30-00" } })
+            ["result"]!["messages"]![0]!["content"]!["text"]!.GetValue<string>();
+
+        Assert.Contains("reunião 2026-10-21_11-30-00 do PulseMeet", texto);
+        Assert.Contains("preparar_ata", texto);
+        Assert.Contains("propor_ata", texto);
+        Assert.Contains("conversa antes da pauta", texto);
+        Assert.Contains("nunca resolvido", texto);
+        Assert.Contains("Não entregue a ata no chat", texto);
+    }
+
+    [Fact]
+    public void AsInstrucoesDistinguemAAtaConferida()
+    {
+        Assert.Contains("só a conferida é confiável", FerramentasDoMcp.Instrucoes);
+        Assert.Contains("propor_ata", FerramentasDoMcp.Instrucoes);
+    }
+
+    [Fact]
     public void PrepararAtaSemTranscricaoEErroDeUso()
     {
         AcervoTests.Gravar(Path.Combine(_raiz, "acervo"), "2026-10-23_09-00-00", "Só áudio");
