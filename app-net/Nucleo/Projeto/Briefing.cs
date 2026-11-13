@@ -70,7 +70,7 @@ public sealed class Briefing
                 secoes.Add(new SecaoDoBriefing("entregue", "Entregue desde a última reunião", entregue));
 
             if (ultima.ProximaReuniao.Length > 0)
-                secoes.Add(new SecaoDoBriefing("proxima", "Próxima reunião", [new ItemDoBriefing("", ultima.ProximaReuniao)]));
+                secoes.Add(new SecaoDoBriefing("proxima", "Próxima reunião", [new ItemDoBriefing("proxima", ultima.ProximaReuniao)]));
         }
 
         var avisos = new List<string>();
