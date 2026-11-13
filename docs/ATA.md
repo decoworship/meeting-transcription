@@ -572,6 +572,28 @@ cada coisa, está em [FASE6.md](FASE6.md).
 
 ---
 
+## 9.1 A formalização conferida
+
+Desde 13/11/2026 a ata de formalização tem um registro próprio, e o `ata.md`, o
+`ata.json` e o `ata.observacoes.md` são **derivados dele** a cada mudança — o
+Copiar, o Exportar e o MCP continuam lendo o que sempre leram. Os outros tipos
+de ata não mudaram. Os arquivos novos da pasta da gravação:
+
+| arquivo | o que é |
+|---|---|
+| `conferencia.json` | a fonte da formalização: cada item com a fala citada (tempo e texto, não o número da linha), os avisos, o estado na revisão, e a proposta original intocada; e o estado da ata — rascunho, conferida, enviada |
+| `conferencia.anterior.json` | a conferência de antes de gerar de novo, de usar uma proposta, ou de gerar outro tipo por cima |
+| `proposta-do-claude.json` | o rascunho que o Claude gravou pelo MCP (`propor_ata`), esperando o gesto da pessoa na aba Ata; usado ou descartado, ele some |
+| `ata-email.md` | o texto da ata na hora em que foi marcada como enviada — o gabarito da régua |
+| `ata-email.anterior.md` | o `ata-email.md` de antes de marcar como enviada de novo |
+
+Nenhuma ação da conferência muda a data do `ata.md`: o aviso de "ata
+desatualizada" continua comparando com a da transcrição. O desenho é o da
+[ata conferida](superpowers/specs/2026-11-11-ata-conferida-design.md); a régua,
+`tools/medir_conferencia.py`.
+
+---
+
 ## 10. O risco, dito em voz alta
 
 **Um 4B não segue 1.700 tokens de instrução como um modelo de fronteira segue.**

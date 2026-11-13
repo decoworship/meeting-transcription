@@ -301,6 +301,21 @@ pasta das atas (`Exportacao.DocxDaAta`), com títulos, negrito, listas, caixas
 `- [ ]` como ☐ e listas numeradas. Uma linha do `ata.md` é um parágrafo, porque
 ali linhas seguidas são campos distintos.
 
+### ATA-6 · A ata conferida — `feature` · construído em 13/11/2026, em validação
+
+A ata de formalização de 21/10/2026 voltou do cliente reescrita, e a
+transcrição tinha tudo o que faltou. Agora cada item guarda a fala de onde saiu,
+a pessoa confere item por item na aba Ata ouvindo o trecho, e a ata tem estado
+— rascunho, conferida, enviada. O rascunho pode vir do modelo local ou do
+Claude Desktop, pelo MCP; a conferência é a mesma. É o passo 1 do
+[RASTREABILIDADE](RASTREABILIDADE.md), e só a formalização usa.
+
+Desenho: [spec](superpowers/specs/2026-11-11-ata-conferida-design.md); plano:
+[plan](superpowers/plans/2026-11-11-ata-conferida.md).
+
+**Gatilho para fechar:** o dono conferir três reuniões reais com o rascunho do
+Claude e três com o local, com o tempo registrado (critério 7 do desenho).
+
 ### ATA-2 · A ata anterior como contexto — `feature` · `espera`
 
 *"O que ficou pendente da última vez"* é a pergunta que mais se faz numa série

@@ -25,7 +25,8 @@ O MCP tem três primitivas, e cada uma resolve uma parte do pedido:
 | **ferramentas** | o Claude buscar sozinho o que uma tarefa de várias reuniões pede | ele chama quando precisa |
 | **prompts** | as tarefas que se repetem, com a instrução já escrita | no menu **+**, como receitas |
 
-**Ferramentas** (todas só leem, e dizem isso em `readOnlyHint`):
+**Ferramentas** (todas só leem, e dizem isso em `readOnlyHint`, menos
+`propor_ata`, que grava num arquivo à parte — §3):
 
 | nome | o que faz |
 |---|---|
@@ -35,13 +36,17 @@ O MCP tem três primitivas, e cada uma resolve uma parte do pedido:
 | `ler_transcricao` | uma fala por linha, `[mm:ss] Falante: texto`, inteira ou por trecho |
 | `buscar` | palavras nas atas, nas notas e nas transcrições, da reunião mais nova para a mais antiga |
 | `reuniao_aberta` | a última reunião aberta no app — o "esta reunião" |
+| `preparar_ata` | o que escrever a ata pede: as pessoas com o lado, o vocabulário, as notas, as regras da formalização e as falas numeradas (`[L12 03:45] Falante: texto`), com a versão da transcrição |
+| `propor_ata` | grava a proposta de ata do Claude em `proposta-do-claude.json`: resolvidos, pendentes e a confirmar, cada um com as falas que o sustentam; responde o que caiu e o que ficou com aviso |
 
 **Recursos**: `pulsemeet://reuniao/<id>/ata` e `.../transcricao` de cada
 reunião, da mais nova para a mais antiga, e `pulsemeet://reuniao-aberta/ata` e
 `.../transcricao` na frente de todos.
 
 **Prompts**: `timeline` (cliente, projeto, desde), `follow-up` (reunião; vazio
-é a aberta) e `preparar-reuniao` (cliente, projeto).
+é a aberta), `preparar-reuniao` (cliente, projeto) e `fazer-ata` (reunião; vazio
+é a aberta), que manda ler com `preparar_ata`, propor com `propor_ata` e dizer à
+pessoa para conferir no PulseMeet.
 
 ## 3. As decisões
 
@@ -55,9 +60,22 @@ e o instante de onde continuar; e a busca devolve trechos, não reuniões.
 **Tudo devolve texto, e não JSON.** Quem lê é um modelo. Uma linha
 `[12:03] Carla Nunes: …` custa uma fração do segmento em JSON.
 
-**Só lê.** O acervo é a coisa mais valiosa do app. Um caminho novo até ele que
-também escreve é um caminho novo para estragá-lo. A escrita de volta (seção 7)
-fica para quando fizer falta.
+**Lê, e propõe num arquivo à parte** (revisto em 12/11/2026; era "só lê"). O
+acervo é a coisa mais valiosa do app, e um caminho novo até ele que também
+escreve é um caminho novo para estragá-lo — o argumento continua de pé, e foi
+respondido assim: o processo do Claude grava **um arquivo só**,
+`proposta-do-claude.json`, na pasta da reunião, e **nunca** o `ata.md`, o
+`ata.json` ou o `conferencia.json`. Quem transforma a proposta em rascunho é o
+app, por um gesto da pessoa na aba Ata (*Usar a proposta*). Nada do que ela já
+tem muda sem isso, e dois processos nunca escrevem o mesmo arquivo.
+
+A proposta leva a versão da transcrição que foi lida (`preparar_ata` a dá, e
+`propor_ata` a exige de volta): os números das falas só valem para aquela
+transcrição, e uma corrigida no meio do caminho é recusada em vez de gravar uma
+prova que aponta a fala errada. `propor_ata` se declara escrita
+(`readOnlyHint: false`, não destrutiva), e o Claude Desktop pede permissão para
+chamá-la. O desenho é o da
+[ata conferida](superpowers/specs/2026-11-11-ata-conferida-design.md) §8.
 
 **Os mesmos leitores que a tela.** `DadosDaReuniao.Ler` para o vínculo, com o
 recuo para a transcrição nas gravações antigas; `Notas.SemImagens`;
@@ -189,9 +207,14 @@ primeiro).
 
 ## 9. O que fica para depois
 
-- **Escrever de volta**: salvar o que o Claude produziu (a timeline, um
-  dossiê do cliente) como algo que o app mostra. Só quando fizer falta, e com o
-  cuidado da seção 3.
+- **Escrever de volta, além da ata**: salvar o que o Claude produziu (a
+  timeline, um dossiê do cliente) como algo que o app mostra. A proposta de ata
+  é o primeiro caso, e o molde: um arquivo à parte, e o gesto no app. Só quando
+  fizer falta.
+- **As pendências do projeto pelo MCP** — o passo 2 do
+  [RASTREABILIDADE](RASTREABILIDADE.md): o Claude ler o que está aberto, que só
+  sai de ata conferida (`ler_ata` já diz na primeira linha se a ata foi
+  conferida).
 - **Claude Code**: o mesmo executável serve —
   `claude mcp add pulsemeet -- "C:\…\PulseMeet.exe" --mcp`. Não conferido.
 - **Extensão `.mcpb`**: instalar com um clique pelo próprio Claude, no lugar

@@ -2,11 +2,12 @@
 
 Aberto em 10/11/2026. É um roteiro de quatro passos, e não o desenho de nenhum
 deles: cada passo tem o seu desenho em `docs/superpowers/specs/` e o seu plano em
-`docs/superpowers/plans/`, e nenhum virou código ainda.
+`docs/superpowers/plans/`. O passo 1 foi construído em 12 e 13/11/2026; os
+outros ainda não viraram código.
 
-| passo | desenho | plano | estado em 12/11/2026 |
+| passo | desenho | plano | estado em 13/11/2026 |
 |---|---|---|---|
-| 1 · Ata em que dá para confiar | [a ata conferida](superpowers/specs/2026-11-11-ata-conferida-design.md) | [plano](superpowers/plans/2026-11-11-ata-conferida.md) | discutido com o dono ponto a ponto, com protótipo visto; plano escrito, nada construído |
+| 1 · Ata em que dá para confiar | [a ata conferida](superpowers/specs/2026-11-11-ata-conferida-design.md) | [plano](superpowers/plans/2026-11-11-ata-conferida.md) | **construído, em validação** (13/11/2026): tarefas 1 a 15 do plano, no ramo `ata-conferida`; falta a 16, a validação com o dono em reuniões reais |
 | 2 · Pendências que atravessam reuniões | [as pendências do projeto](superpowers/specs/2026-11-11-pendencias-do-projeto-design.md) | [plano](superpowers/plans/2026-11-11-pendencias-do-projeto.md) | desenho inicial; plano escrito sobre respostas assumidas |
 | 3 · Briefing antes da reunião | [o briefing da reunião](superpowers/specs/2026-11-11-briefing-da-reuniao-design.md) | [plano](superpowers/plans/2026-11-11-briefing-da-reuniao.md) | desenho inicial; plano escrito sobre respostas assumidas |
 | 4 · Envio e compartilhamento | [envio e compartilhamento](superpowers/specs/2026-11-11-envio-e-compartilhamento-design.md) | [plano](superpowers/plans/2026-11-11-envio-e-compartilhamento.md) | desenho inicial; plano escrito, com um portão antes do envio pelo Gmail |
@@ -114,7 +115,16 @@ poucos minutos, e o cliente não precisa reescrevê-la.
 O que se propôs em 10/11, e que o
 [desenho](superpowers/specs/2026-11-11-ata-conferida-design.md) fechou — os
 itens 2, 4 e 5 entraram nele; o 1 virou a régua do §9 dele; o 3 ficou para
-depois da régua, como experimento medido:
+depois da régua, como experimento medido.
+
+**O que deixou de ser plano em 13/11/2026:** cada item da formalização guarda a
+fala de onde saiu (`conferencia.json`); a aba Ata confere item por item, com
+*Ouvir*, e a ata tem estado — rascunho, conferida, enviada —, que a lista de
+reuniões mostra como "Ata a conferir"; o prazo que a régua reprova fica com
+aviso em vez de apagado; o Claude Desktop escreve o rascunho por
+`preparar_ata`/`propor_ata` e o pedido `fazer-ata`; e `tools/medir_conferencia.py`
+imprime a régua do §9. O que falta é a validação: o dono conferir três reuniões
+reais com cada rascunho, com o tempo registrado.
 
 1. **A régua antes do conserto.** O gabarito é a ata que foi de fato por e-mail,
    guardada como `ata-email.md` na pasta da gravação (plano de 08/11, meta de
