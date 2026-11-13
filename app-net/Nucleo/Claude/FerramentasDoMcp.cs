@@ -181,7 +181,36 @@ public sealed class FerramentasDoMcp(Acervo acervo, string? caminhoDaReuniaoAber
                     ["type"] = "string", ["enum"] = new JsonArray("abertas", "todas"),
                     ["description"] = "abertas (o padrão) ou todas, com as concluídas e as decisões revistas.",
                 },
-            }, "cliente"));
+            }, "cliente"),
+
+        Ferramenta("propor_estado_do_projeto", "Propor o estado do projeto",
+            "Para projeto que já roda há tempo: propõe de uma vez o que está aberto, o que já foi entregue e as "
+            + "decisões vigentes, cada item com a reunião de onde saiu e, quando achar, a fala citada. Grava uma "
+            + "proposta que a pessoa aprova na aba Projetos do PulseMeet; não muda o projeto sozinha. Não repita o "
+            + "que listar_pendencias já mostra.",
+            new JsonObject
+            {
+                ["cliente"] = Campo("string", "Pedaço do nome do cliente."),
+                ["projeto"] = Campo("string", "Pedaço do nome do projeto."),
+                ["itens"] = Lista("O estado do projeto, um item por pendência ou decisão.", new JsonObject
+                {
+                    ["tipo"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("pendente", "resolvido") },
+                    ["tema"] = Campo("string", "Na decisão, 1 a 4 palavras."),
+                    ["texto"] = Campo("string", "A pendência (o que falta) ou a decisão, com os números exatos."),
+                    ["lado"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("nosso", "cliente") },
+                    ["responsavel"] = Campo("string", "O nome, quando se sabe."),
+                    ["prazo"] = Campo("string", "Como foi dito, quando foi dito."),
+                    ["estado"] = new JsonObject
+                    {
+                        ["type"] = "string", ["enum"] = new JsonArray("aberta", "concluida", "cancelada", "vigente"),
+                        ["description"] = "Pendente: aberta, concluida ou cancelada. Decisão: vigente.",
+                    },
+                    ["desde"] = Campo("string", "O dia em que nasceu, AAAA-MM-DD."),
+                    ["fechou_em"] = Campo("string", "O dia em que foi entregue ou cancelado, AAAA-MM-DD."),
+                    ["reuniao"] = Campo("string", "O id da reunião de onde saiu (o de listar_reunioes)."),
+                    ["citacao"] = Campo("string", "Um trecho literal da fala que sustenta o item, nessa reunião."),
+                }),
+            }, escreve: true, "cliente", "projeto", "itens"));
 
     /// <summary>Executa uma ferramenta; erro de uso volta como texto, para o modelo corrigir.</summary>
     public JsonObject Chamar(string? nome, JsonObject args)
@@ -197,6 +226,7 @@ public sealed class FerramentasDoMcp(Acervo acervo, string? caminhoDaReuniaoAber
             "preparar_ata" => PrepararAta,
             "propor_ata" => ProporAta,
             "listar_pendencias" => ListarPendencias,
+            "propor_estado_do_projeto" => ProporEstadoDoProjeto,
             _ => throw new ErroDoMcp(-32602, $"ferramenta desconhecida: {nome}"),
         };
 
@@ -584,21 +614,7 @@ public sealed class FerramentasDoMcp(Acervo acervo, string? caminhoDaReuniaoAber
         string? projeto = Arg(args, "projeto");
         bool todas = Arg(args, "estado") == "todas";
 
-        string c = Acervo.Normalizar(cliente), p = projeto is null ? "" : Acervo.Normalizar(projeto);
-        var pares = acervo.Listar()
-            .Where(r => r.Cliente is { Length: > 0 } && Acervo.Normalizar(r.Cliente).Contains(c)
-                        && (projeto is null || Acervo.Normalizar(r.Projeto ?? "").Contains(p)))
-            .GroupBy(r => ArquivoDoProjeto.Chave(r.Cliente!) + "--" + ArquivoDoProjeto.Chave(r.Projeto ?? ""))
-            .Select(g => (Cliente: g.Last().Cliente!, Projeto: g.Last().Projeto ?? ""))
-            .ToList();
-        if (pares.Count == 0)
-            throw new ErroDeUso($"Nenhum projeto de cliente \"{cliente}\"" + (projeto is null ? "" : $" e projeto \"{projeto}\"")
-                                + ". Use listar_clientes para ver os nomes como estão gravados.");
-        if (pares.Count > 1)
-            throw new ErroDeUso("Esse nome casa com mais de um projeto; diga qual em \"projeto\":\n"
-                                + string.Join("\n", pares.Select(x => $"- {x.Cliente} › {x.Projeto}")));
-
-        var (cl, pr) = pares[0];
+        var (cl, pr) = ResolverProjeto(cliente, projeto);
         var registro = LeitorDoProjeto.Ler(acervo.Raiz, cl, pr);
         var hoje = DateOnly.FromDateTime(DateTime.Now);
 
@@ -630,6 +646,127 @@ public sealed class FerramentasDoMcp(Acervo acervo, string? caminhoDaReuniaoAber
         if (registro.Itens.Count == 0 && registro.VaiAte is not null) sb.AppendLine().AppendLine("Nada registrado.");
         return sb.ToString();
     }
+
+    /// <summary>
+    /// O projeto que cliente e projeto (pedaços, sem acento) apontam. Nenhum, ou
+    /// mais de um sem dizer qual, é erro de uso — com a lista para escolher.
+    /// </summary>
+    private (string Cliente, string Projeto) ResolverProjeto(string cliente, string? projeto)
+    {
+        string c = Acervo.Normalizar(cliente), p = projeto is null ? "" : Acervo.Normalizar(projeto);
+        var pares = acervo.Listar()
+            .Where(r => r.Cliente is { Length: > 0 } && Acervo.Normalizar(r.Cliente).Contains(c)
+                        && (projeto is null || Acervo.Normalizar(r.Projeto ?? "").Contains(p)))
+            .GroupBy(r => ArquivoDoProjeto.Chave(r.Cliente!) + "--" + ArquivoDoProjeto.Chave(r.Projeto ?? ""))
+            .Select(g => (Cliente: g.Last().Cliente!, Projeto: g.Last().Projeto ?? ""))
+            .ToList();
+        if (pares.Count == 0)
+            throw new ErroDeUso($"Nenhum projeto de cliente \"{cliente}\"" + (projeto is null ? "" : $" e projeto \"{projeto}\"")
+                                + ". Use listar_clientes para ver os nomes como estão gravados.");
+        if (pares.Count > 1)
+            throw new ErroDeUso("Esse nome casa com mais de um projeto; diga qual em \"projeto\":\n"
+                                + string.Join("\n", pares.Select(x => $"- {x.Cliente} › {x.Projeto}")));
+        return pares[0];
+    }
+
+    /// <summary>
+    /// O estado de um projeto em andamento, proposto de uma vez. Grava só a
+    /// proposta, ao lado do arquivo do projeto; quem a transforma em itens é a
+    /// pessoa, na aba Projetos. O que não vale cai, e fica dito na resposta.
+    /// </summary>
+    private string ProporEstadoDoProjeto(JsonObject args)
+    {
+        var (cl, pr) = ResolverProjeto(Arg(args, "cliente") ?? throw new ErroDeUso("Diga o cliente em \"cliente\"."),
+                                       Arg(args, "projeto"));
+        string chave = ArquivoDoProjeto.Chave(cl) + "--" + ArquivoDoProjeto.Chave(pr);
+        var proposta = new EstadoPropostoDoProjeto
+        {
+            Cliente = cl, Projeto = pr, CriadaEm = DateTimeOffset.Now.ToString("o", CultureInfo.InvariantCulture),
+        };
+        var descartados = new List<string>();
+        foreach (var o in Objetos(args, "itens"))
+        {
+            string texto = Arg(o, "texto") ?? "";
+            string tipo = Arg(o, "tipo") ?? "pendente";
+            if (texto.Length == 0) { descartados.Add("item sem texto"); continue; }
+            if (tipo is not ("pendente" or "resolvido")) { descartados.Add($"tipo desconhecido ({tipo}): {texto}"); continue; }
+
+            var item = new ItemProposto
+            {
+                Tipo = tipo, Texto = texto, Tema = Arg(o, "tema") ?? "", Responsavel = Arg(o, "responsavel") ?? "",
+                Prazo = Arg(o, "prazo") ?? "", Lado = Arg(o, "lado") is "nosso" or "cliente" ? Arg(o, "lado")! : "",
+            };
+            string estado = Arg(o, "estado") ?? (tipo == "resolvido" ? "vigente" : "aberta");
+            item.Estado = tipo == "resolvido" ? "vigente" : estado is "concluida" or "cancelada" ? estado : "aberta";
+            if (tipo == "pendente" && item.Lado.Length == 0) item.Avisos.Add("sem lado: diga de quem é ao aceitar");
+
+            // A reunião de origem só vale se é deste projeto; a citação só vale se está nela.
+            DateTime? dia = null;
+            if (Arg(o, "reuniao") is { } idDaReuniao)
+            {
+                var r = acervo.Achar(idDaReuniao);
+                if (r is null || ArquivoDoProjeto.Chave(r.Cliente ?? "") + "--" + ArquivoDoProjeto.Chave(r.Projeto ?? "") != chave)
+                    item.Avisos.Add($"a reunião {idDaReuniao} não é deste projeto, ou não existe");
+                else
+                {
+                    item.Reuniao = r.Id;
+                    dia = r.Quando;
+                    if (Arg(o, "citacao") is { } citacao)
+                    {
+                        if (AcharFala(r, citacao) is { } fala) item.Falas.Add(fala);
+                        else item.Avisos.Add("a citação não foi achada na transcrição dessa reunião");
+                    }
+                }
+            }
+            item.Desde = DiaValido(Arg(o, "desde")) ?? dia?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                         ?? DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            if (DiaValido(Arg(o, "desde")) is null && dia is null) item.Avisos.Add("sem data de origem: entra com a de hoje");
+            item.FechouEm = DiaValido(Arg(o, "fechou_em"));
+            if (item.Estado is "concluida" or "cancelada" && item.FechouEm is null)
+                item.Avisos.Add("sem data de entrega: entra fechado no dia em que nasceu");
+            item.PrazoEm = DiaValido(Arg(o, "prazo_em"));
+            proposta.Itens.Add(item);
+        }
+        if (proposta.Itens.Count == 0)
+            throw new ErroDeUso("A proposta não tem nenhum item válido. Cada item precisa de tipo e texto.");
+        proposta.Salvar(acervo.Raiz);
+
+        int abertas = proposta.Itens.Count(i => i.Tipo == "pendente" && i.Estado == "aberta");
+        int fechadas = proposta.Itens.Count(i => i.Tipo == "pendente" && i.Estado != "aberta");
+        int decisoes = proposta.Itens.Count(i => i.Tipo == "resolvido");
+        var sb = new StringBuilder();
+        sb.Append($"Proposta gravada para {cl} › {pr}: {proposta.Itens.Count} itens ")
+          .AppendLine($"({abertas} abertas, {fechadas} entregues ou canceladas, {decisoes} decisões).");
+        var comAviso = proposta.Itens.Where(i => i.Avisos.Count > 0).ToList();
+        if (comAviso.Count > 0)
+        {
+            sb.AppendLine().AppendLine("Com aviso:");
+            foreach (var i in comAviso) sb.Append("- ").Append(i.Texto).Append(" — ").AppendLine(string.Join("; ", i.Avisos));
+        }
+        if (descartados.Count > 0)
+        {
+            sb.AppendLine().AppendLine("Ficaram de fora:");
+            foreach (var d in descartados) sb.Append("- ").AppendLine(d);
+        }
+        sb.AppendLine().AppendLine("A proposta ainda não está no projeto. Diga à pessoa para abrir a aba Projetos do "
+                                   + "PulseMeet, entrar no projeto e aceitar os itens que valem.");
+        return sb.ToString();
+    }
+
+    /// <summary>A fala da reunião que contém o trecho, sem acento e sem caixa.</summary>
+    private static Atas.FalaCitada? AcharFala(ReuniaoNoAcervo r, string citacao)
+    {
+        if (Acervo.Transcricao(r) is not { } dados) return null;
+        string alvo = AtaDeFormalizacao.SemAcento(citacao).Trim().TrimEnd('.', ' ');
+        if (alvo.Length < 8) return null;
+        var t = AtaDeFormalizacao.Turnos(dados.Segments)
+            .FirstOrDefault(x => AtaDeFormalizacao.SemAcento(x.Texto).Contains(alvo));
+        return t is null ? null : new Atas.FalaCitada { Inicio = t.Inicio, Fim = t.Fim, Falante = t.Falante, Texto = t.Texto };
+    }
+
+    private static string? DiaValido(string? texto) =>
+        DateOnly.TryParseExact(texto ?? "", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)
+            ? d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : null;
 
     private static string LinhaDaPendencia(ItemDoProjeto i, DateOnly hoje)
     {
@@ -813,6 +950,12 @@ public sealed class FerramentasDoMcp(Acervo acervo, string? caminhoDaReuniaoAber
             Argumento("cliente", "O cliente, como está no PulseMeet (ou um pedaço do nome).", true),
             Argumento("projeto", "Só este projeto.", false)),
 
+        DefinicaoDePrompt("organizar-projeto", "Organizar o projeto",
+            "Para projeto que já roda há tempo: o estado atual — o que está aberto, o que foi entregue, as decisões — "
+            + "proposto ao PulseMeet para a pessoa aprovar.",
+            Argumento("cliente", "O cliente, como está no PulseMeet (ou um pedaço do nome).", true),
+            Argumento("projeto", "O projeto.", true)),
+
         DefinicaoDePrompt("fazer-ata", "Fazer a ata",
             "A ata de formalização de uma reunião, proposta ao PulseMeet para a pessoa conferir.",
             Argumento("reuniao", "O id da reunião. Vazio, a reunião aberta no PulseMeet.", false)));
@@ -831,6 +974,7 @@ public sealed class FerramentasDoMcp(Acervo acervo, string? caminhoDaReuniaoAber
             "preparar-reuniao" => ("Preparar a próxima reunião", TextoDoPreparo(
                 Obrigatorio("cliente"), Valor("projeto"))),
             "fazer-ata" => ("Fazer a ata", TextoDoFazerAta(Valor("reuniao"))),
+            "organizar-projeto" => ("Organizar o projeto", TextoDoOrganizar(Obrigatorio("cliente"), Obrigatorio("projeto"))),
             _ => throw new ErroDoMcp(-32602, $"prompt desconhecido: {nome}"),
         };
 
@@ -895,6 +1039,27 @@ public sealed class FerramentasDoMcp(Acervo acervo, string? caminhoDaReuniaoAber
     /// lista de conferência, e o que alguém ficou de verificar nunca resolvido.
     /// Ver o desenho da ata conferida, §8.3.
     /// </summary>
+    /// <summary>
+    /// O pedido para semear um projeto em andamento: o que o Claude já sabe dele,
+    /// conferido no acervo, proposto para a pessoa aprovar de uma vez.
+    /// </summary>
+    private static string TextoDoOrganizar(string cliente, string projeto) =>
+        $"Organize o estado atual do projeto {projeto}, do cliente {cliente}, no PulseMeet.\n\n"
+        + "1. Chame listar_pendencias com esse cliente e projeto. O que já está lá não se repete.\n"
+        + "2. Use listar_reunioes para ver as reuniões do projeto, e leia as atas (ler_ata). Vá à transcrição "
+        + "(buscar, ler_transcricao) para conferir um ponto e para achar a fala que sustenta cada item.\n"
+        + "3. Junte com o que você já sabe deste projeto de outras conversas, e diga à pessoa o que veio de onde.\n"
+        + "4. Monte o estado: as pendências abertas (o que falta, de que lado, com quem, prazo como foi dito), as "
+        + "entregues ou canceladas (com o dia em que fecharam) e as decisões vigentes. Uma decisão revista depois "
+        + "não entra; entra a que vale hoje.\n"
+        + "5. Nada é dado como entregue sem uma fala ou uma ata dizendo que foi entregue. Na dúvida, é aberta.\n"
+        + "6. Cada item leva a reunião de onde saiu (o id de listar_reunioes), o dia em que nasceu e, quando "
+        + "achar, uma citação literal da fala.\n"
+        + "7. Proponha com propor_estado_do_projeto. Se a resposta disser que algo caiu, corrija e proponha de "
+        + "novo: uma proposta nova substitui a anterior.\n\n"
+        + "Termine dizendo quantos itens propôs em cada grupo, quais ficaram com aviso, e que a pessoa precisa "
+        + "aceitar na aba Projetos do PulseMeet — nada entra no projeto sem isso.";
+
     private static string TextoDoFazerAta(string? reuniao)
     {
         string qual = reuniao is not null

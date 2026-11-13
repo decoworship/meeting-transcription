@@ -40,6 +40,13 @@ public sealed class ItemManual
     [JsonPropertyName("prazo")] public string Prazo { get; set; } = "";
     [JsonPropertyName("prazo_em")] public string? PrazoEm { get; set; }
     [JsonPropertyName("criado_em")] public string CriadoEm { get; set; } = "";
+
+    /// <summary><c>manual</c> (acrescentado na página) ou <c>claude</c> (aceito do estado que ele propôs).</summary>
+    [JsonPropertyName("origem")] public string Origem { get; set; } = "manual";
+
+    /// <summary>A reunião de onde o item saiu, quando se sabe: dá o atalho e o <i>Ouvir</i>.</summary>
+    [JsonPropertyName("reuniao")] public string? Reuniao { get; set; }
+    [JsonPropertyName("falas")] public List<FalaCitada> Falas { get; set; } = [];
 }
 
 /// <summary>
@@ -139,6 +146,7 @@ public sealed class ArquivoDoProjeto
     UseStringEnumConverter = false,
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(ArquivoDoProjeto))]
+[JsonSerializable(typeof(EstadoPropostoDoProjeto))]
 internal sealed partial class ProjetoJsonBase : JsonSerializerContext;
 
 internal static class ProjetoJson

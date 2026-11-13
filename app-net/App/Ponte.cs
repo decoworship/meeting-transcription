@@ -68,6 +68,9 @@ internal sealed class Pedido
     /// <summary>Uma ação na página do projeto. Ver <c>Nucleo/Projeto/AcoesDoProjeto.cs</c>.</summary>
     [JsonPropertyName("mudanca_do_projeto")] public MeetingApp.Nucleo.Projeto.MudancaDoProjeto? MudancaDoProjeto { get; init; }
 
+    /// <summary>As posições dos itens aceitos no estado que o Claude propôs para o projeto.</summary>
+    [JsonPropertyName("aceitos")] public List<int>? Aceitos { get; init; }
+
     /// <summary>
     /// A pendência que a tela marcou: o texto dela confere o índice
     /// (Nucleo/Atas/Pendencias.cs), e <c>feita</c> é o estado novo da caixinha.
@@ -260,6 +263,9 @@ internal sealed class Resposta
     /// chama <c>projeto</c> porque esse campo já é o nome do projeto do vínculo.
     /// </summary>
     [JsonPropertyName("painel")] public MeetingApp.Nucleo.Projeto.ProjetoNaTela? Painel { get; init; }
+
+    /// <summary>O estado do projeto que o Claude propôs, esperando a pessoa aceitar.</summary>
+    [JsonPropertyName("estado_proposto")] public MeetingApp.Nucleo.Projeto.EstadoPropostoDoProjeto? EstadoProposto { get; init; }
 
     /// <summary>As sugestões do fim da conferência: datas de prazo e o que a ata não menciona.</summary>
     [JsonPropertyName("sugestoes_da_conferencia")]
@@ -1067,13 +1073,20 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                 // Nucleo/Projeto/; aqui só se repassa.
 
                 case "projeto":
-                    Responder(new Resposta
-                    {
-                        Id = p.Id,
-                        Painel = MeetingApp.Nucleo.Projeto.ProjetoParaTela.De(
-                            MeetingApp.Nucleo.Projeto.LeitorDoProjeto.Ler(pastaDasGravacoes, p.Cliente ?? "", p.Projeto ?? ""),
-                            DateOnly.FromDateTime(DateTime.Now)),
-                    });
+                    Responder(RespostaDoProjeto(p.Id, p.Cliente ?? "", p.Projeto ?? ""));
+                    break;
+
+                // O estado que o Claude propôs para um projeto em andamento: só vira
+                // item o que a pessoa marcou. Ver Nucleo/Projeto/EstadoPropostoDoProjeto.cs.
+                case "estado-proposto-aceitar":
+                    MeetingApp.Nucleo.Projeto.EstadoPropostoDoProjeto.Aceitar(pastaDasGravacoes, p.Cliente ?? "",
+                        p.Projeto ?? "", p.Aceitos ?? [], DateTimeOffset.Now);
+                    Responder(RespostaDoProjeto(p.Id, p.Cliente ?? "", p.Projeto ?? ""));
+                    break;
+
+                case "estado-proposto-descartar":
+                    MeetingApp.Nucleo.Projeto.EstadoPropostoDoProjeto.Descartar(pastaDasGravacoes, p.Cliente ?? "", p.Projeto ?? "");
+                    Responder(RespostaDoProjeto(p.Id, p.Cliente ?? "", p.Projeto ?? ""));
                     break;
 
                 case "projeto-acao":
@@ -3330,6 +3343,16 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                 : new PropostaResumo { Itens = proposta.Itens.Count, CriadaEm = proposta.CriadaEm },
         };
     }
+
+    /// <summary>O painel do projeto, com o estado que o Claude propôs, quando há.</summary>
+    private Resposta RespostaDoProjeto(int id, string cliente, string projeto) => new()
+    {
+        Id = id,
+        Painel = MeetingApp.Nucleo.Projeto.ProjetoParaTela.De(
+            MeetingApp.Nucleo.Projeto.LeitorDoProjeto.Ler(pastaDasGravacoes, cliente, projeto),
+            DateOnly.FromDateTime(DateTime.Now)),
+        EstadoProposto = MeetingApp.Nucleo.Projeto.EstadoPropostoDoProjeto.Ler(pastaDasGravacoes, cliente, projeto),
+    };
 
     /// <summary>Como a ata chama cada lado quando o pendente não tem nome.</summary>
     private static NomesDosLados Nomes(string pasta) =>

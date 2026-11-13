@@ -20,6 +20,9 @@ public sealed class ItemNaTela
     [JsonPropertyName("ref")] public string Ref { get; init; } = "";
     [JsonPropertyName("reuniao")] public string Reuniao { get; init; } = "";
     [JsonPropertyName("serie")] public string? Serie { get; init; }
+
+    /// <summary><c>ata</c>, <c>manual</c> ou <c>claude</c>.</summary>
+    [JsonPropertyName("origem")] public string Origem { get; init; } = "ata";
     [JsonPropertyName("tipo")] public string Tipo { get; init; } = "";
     [JsonPropertyName("tema")] public string Tema { get; init; } = "";
     [JsonPropertyName("texto")] public string Texto { get; init; } = "";
@@ -111,7 +114,7 @@ public static class ProjetoParaTela
             ? hoje.DayNumber - p.DayNumber : null;
         return new ItemNaTela
         {
-            Ref = i.Ref, Reuniao = i.Reuniao, Serie = i.Serie, Tipo = i.Tipo, Tema = i.Tema, Texto = i.Texto,
+            Ref = i.Ref, Reuniao = i.Reuniao, Serie = i.Serie, Origem = i.Origem, Tipo = i.Tipo, Tema = i.Tema, Texto = i.Texto,
             Lado = i.Lado, Responsavel = i.Responsavel, Prazo = i.Prazo,
             PrazoEm = i.PrazoEm?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             Estado = i.Estado, NasceuEm = Iso(i.NasceuEm), FechouEm = i.FechouEm is { } fe ? Iso(fe) : null,

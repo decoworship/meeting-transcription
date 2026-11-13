@@ -3116,3 +3116,16 @@ textarea.modelos-ata__texto {
   display: grid; gap: var(--espaco-2); padding: var(--espaco-3) var(--espaco-4);
   border: 1px solid var(--cor-borda); border-radius: var(--raio-medio); background: var(--cor-info-bg);
 }
+
+/* O estado que o Claude propôs para um projeto em andamento, à espera de aceite. */
+.projeto__proposta {
+  display: grid; gap: var(--espaco-2); padding: var(--espaco-3) var(--espaco-4);
+  border: 1px solid var(--cor-acao); border-radius: var(--raio-medio); background: var(--cor-info-bg);
+}
+.projeto__proposta h3 { margin: var(--espaco-2) 0 0; font-size: var(--texto-pequeno); color: var(--cor-texto-suave); }
+.projeto__proposto {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--espaco-2); align-items: start; cursor: pointer;
+  padding: var(--espaco-2); border-radius: var(--raio-pequeno); background: var(--cor-superficie);
+}
+.projeto__proposto input { margin-top: 3px; accent-color: var(--cor-acao); }
+.projeto__aviso { font-size: var(--texto-rotulo); color: var(--cor-atencao); }

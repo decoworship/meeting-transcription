@@ -398,9 +398,9 @@ public sealed class ServidorMcpTests : IDisposable
         var ferramentas = Pedir("tools/list")["result"]!["tools"]!.AsArray();
 
         Assert.Equal(["listar_clientes", "listar_reunioes", "ler_ata", "ler_transcricao", "buscar",
-                      "reuniao_aberta", "preparar_ata", "propor_ata", "listar_pendencias"],
+                      "reuniao_aberta", "preparar_ata", "propor_ata", "listar_pendencias", "propor_estado_do_projeto"],
                      ferramentas.Select(f => f!["name"]!.GetValue<string>()));
-        Assert.All(ferramentas.Where(f => f!["name"]!.GetValue<string>() != "propor_ata"),
+        Assert.All(ferramentas.Where(f => f!["name"]!.GetValue<string>() is not ("propor_ata" or "propor_estado_do_projeto")),
                    f => Assert.True(f!["annotations"]!["readOnlyHint"]!.GetValue<bool>()));
         // A única que escreve se declara assim: o Claude Desktop pede permissão à pessoa.
         var propor = ferramentas.Single(f => f!["name"]!.GetValue<string>() == "propor_ata")!;
@@ -781,7 +781,63 @@ public sealed class ServidorMcpTests : IDisposable
     {
         Assert.Contains("reunião", _servidor.Responder("""{"jsonrpc":"2.0","id":1,"method":"tools/list"}"""));
     }
+
+    [Fact]
+    public void ProporOEstadoDoProjetoGravaSoAPropostaEAchaAFalaCitada()
+    {
+        string acervo = Path.Combine(_raiz, "acervo");
+        var antes = Directory.GetFiles(acervo, "*", SearchOption.AllDirectories).Select(Path.GetFileName).ToHashSet();
+
+        string texto = Ferramenta("propor_estado_do_projeto", new JsonObject
+        {
+            ["cliente"] = "aurora", ["projeto"] = "portal de pedidos",
+            ["itens"] = new JsonArray(
+                new JsonObject { ["tipo"] = "resolvido", ["tema"] = "Corte", ["texto"] = "500 caixas por mês.",
+                                 ["estado"] = "vigente", ["desde"] = "2026-10-21", ["reuniao"] = ProjetoDeExemplo.R2,
+                                 ["citacao"] = "500 caixas por mês" },
+                new JsonObject { ["tipo"] = "pendente", ["texto"] = "Contrato renovado", ["lado"] = "nosso",
+                                 ["estado"] = "concluida", ["desde"] = "2026-08-01", ["fechou_em"] = "2026-09-15",
+                                 ["reuniao"] = "2099-01-01_00-00-00" },
+                new JsonObject { ["tipo"] = "pendente", ["texto"] = "" },
+                "solto"),
+        }, out bool erro);
+
+        Assert.False(erro);
+        Assert.Contains("2 itens", texto);
+        Assert.Contains("aba Projetos", texto);
+        var depois = Directory.GetFiles(acervo, "*", SearchOption.AllDirectories).Select(Path.GetFileName).ToHashSet();
+        Assert.Equal(["aurora-bebidas--portal-de-pedidos.proposta-do-claude.json"], depois.Except(antes));
+
+        var p = EstadoPropostoDoProjeto.Ler(acervo, "Aurora Bebidas", "Portal de Pedidos")!;
+        Assert.Equal(14, p.Itens[0].Falas[0].Inicio);                 // L3: "Fechado, 500 caixas por mês."
+        Assert.Null(p.Itens[1].Reuniao);                              // reunião que não existe sai, com aviso
+        Assert.Contains(p.Itens[1].Avisos, a => a.Contains("2099-01-01_00-00-00"));
+    }
+
+    [Fact]
+    public void ProporOEstadoDeUmProjetoQueNaoExisteEErroDeUso()
+    {
+        Ferramenta("propor_estado_do_projeto", new JsonObject
+        {
+            ["cliente"] = "ninguem", ["projeto"] = "nada",
+            ["itens"] = new JsonArray(new JsonObject { ["tipo"] = "pendente", ["texto"] = "x", ["lado"] = "nosso" }),
+        }, out bool erro);
+        Assert.True(erro);
+    }
+
+    [Fact]
+    public void OPedidoOrganizarProjetoMandaLerOQueJaExisteEProporParaAPessoaAprovar()
+    {
+        string texto = Pedir("prompts/get", new JsonObject { ["name"] = "organizar-projeto",
+            ["arguments"] = new JsonObject { ["cliente"] = "Aurora", ["projeto"] = "Portal de Pedidos" } })
+            ["result"]!["messages"]![0]!["content"]!["text"]!.GetValue<string>();
+
+        Assert.Contains("listar_pendencias", texto);
+        Assert.Contains("propor_estado_do_projeto", texto);
+        Assert.Contains("aba Projetos", texto);
+    }
 }
+
 
 /// <summary>A entrada do PulseMeet no arquivo de configuração do Claude Desktop.</summary>
 public sealed class ConexaoComClaudeTests : IDisposable

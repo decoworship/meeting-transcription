@@ -113,3 +113,14 @@ test("o que uma reunião tem no registro, para os avisos de refazer e apagar", (
   assert.deepEqual(R.itensDaReuniao(PROJETO, "r2"), { todos: 3, abertas: 2 });
   assert.deepEqual(R.itensDaReuniao(PROJETO, "nada"), { todos: 0, abertas: 0 });
 });
+
+test("o resumo do estado que o Claude propôs", () => {
+  const estado = { itens: [
+    { tipo: "pendente", estado: "aberta" }, { tipo: "pendente", estado: "aberta" },
+    { tipo: "pendente", estado: "concluida" }, { tipo: "pendente", estado: "cancelada" },
+    { tipo: "resolvido", estado: "vigente" },
+  ] };
+  assert.equal(R.resumoDoEstadoProposto(estado), "2 abertas, 2 entregues ou canceladas, 1 decisão");
+  assert.deepEqual(R.gruposDoEstadoProposto(estado).map(([t, l]) => [t, l.map((x) => x.indice)]),
+    [["Abertas", [0, 1]], ["Entregues ou canceladas", [2, 3]], ["Decisões", [4]]]);
+});

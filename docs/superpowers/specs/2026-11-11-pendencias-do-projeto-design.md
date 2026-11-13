@@ -254,6 +254,12 @@ caminhos, e nenhum é obrigatório:
   onde nasceu, o que revisou ou fechou, as falas com *Ouvir*.
 - **Pendência interna** não existe; só a nota interna num item.
 - **"Entregue"** é a pendência concluída.
+- **Semear os projetos em andamento** (pergunta 2), revista no mesmo dia: o
+  Claude propõe o estado atual do projeto pelo MCP (`propor_estado_do_projeto`
+  e o pedido `organizar-projeto`), usando o que já sabe dele e o acervo, e a
+  pessoa aceita numa tela só, na página do projeto. Os aceitos entram como
+  itens "trazidos pelo Claude", na data em que nasceram, com a fala quando ele a
+  achou. Conferir reunião por reunião custaria horas num projeto de 45 reuniões.
 - **O ritmo:** os quatro passos com validações pequenas, e o que mudar sai do
   uso — este é o primeiro corte.
 

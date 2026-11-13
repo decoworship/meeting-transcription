@@ -155,3 +155,26 @@ export async function noRegistro(pedir, g) {
     return { todos: 0, abertas: 0 };
   }
 }
+
+// ── o estado que o Claude propôs para um projeto em andamento
+
+/** "2 abertas, 2 entregues ou canceladas, 1 decisão" — só o que existe. */
+export function resumoDoEstadoProposto(estado) {
+  const g = gruposDoEstadoProposto(estado);
+  const n = (titulo) => g.find(([t]) => t === titulo)?.[1].length || 0;
+  const partes = [];
+  if (n("Abertas")) partes.push(n("Abertas") === 1 ? "1 aberta" : `${n("Abertas")} abertas`);
+  if (n("Entregues ou canceladas")) partes.push(`${n("Entregues ou canceladas")} entregue${n("Entregues ou canceladas") > 1 ? "s" : ""} ou cancelada${n("Entregues ou canceladas") > 1 ? "s" : ""}`);
+  if (n("Decisões")) partes.push(n("Decisões") === 1 ? "1 decisão" : `${n("Decisões")} decisões`);
+  return partes.join(", ");
+}
+
+/** Os itens propostos em três grupos, cada um com a posição na proposta (`indice`), que é como se aceitam. */
+export function gruposDoEstadoProposto(estado) {
+  const itens = (estado?.itens || []).map((x, indice) => ({ ...x, indice }));
+  return [
+    ["Abertas", itens.filter((x) => x.tipo === "pendente" && x.estado === "aberta")],
+    ["Entregues ou canceladas", itens.filter((x) => x.tipo === "pendente" && x.estado !== "aberta")],
+    ["Decisões", itens.filter((x) => x.tipo === "resolvido")],
+  ].filter(([, l]) => l.length > 0);
+}

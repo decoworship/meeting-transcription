@@ -33,6 +33,9 @@ public sealed class ItemDoProjeto
     /// <summary><c>reunião#iN</c>, ou <c>mN</c> para o item manual. É a identidade do item no projeto.</summary>
     public string Ref => Reuniao.Length > 0 ? $"{Reuniao}#{Item}" : Item;
     public string Tipo { get; init; } = Pendencia;
+
+    /// <summary><c>ata</c>, <c>manual</c> ou <c>claude</c>: de onde o item entrou no projeto.</summary>
+    public string Origem { get; init; } = "ata";
     public string Tema { get; set; } = "";
     public string Texto { get; set; } = "";
     public string Lado { get; set; } = "";
@@ -108,12 +111,12 @@ public sealed class RegistroDoProjeto
             var quando = Relogio(m.CriadoEm) ?? DateTime.MinValue;
             linha.Add((quando, 0, () => Nascer(itens, new ItemDoProjeto
             {
-                Reuniao = "", Item = m.Id, NasceuEm = quando,
+                Reuniao = "", Item = m.Id, NasceuEm = quando, Origem = m.Origem,
                 Tipo = m.Tipo == ItemDaConferencia.Resolvido ? ItemDoProjeto.Decisao : ItemDoProjeto.Pendencia,
                 Estado = m.Tipo == ItemDaConferencia.Resolvido ? "vigente" : "aberta",
                 Tema = m.Tema, Texto = m.Texto, Lado = m.Lado, Responsavel = m.Responsavel, Prazo = m.Prazo,
                 PrazoEm = Dia(m.PrazoEm),
-            }, null, [])));
+            }, m.Reuniao, m.Falas)));
         }
         foreach (var ata in conferidas)
             linha.Add((ata.Quando, 1, () => AplicarAta(ata, serieDe.GetValueOrDefault(ata.Reuniao), itens, perdidas)));

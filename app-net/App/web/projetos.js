@@ -9,13 +9,13 @@
 //
 // Tudo com nós, nunca innerHTML: o texto vem de atas escritas por um modelo.
 
-import { pedir } from "/ponte.js";
+import { pedir, assinar } from "/ponte.js";
 import { alerta } from "/pecas.js";
 import { ouvir } from "/tocador.js";
 import { relogioDoTocador } from "/reuniao-regras.js";
 import {
   abertasPorLado, rotuloDoItem, linhaDoTempo, avisoDoPainel, frasePasso,
-  opcoesDeSerie, filtrarPorSerie, listaDeProjetos,
+  opcoesDeSerie, filtrarPorSerie, listaDeProjetos, resumoDoEstadoProposto, gruposDoEstadoProposto,
 } from "/projeto-regras.js";
 
 const dm = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : "");
@@ -88,9 +88,9 @@ export async function telaDeProjetos({ cabecalho, tela, abrirProjeto }) {
  */
 export async function telaDoProjeto(cliente, projeto, { cabecalho, tela, voltarAosProjetos, abrirGravacao }) {
   cabecalho(`${cliente} › ${projeto}`, "carregando…");
-  let painel, gravacoes;
+  let painel, gravacoes, proposto;
   try {
-    [{ painel }, { gravacoes }] = await Promise.all([
+    [{ painel, estado_proposto: proposto }, { gravacoes }] = await Promise.all([
       pedir("projeto", { cliente, projeto }),
       pedir("gravacoes"),
     ]);
@@ -105,6 +105,21 @@ export async function telaDoProjeto(cliente, projeto, { cabecalho, tela, voltarA
   let form = null;            // "prazo" | "dono" | "nota" | "novo"
   let erro = null;
   let ocupado = false;
+  let marcados = new Set((proposto?.itens || []).map((_, k) => k));
+
+  // A proposta do Claude chega pelo disco, escrita por outro processo: a página
+  // a procura quando a janela volta a ter foco, como a aba Ata.
+  const sair = assinar("janela", async () => {
+    if (!tela.isConnected || !tela.querySelector(".projeto")) { sair(); return; }
+    if (form || ocupado) return;
+    try {
+      const r = await pedir("projeto", { cliente, projeto });
+      const nova = JSON.stringify(r.estado_proposto) !== JSON.stringify(proposto);
+      painel = r.painel;
+      if (nova) { proposto = r.estado_proposto; marcados = new Set((proposto?.itens || []).map((_, k) => k)); }
+      desenhar();
+    } catch { /* fica o que estava */ }
+  });
 
   const subtitulo = () => painel.vai_ate
     ? `Das atas conferidas até ${dma(painel.vai_ate)}`
@@ -123,6 +138,83 @@ export async function telaDoProjeto(cliente, projeto, { cabecalho, tela, voltarA
       ocupado = false;
     }
     desenhar();
+  }
+
+  // ── o estado que o Claude propôs
+
+  async function decidirProposta(op) {
+    if (ocupado) return;
+    ocupado = true;
+    try {
+      const r = await pedir(op, { cliente, projeto, aceitos: [...marcados] });
+      painel = r.painel;
+      proposto = r.estado_proposto;
+      erro = null;
+    } catch (e) {
+      erro = e.message;
+    } finally {
+      ocupado = false;
+    }
+    desenhar();
+  }
+
+  /**
+   * "O Claude propôs o estado deste projeto": cada item com a origem e a fala,
+   * marcado para aceitar. Nada entra no projeto sem *Aceitar*.
+   */
+  function painelDaProposta() {
+    const box = el("section", "projeto__proposta");
+    const cab = el("div", "projeto__secao-cab");
+    cab.append(el("h2", null, "O Claude propôs o estado deste projeto"), el("span", null, resumoDoEstadoProposto(proposto)));
+    box.appendChild(cab);
+    box.appendChild(el("p", "projeto__vazio",
+      "Desmarque o que não vale e aceite o resto. Os itens entram como trazidos pelo Claude, na data em que "
+      + "nasceram; o que foi entregue entra já concluído. Depois, eles se corrigem como os outros."));
+    for (const [titulo, itens] of gruposDoEstadoProposto(proposto)) {
+      box.appendChild(el("h3", null, titulo));
+      for (const x of itens) {
+        const linha = el("label", "projeto__proposto");
+        const caixa = el("input");
+        caixa.type = "checkbox";
+        caixa.checked = marcados.has(x.indice);
+        caixa.addEventListener("change", () => {
+          if (caixa.checked) marcados.add(x.indice); else marcados.delete(x.indice);
+          aceitar.textContent = `Aceitar os marcados (${marcados.size})`;
+        });
+        const o = el("span", "projeto__o-que");
+        o.appendChild(el("span", "projeto__texto", x.tipo === "resolvido" && x.tema ? `${x.tema}: ${x.texto}` : x.texto));
+        const partes = [];
+        if (x.lado) partes.push(x.lado === "cliente" ? "do cliente" : "nosso");
+        if (x.responsavel) partes.push(x.responsavel);
+        if (x.prazo) partes.push(`prazo: ${x.prazo}`);
+        partes.push(`desde ${dma(x.desde)}`);
+        if (x.fechou_em) partes.push(`${x.estado === "cancelada" ? "cancelada" : "entregue"} em ${dma(x.fechou_em)}`);
+        const g = x.reuniao ? porNome.get(x.reuniao) : null;
+        if (g) partes.push(`da reunião de ${dm(g.nome.slice(0, 10))}`);
+        o.appendChild(el("span", "projeto__rotulo", partes.join(" · ")));
+        for (const f of x.falas || []) {
+          const prova = el("span", "projeto__fala");
+          prova.append(el("span", "projeto__quem", `${f.falante} · ${relogioDoTocador(f.inicio)}`), " ", el("q", null, f.texto));
+          if (g) {
+            const b = el("button", "projeto__ouvir", "Ouvir");
+            b.type = "button";
+            b.addEventListener("click", (e) => { e.preventDefault(); ouvir(g, f.inicio).catch(() => {}); });
+            prova.appendChild(b);
+          }
+          o.appendChild(prova);
+        }
+        for (const a of x.avisos || []) o.appendChild(el("span", "projeto__aviso", a));
+        linha.append(caixa, o);
+        box.appendChild(linha);
+      }
+    }
+    const acoes = el("div", "projeto__acoes");
+    const aceitar = botao(`Aceitar os marcados (${marcados.size})`, "aa-btn-primario aa-btn--pequeno",
+      () => decidirProposta("estado-proposto-aceitar"));
+    acoes.append(aceitar, botao("Descartar a proposta", "aa-btn-texto aa-btn--pequeno",
+      () => decidirProposta("estado-proposto-descartar")));
+    box.appendChild(acoes);
+    return box;
   }
 
   // ── a história de um item: o rastreio
@@ -213,8 +305,10 @@ export async function telaDoProjeto(cliente, projeto, { cabecalho, tela, voltarA
     const cab = el("button", "projeto__cab");
     cab.type = "button";
     cab.setAttribute("aria-expanded", String(aberto === item.ref));
+    const rotulo = (item.tipo === "decisao" ? `desde ${dma(item.nasceu_em)}` : rotuloDoItem(item))
+      + (item.origem === "claude" ? " · trazido pelo Claude" : item.origem === "manual" ? " · acrescentado à mão" : "");
     cab.append(el("span", "projeto__texto", item.tipo === "decisao" && item.tema ? `${item.tema}: ${item.texto}` : item.texto),
-               el("span", "projeto__rotulo", item.tipo === "decisao" ? `desde ${dma(item.nasceu_em)}` : rotuloDoItem(item)));
+               el("span", "projeto__rotulo", rotulo));
     cab.addEventListener("click", () => { aberto = aberto === item.ref ? null : item.ref; form = null; desenhar(); });
     art.appendChild(cab);
     if (aberto !== item.ref) return art;
@@ -352,6 +446,7 @@ export async function telaDoProjeto(cliente, projeto, { cabecalho, tela, voltarA
       a.appendChild(ul);
       raiz.appendChild(a);
     }
+    if (proposto?.itens?.length) raiz.appendChild(painelDaProposta());
     const filtro = filtroDeSerie();
     if (filtro) raiz.appendChild(filtro);
     raiz.append(pendentes(), decisoes(), tempo());

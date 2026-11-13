@@ -38,6 +38,7 @@ O MCP tem três primitivas, e cada uma resolve uma parte do pedido:
 | `reuniao_aberta` | a última reunião aberta no app — o "esta reunião" |
 | `preparar_ata` | o que escrever a ata pede: as pessoas com o lado, o vocabulário, as notas, as regras da formalização, os itens abertos do projeto e as falas numeradas (`[L12 03:45] Falante: texto`), com a versão da transcrição |
 | `propor_ata` | grava a proposta de ata do Claude em `proposta-do-claude.json`: resolvidos, pendentes e a confirmar, cada um com as falas que o sustentam, e com `liga` quando continua, fecha ou revisa um item aberto do projeto (entra por confirmar); responde o que caiu e o que ficou com aviso |
+| `propor_estado_do_projeto` | para projeto que já roda há tempo: propõe de uma vez as pendências abertas, as entregues e as decisões vigentes, com a reunião de origem e a fala citada; grava `_projetos/<projeto>.proposta-do-claude.json`, que a pessoa aceita item a item na aba Projetos |
 | `listar_pendencias` | as pendências abertas de um projeto por lado, as decisões vigentes, desde quando e quantas vezes foram cobradas — só das atas conferidas, e sem a nota interna |
 
 **Recursos**: `pulsemeet://reuniao/<id>/ata` e `.../transcricao` de cada
@@ -47,7 +48,9 @@ reunião, da mais nova para a mais antiga, e `pulsemeet://reuniao-aberta/ata` e
 **Prompts**: `timeline` (cliente, projeto, desde), `follow-up` (reunião; vazio
 é a aberta), `preparar-reuniao` (cliente, projeto) e `fazer-ata` (reunião; vazio
 é a aberta), que manda ler com `preparar_ata`, propor com `propor_ata` e dizer à
-pessoa para conferir no PulseMeet.
+pessoa para conferir no PulseMeet; e `organizar-projeto` (cliente, projeto), que
+manda ler o que o projeto já tem, juntar com o que o Claude sabe dele e propor o
+estado com `propor_estado_do_projeto`.
 
 ## 3. As decisões
 
