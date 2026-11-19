@@ -57,4 +57,28 @@ public sealed class PainelCompartilhadoTests : IDisposable
         Assert.Contains("Rever &lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;aspas&quot;", html);
         Assert.DoesNotContain("http", html);                          // nada de fora
     }
+
+    [Fact]
+    public void APlanilhaAbreTemUmaLinhaPorPendenciaEEstaBemFormada()
+    {
+        string destino = Path.Combine(_raiz, "painel.xlsx");
+        var r = Registro(a => a.Itens.Add(new() { Id = "m1", Tipo = "pendente", Texto = "Rever <b> & \"aspas\"",
+                                                  Lado = "nosso", CriadoEm = "2026-10-20T09:00:00-03:00" }));
+
+        PainelCompartilhado.Xlsx(r, Nomes, Agora, destino);
+
+        using var zip = System.IO.Compression.ZipFile.OpenRead(destino);
+        Assert.Equal(["[Content_Types].xml", "_rels/.rels", "xl/_rels/workbook.xml.rels", "xl/workbook.xml", "xl/worksheets/sheet1.xml"],
+                     zip.Entries.Select(e => e.FullName).Order(StringComparer.Ordinal));
+
+        using var leitor = new StreamReader(zip.GetEntry("xl/worksheets/sheet1.xml")!.Open());
+        var folha = System.Xml.Linq.XDocument.Parse(leitor.ReadToEnd());        // bem formada, ou lança
+        var linhas = folha.Descendants().Where(e => e.Name.LocalName == "row").ToList();
+
+        Assert.Equal(2 + 4, linhas.Count);                                      // aviso, títulos, 2 do cliente, 2 nossas
+        string[] Celulas(int i) => [.. linhas[i].Descendants().Where(e => e.Name.LocalName == "t").Select(e => e.Value)];
+        Assert.Equal(["Lado", "O que", "Responsável", "Prazo", "Data do prazo", "Situação", "Desde", "Cobrada em"], Celulas(1));
+        Assert.Equal(["Acme Bebidas", "Enviar a base atualizada", "Carla", "sexta", "23/10/2026", "vencida há 7 dias", "14/10/2026", "2"], Celulas(2));
+        Assert.Contains("Rever <b> & \"aspas\"", linhas.SelectMany(l => l.Descendants()).Select(e => e.Value));
+    }
 }

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO.Compression;
 using System.Text;
 using MeetingApp.Nucleo.Atas;
 using MeetingApp.Nucleo.Projeto;
@@ -83,6 +84,99 @@ public static class PainelCompartilhado
         sb.Append("</body>\n</html>\n");
         return sb.ToString();
     }
+
+    /// <summary>
+    /// As pendências abertas numa planilha: uma linha por pendência, o cliente
+    /// primeiro, para quem quer filtrar e ordenar.
+    /// </summary>
+    /// <remarks>
+    /// Um <c>.xlsx</c> mínimo escrito à mão, como o <c>.docx</c> de
+    /// <see cref="Exportacao"/>: tudo texto embutido (<c>inlineStr</c>), sem
+    /// estilo nem fórmula — nada que uma célula vinda de fora pudesse ativar.
+    /// </remarks>
+    public static void Xlsx(RegistroDoProjeto r, NomesDosLados nomes, DateTimeOffset agora, string destino)
+    {
+        var hoje = DateOnly.FromDateTime(agora.DateTime);
+        string topo = LinhaDoTopo(agora) + " Este arquivo é reescrito a cada atualização.";
+        if (Cobertura(r) is { } cobertura) topo += " " + cobertura;
+
+        var linhas = new List<string[]>
+        {
+            new[] { topo },
+            new[] { "Lado", "O que", "Responsável", "Prazo", "Data do prazo", "Situação", "Desde", "Cobrada em" },
+        };
+        foreach (var (lado, nome) in Lados(r, nomes))
+            foreach (var i in Abertas(r, lado))
+                linhas.Add([nome, i.Texto, i.Responsavel, i.Prazo,
+                            i.PrazoEm?.ToString("dd'/'MM'/'yyyy", Br) ?? "", Situacao(i, hoje),
+                            i.NasceuEm.ToString("dd'/'MM'/'yyyy", Br), i.Mencoes.ToString(CultureInfo.InvariantCulture)]);
+
+        var folha = new StringBuilder();
+        folha.Append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>")
+             .Append("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>");
+        for (int l = 0; l < linhas.Count; l++)
+        {
+            folha.Append("<row r=\"").Append(l + 1).Append("\">");
+            for (int c = 0; c < linhas[l].Length; c++)
+                // Célula vazia sai como texto vazio: as colunas não escorregam.
+                folha.Append("<c r=\"").Append((char)('A' + c)).Append(l + 1).Append("\" t=\"inlineStr\"><is><t xml:space=\"preserve\">")
+                     .Append(Xml(linhas[l][c])).Append("</t></is></c>");
+            folha.Append("</row>");
+        }
+        folha.Append("</sheetData></worksheet>");
+
+        using var zip = new ZipArchive(File.Create(destino), ZipArchiveMode.Create);
+        Escrever(zip, "[Content_Types].xml", TiposDaPlanilha);
+        Escrever(zip, "_rels/.rels", RelacoesDoPacote);
+        Escrever(zip, "xl/workbook.xml", LivroDaPlanilha);
+        Escrever(zip, "xl/_rels/workbook.xml.rels", RelacoesDoLivro);
+        Escrever(zip, "xl/worksheets/sheet1.xml", folha.ToString());
+    }
+
+    /// <summary>
+    /// Escapa para XML e tira o caractere de controle que o XML 1.0 não aceita
+    /// — um só deixaria a planilha inteira sem abrir.
+    /// </summary>
+    private static string Xml(string texto)
+    {
+        var sb = new StringBuilder(texto.Length);
+        foreach (char ch in texto)
+            if (ch is '\t' or '\n' or '\r' || ch >= ' ') sb.Append(ch);
+        return E(sb.ToString());
+    }
+
+    private static void Escrever(ZipArchive zip, string nome, string conteudo)
+    {
+        using var fluxo = new StreamWriter(zip.CreateEntry(nome).Open(), new UTF8Encoding(false));
+        fluxo.Write(conteudo);
+    }
+
+    private const string TiposDaPlanilha =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+        + "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"
+        + "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>"
+        + "<Default Extension=\"xml\" ContentType=\"application/xml\"/>"
+        + "<Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/>"
+        + "<Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>"
+        + "</Types>";
+
+    private const string RelacoesDoPacote =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+        + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+        + "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/>"
+        + "</Relationships>";
+
+    private const string LivroDaPlanilha =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+        + "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">"
+        + "<sheets><sheet name=\"Pendências\" sheetId=\"1\" r:id=\"rId1\"/></sheets>"
+        + "</workbook>";
+
+    private const string RelacoesDoLivro =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+        + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+        + "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/>"
+        + "</Relationships>";
 
     // ------------------------------------------------------------------ partes comuns
 
