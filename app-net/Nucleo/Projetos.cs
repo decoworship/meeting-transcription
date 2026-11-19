@@ -47,6 +47,13 @@ public sealed class PreferenciasDoProjeto
 
     /// <summary>Avisar pela bandeja, na véspera da reunião deste projeto, que o briefing está pronto. Nasce desligado.</summary>
     [JsonPropertyName("lembrar_briefing")] public bool? LembrarBriefing { get; set; }
+
+    /// <summary>
+    /// Manter o painel de pendências deste projeto na pasta compartilhada
+    /// (Ajustes › Geral). Nasce desligado: nada de reunião vai para lugar novo
+    /// sem a pessoa marcar.
+    /// </summary>
+    [JsonPropertyName("compartilhar_painel")] public bool? CompartilharPainel { get; set; }
 }
 
 /// <summary>
@@ -137,6 +144,7 @@ public sealed class Projetos
             TipoDeAta = t.TipoDeAta ?? doProjeto.TipoDeAta,
             InitialPrompt = doProjeto.InitialPrompt,
             LembrarBriefing = doProjeto.LembrarBriefing,
+            CompartilharPainel = doProjeto.CompartilharPainel,
         };
     }
 

@@ -1064,6 +1064,9 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                             (antes.Cliente ?? "", antes.Projeto ?? ""), (p.Cliente ?? "", p.Projeto ?? ""),
                             Path.GetFileName(onde));
                     CorrigirLegendaDeNovo(onde);
+                    // A reunião sai de um painel e entra no outro.
+                    AtualizarOPainel(antes.Cliente, antes.Projeto);
+                    AtualizarOPainel(p.Cliente, p.Projeto);
                     Responder(new Resposta { Id = p.Id });
                     break;
                 }
@@ -1127,9 +1130,10 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                 {
                     if (p.Gravacao is not { Length: > 0 } onde)
                         throw new InvalidOperationException("sem gravação");
-                    RevisaoDaAta.AplicarNaPasta(onde,
+                    var conferida = RevisaoDaAta.AplicarNaPasta(onde,
                         p.Mudanca ?? throw new InvalidOperationException("sem mudança"),
                         Nomes(onde), DateTimeOffset.Now);
+                    if (conferida.Estado == Conferencia.Conferida) AtualizarOPainelDa(onde);
                     Responder(RespostaDaAta(p.Id, onde));
                     break;
                 }
@@ -1169,6 +1173,31 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                     Responder(RespostaDoProjeto(p.Id, p.Cliente ?? "", p.Projeto ?? ""));
                     break;
 
+                // O painel do projeto na pasta compartilhada, agora: é o que a
+                // tela chama ao ligar a chave, para mostrar onde o arquivo ficou.
+                case "atualizar-painel":
+                {
+                    var cfg = ConfiguracoesDoApp.Carregar();
+                    if (cfg.PastaDosPaineis is not { Length: > 0 } destino)
+                        throw new InvalidOperationException(
+                            "escolha a pasta dos painéis compartilhados em Ajustes › Geral");
+                    string cliente = p.Cliente ?? "", projeto = p.Projeto ?? "";
+                    bool escreveu;
+                    lock (TravaDoPainel)
+                        escreveu = MeetingApp.Nucleo.Envio.PainelCompartilhado.Atualizar(pastaDasGravacoes,
+                            cliente, projeto, destino, new NomesDosLados(cliente, cfg.NomeDaCasa()), DateTimeOffset.Now);
+                    if (!escreveu)
+                        throw new InvalidOperationException(
+                            $"não deu para escrever o painel em {destino} — a pasta existe, e a planilha está fechada?");
+                    Responder(new Resposta
+                    {
+                        Id = p.Id,
+                        Arquivo = Path.Combine(destino,
+                            MeetingApp.Nucleo.Envio.PainelCompartilhado.NomeBase(cliente, projeto) + ".html"),
+                    });
+                    break;
+                }
+
                 // O briefing antes da reunião: sem modelo, do registro do projeto,
                 // por série. Ver Nucleo/Projeto/Briefing.cs.
                 case "briefing":
@@ -1198,6 +1227,7 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                 case "estado-proposto-aceitar":
                     MeetingApp.Nucleo.Projeto.EstadoPropostoDoProjeto.Aceitar(pastaDasGravacoes, p.Cliente ?? "",
                         p.Projeto ?? "", p.Aceitos ?? [], DateTimeOffset.Now);
+                    AtualizarOPainel(p.Cliente, p.Projeto);
                     Responder(RespostaDoProjeto(p.Id, p.Cliente ?? "", p.Projeto ?? ""));
                     break;
 
@@ -1217,6 +1247,7 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                                 DateTimeOffset.Now),
                             DateOnly.FromDateTime(DateTime.Now)),
                     });
+                    AtualizarOPainel(p.Cliente, p.Projeto);
                     break;
 
                 case "sugestoes-da-conferencia":
@@ -1247,6 +1278,8 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                     RevisaoDaAta.UsarProposta(onde, Nomes(onde));
                     // O Claude já manda as ligações que viu; a sugestão só alcança os itens sem.
                     MeetingApp.Nucleo.Projeto.LigacoesDoProjeto.SugerirNaPasta(pastaDasGravacoes, onde);
+                    // A ata que era conferida voltou a rascunho: o painel deixa de vê-la.
+                    AtualizarOPainelDa(onde);
                     Responder(RespostaDaAta(p.Id, onde));
                     break;
                 }
@@ -1483,9 +1516,14 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                     break;
 
                 case "apagar-gravacao":
+                {
+                    // O vínculo é lido antes: depois de apagada, a pasta não diz mais de que projeto era.
+                    var vinculo = p.Gravacao is { Length: > 0 } apagada ? DadosDaReuniao.Ler(apagada) : new DadosDaReuniao();
                     ApagarGravacao(p.Gravacao);
+                    AtualizarOPainel(vinculo.Cliente, vinculo.Projeto);
                     Responder(new Resposta { Id = p.Id, Gravacoes = Listar() });
                     break;
+                }
 
                 case "catalogo":
                     Responder(new Resposta
@@ -2988,6 +3026,7 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                 // sugeridas, sempre por confirmar na conferência.
                 if (tipo.Id == AtaDeFormalizacao.Id)
                     MeetingApp.Nucleo.Projeto.LigacoesDoProjeto.SugerirNaPasta(pastaDasGravacoes, pasta);
+                AtualizarOPainelDa(pasta);
 
                 _transcricoes.Terminar(pasta);
                 Avisar($"Ata pronta: {trabalho.Nome}");
@@ -3487,6 +3526,47 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
     };
 
     /// <summary>Como a ata chama cada lado quando o pendente não tem nome.</summary>
+    /// <summary>Uma escrita do painel por vez: duas ao mesmo tempo disputariam o mesmo <c>.tmp</c>.</summary>
+    private static readonly object TravaDoPainel = new();
+
+    /// <summary>
+    /// Reescreve o painel compartilhado do projeto, fora do caminho da resposta.
+    /// </summary>
+    /// <remarks>
+    /// Não faz nada sem a pasta dos painéis (Ajustes › Geral) ou sem o projeto
+    /// marcado para compartilhar. <b>Nada daqui chega à pessoa</b>: a ação dela
+    /// já terminou bem, e o painel que não se escreveu fica para a próxima
+    /// atualização (desenho do envio, §5.1).
+    /// </remarks>
+    private void AtualizarOPainel(string? cliente, string? projeto)
+    {
+        try
+        {
+            if (cliente is not { Length: > 0 } c || projeto is not { Length: > 0 } pr) return;
+            var cfg = ConfiguracoesDoApp.Carregar();
+            if (cfg.PastaDosPaineis is not { Length: > 0 } destino) return;
+            if (_projetos.Preferencias(c, pr)?.CompartilharPainel != true) return;
+            string raiz = pastaDasGravacoes;
+            var nomes = new NomesDosLados(c, cfg.NomeDaCasa());
+            _ = Task.Run(() =>
+            {
+                try
+                {
+                    lock (TravaDoPainel)
+                        MeetingApp.Nucleo.Envio.PainelCompartilhado.Atualizar(raiz, c, pr, destino, nomes, DateTimeOffset.Now);
+                }
+                catch (Exception) { /* fica para a próxima */ }
+            });
+        }
+        catch (Exception) { /* idem: a ação da pessoa não depende do painel */ }
+    }
+
+    private void AtualizarOPainelDa(string pasta)
+    {
+        var v = DadosDaReuniao.Ler(pasta);
+        AtualizarOPainel(v.Cliente, v.Projeto);
+    }
+
     private static NomesDosLados Nomes(string pasta) =>
         new(DadosDaReuniao.Ler(pasta).Cliente, ConfiguracoesDoApp.Carregar().NomeDaCasa());
 

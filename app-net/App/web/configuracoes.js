@@ -364,13 +364,29 @@ function abaGeral(config, gravador, gravar, estadoDoTexto) {
     config.pasta_de_atas ?? "", "vazio = só ao lado da gravação",
     (v) => gravar({ pasta_de_atas: v }));
 
+  // O painel compartilhado (passo 4): um HTML e uma planilha por projeto
+  // marcado, numa pasta que já sincroniza. Vazio, nada é escrito.
+  const campoPaineis = campoDePasta("Pasta dos painéis compartilhados",
+    config.pasta_dos_paineis ?? "", "vazio = nenhum painel",
+    (v) => gravar({ pasta_dos_paineis: v }));
+  const dicaDosPaineis = document.createElement("p");
+  dicaDosPaineis.className = "campo__dica";
+  dicaDosPaineis.textContent = "Um arquivo por projeto, com as pendências abertas. Escolha uma pasta "
+    + "do OneDrive ou do Google Drive e compartilhe o link uma vez.";
+  const rotuloDosPaineis = campoPaineis.querySelector("label > span");
+  rotuloDosPaineis?.appendChild(dica("o painel compartilhado",
+    "O app escreve nessa pasta um HTML e uma planilha por projeto que você marcar. Eles levam as "
+    + "pendências abertas, as concluídas recentes e as decisões — sem nota interna, sem fala e sem "
+    + "áudio. Quem tem o link vê a versão mais nova quando a pasta sincroniza."));
+  campoPaineis.appendChild(dicaDosPaineis);
+
   const titulo = pastas.querySelector(".bloco__titulo");
   titulo.appendChild(dica("as pastas",
     "As exportações sempre gravam ao lado da gravação. As duas cópias são o que "
     + "se leva para fora — e são separadas porque a transcrição é material de "
     + "trabalho, e a ata é o que se manda para o cliente ou para o time."));
 
-  pastas.append(campoPasta, campoExport, campoAtas);
+  pastas.append(campoPasta, campoExport, campoAtas, campoPaineis);
 
   painel.append(secaoVoce(config, gravar), pastas, blocoDeTema(config, gravar),
                 secaoDoClaude(), blocoSobre(config, gravar));

@@ -86,6 +86,63 @@ public static class PainelCompartilhado
     }
 
     /// <summary>
+    /// <c>"Pendências - &lt;cliente&gt; - &lt;projeto&gt;"</c>, sem o que o
+    /// Windows recusa num nome de arquivo.
+    /// </summary>
+    /// <remarks>
+    /// A lista é escrita aqui, e não <c>Path.GetInvalidFileNameChars()</c>: a
+    /// suíte roda em Linux, onde só a barra é inválida, e o arquivo vai para o
+    /// Windows.
+    /// </remarks>
+    public static string NomeBase(string cliente, string projeto)
+    {
+        static string Limpo(string s) =>
+            new([.. s.Trim().Select(c => char.IsControl(c) || "\\/:*?\"<>|".Contains(c) ? '-' : c)]);
+        return $"Pendências - {Limpo(cliente)} - {Limpo(projeto)}";
+    }
+
+    /// <summary>
+    /// Lê o registro do projeto e escreve o HTML e a planilha em
+    /// <paramref name="destino"/>, cada um por um <c>.tmp</c> e troca.
+    /// Devolve se escreveu os dois.
+    /// </summary>
+    /// <remarks>
+    /// <b>Nunca lança.</b> Ele roda depois de uma ação da pessoa — concluir uma
+    /// conferência, fechar uma pendência —, e ela já terminou bem; a pasta que
+    /// sumiu (um OneDrive desconectado) ou a planilha aberta no Excel deixam o
+    /// painel para a próxima atualização. A pasta que não existe não é criada:
+    /// criá-la num disco local daria a impressão de compartilhar o que não
+    /// sincroniza.
+    /// </remarks>
+    public static bool Atualizar(string raiz, string cliente, string projeto, string? destino,
+                                 NomesDosLados nomes, DateTimeOffset agora)
+    {
+        if (destino is not { Length: > 0 } || cliente.Trim().Length == 0 || projeto.Trim().Length == 0)
+            return false;
+        var temporarios = new List<string>();
+        try
+        {
+            if (!Directory.Exists(destino)) return false;
+            var registro = LeitorDoProjeto.Ler(raiz, cliente, projeto);
+            string baseDoNome = Path.Combine(destino, NomeBase(cliente, projeto));
+
+            string html = baseDoNome + ".html", xlsx = baseDoNome + ".xlsx";
+            temporarios.AddRange([html + ".tmp", xlsx + ".tmp"]);
+            File.WriteAllText(html + ".tmp", Html(registro, cliente, projeto, nomes, agora), new UTF8Encoding(false));
+            Xlsx(registro, nomes, agora, xlsx + ".tmp");
+            File.Move(html + ".tmp", html, overwrite: true);
+            File.Move(xlsx + ".tmp", xlsx, overwrite: true);
+            return true;
+        }
+        catch (Exception)
+        {
+            foreach (string t in temporarios)
+                try { File.Delete(t); } catch (Exception) { /* fica para a próxima */ }
+            return false;
+        }
+    }
+
+    /// <summary>
     /// As pendências abertas numa planilha: uma linha por pendência, o cliente
     /// primeiro, para quem quer filtrar e ordenar.
     /// </summary>

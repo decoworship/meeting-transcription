@@ -39,6 +39,13 @@ public sealed class ConfiguracoesDoApp
     [JsonPropertyName("pasta_de_atas")] public string? PastaDeAtas { get; set; }
 
     /// <summary>
+    /// Onde o app escreve o painel de pendências de cada projeto marcado para
+    /// compartilhar — uma pasta do OneDrive ou do Google Drive, cujo link a
+    /// pessoa compartilha uma vez. Vazio, nenhum painel é escrito.
+    /// </summary>
+    [JsonPropertyName("pasta_dos_paineis")] public string? PastaDosPaineis { get; set; }
+
+    /// <summary>
     /// Mostrar o botão de transcrever de novo numa reunião já transcrita.
     /// </summary>
     /// <remarks>

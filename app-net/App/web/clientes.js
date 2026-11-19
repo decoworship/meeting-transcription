@@ -456,9 +456,46 @@ function linhaDeProjeto(cliente, projeto, ctx, fecharOsOutros) {
       + "sistemas. Sem limite de tamanho — o que o modelo escrever parecido é corrigido "
       + "depois. É este vocabulário que alimenta a correção fonética. O lembrete do briefing precisa "
       + "da agenda conectada (Ajustes › Geral) para saber quando é a próxima reunião.");
-    mais.append(diar, dica);
+    mais.append(diar, dica, painelCompartilhado());
 
     corpo.replaceChildren(vocab.raiz, campos, tiposDeReuniao(asr), acoes, mais);
+  }
+
+  /**
+   * O painel de pendências deste projeto na pasta compartilhada (passo 4,
+   * desenho do envio §5.1). Nasce desligado, e sem a pasta escolhida em
+   * Ajustes › Geral não dá para ligar.
+   */
+  function painelCompartilhado() {
+    const box = el("div", "clientes__painel");
+    const c = seletor("Painel de pendências", "projeto-painel",
+                      [["nao", "Só no app"], ["sim", "Manter um painel de pendências na pasta compartilhada"]],
+                      prefs.compartilhar_painel ? "sim" : "nao", ligar);
+    const sel = c.querySelector("select");
+    const onde = el("p", "campo__dica", "");
+    box.append(c, onde);
+
+    sel.disabled = true;
+    pedir("config").then((r) => {
+      if (r.config?.pasta_dos_paineis) {
+        sel.disabled = false;
+        onde.textContent = `Na pasta ${r.config.pasta_dos_paineis}.`;
+      } else {
+        onde.textContent = "Escolha antes a pasta dos painéis compartilhados em Ajustes › Geral.";
+      }
+    }).catch(() => {});
+
+    async function ligar(v) {
+      await gravar({ compartilhar_painel: v === "sim" });
+      if (v !== "sim") return;
+      try {
+        const r = await pedir("atualizar-painel", { cliente, projeto });
+        onde.textContent = `O painel está em ${r.arquivo}. Compartilhe o link da pasta uma vez; ele se atualiza a cada mudança.`;
+      } catch (e) {
+        onde.textContent = `O painel não foi escrito: ${e.message}`;
+      }
+    }
+    return box;
   }
 
   function abrir() {

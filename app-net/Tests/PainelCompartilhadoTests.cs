@@ -81,4 +81,41 @@ public sealed class PainelCompartilhadoTests : IDisposable
         Assert.Equal(["Acme Bebidas", "Enviar a base atualizada", "Carla", "sexta", "23/10/2026", "vencida há 7 dias", "14/10/2026", "2"], Celulas(2));
         Assert.Contains("Rever <b> & \"aspas\"", linhas.SelectMany(l => l.Descendants()).Select(e => e.Value));
     }
+
+    private void GravarOProjeto()
+    {
+        foreach (var a in ProjetoDeExemplo.Atas())
+        {
+            string pasta = AcervoTests.Gravar(_raiz, a.Reuniao, a.Titulo, cliente: "Acme Bebidas",
+                                              projeto: "Portal de Pedidos", ata: "x");
+            a.Conferencia!.Salvar(pasta);
+        }
+    }
+
+    [Fact]
+    public void AtualizarEscreveOsDoisArquivosComONomeDoProjeto()
+    {
+        GravarOProjeto();
+        string destino = Directory.CreateDirectory(Path.Combine(_raiz, "_saida")).FullName;
+
+        Assert.True(PainelCompartilhado.Atualizar(_raiz, "Acme Bebidas", "Portal de Pedidos", destino, Nomes, Agora));
+
+        Assert.Equal(["Pendências - Acme Bebidas - Portal de Pedidos.html", "Pendências - Acme Bebidas - Portal de Pedidos.xlsx"],
+                     Directory.GetFiles(destino).Select(Path.GetFileName).Order());
+        Assert.Equal("Pendências - A-B Testes - Operação- SP", PainelCompartilhado.NomeBase("A/B Testes", "Operação: SP"));
+    }
+
+    [Fact]
+    public void SemPastaOuComArquivoTravadoNaoLancaENaoEscreve()
+    {
+        GravarOProjeto();
+        Assert.False(PainelCompartilhado.Atualizar(_raiz, "Acme Bebidas", "Portal de Pedidos", null, Nomes, Agora));
+        Assert.False(PainelCompartilhado.Atualizar(_raiz, "Acme Bebidas", "Portal de Pedidos",
+                                                   Path.Combine(_raiz, "não-existe"), Nomes, Agora));
+
+        string destino = Directory.CreateDirectory(Path.Combine(_raiz, "_saida")).FullName;
+        // Um diretório no lugar do arquivo: não dá para trocar, como um .xlsx aberto no Excel.
+        Directory.CreateDirectory(Path.Combine(destino, "Pendências - Acme Bebidas - Portal de Pedidos.xlsx"));
+        Assert.False(PainelCompartilhado.Atualizar(_raiz, "Acme Bebidas", "Portal de Pedidos", destino, Nomes, Agora));
+    }
 }
