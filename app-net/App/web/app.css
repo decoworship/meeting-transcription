@@ -2469,6 +2469,9 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 .conferencia__topo { display: grid; gap: var(--espaco-3); }
 .conferencia__cabeca { display: flex; align-items: center; gap: var(--espaco-2); flex-wrap: wrap; }
 .conferencia__estado { margin: 0 auto 0 0; font-size: var(--texto-pequeno); color: var(--cor-texto-suave); }
+.conferencia__email { margin-top: var(--espaco-2); padding: var(--espaco-2) var(--espaco-3); border-radius: var(--raio-medio); background: var(--cor-superficie-2); font-size: var(--texto-pequeno); }
+.conferencia__email p { margin: 0 0 var(--espaco-1); }
+.conferencia__email-fora { user-select: all; word-break: break-all; color: var(--cor-texto-suave); }
 .conferencia__andamento {
   height: 6px; border-radius: var(--raio-pilula); background: var(--cor-superficie-2); overflow: hidden;
 }

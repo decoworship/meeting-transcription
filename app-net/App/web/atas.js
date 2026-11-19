@@ -33,27 +33,33 @@ const ETAPAS = {
  * @param depois onde pôr o caminho do arquivo exportado, ou o erro: logo
  *   depois deste elemento.
  */
+/**
+ * Põe a ata na área de transferência. Ela existe para ser colada num e-mail, e
+ * vão duas versões, e quem cola escolhe: o Gmail, o Outlook e o Word pegam o
+ * HTML, com fundo branco e estilo em cada elemento; o que só aceita texto pega
+ * o Markdown. É o Copiar, e o Abrir no e-mail da conferência.
+ */
+export async function copiarAta(markdown) {
+  try {
+    await navigator.clipboard.write([new ClipboardItem({
+      "text/html": new Blob([htmlParaEmail(markdown)], { type: "text/html" }),
+      "text/plain": new Blob([markdown], { type: "text/plain" }),
+    })]);
+  } catch {
+    // Sem ClipboardItem, ou recusado: ao menos o Markdown, como sempre foi.
+    await navigator.clipboard.writeText(markdown);
+  }
+}
+
 export function botoesDaAta(lerMarkdown, gravacao, depois) {
   const copiar = document.createElement("button");
   copiar.className = "aa-btn aa-btn-texto";
   copiar.type = "button";
   copiar.textContent = "Copiar";
   copiar.addEventListener("click", async () => {
-    // A ata existe para ser colada num e-mail. Vão duas versões, e quem cola
-    // escolhe: o Gmail, o Outlook e o Word pegam o HTML, com fundo branco e
-    // estilo em cada elemento; o que só aceita texto pega o Markdown.
     // O texto de agora, e não o de quando a ata abriu: as caixinhas marcadas
     // depois vão junto.
-    const markdown = lerMarkdown();
-    try {
-      await navigator.clipboard.write([new ClipboardItem({
-        "text/html": new Blob([htmlParaEmail(markdown)], { type: "text/html" }),
-        "text/plain": new Blob([markdown], { type: "text/plain" }),
-      })]);
-    } catch {
-      // Sem ClipboardItem, ou recusado: ao menos o Markdown, como sempre foi.
-      await navigator.clipboard.writeText(markdown);
-    }
+    await copiarAta(lerMarkdown());
     copiar.textContent = "Copiado";
     setTimeout(() => { copiar.textContent = "Copiar"; }, 1500);
   });

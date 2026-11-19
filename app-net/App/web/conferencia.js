@@ -15,7 +15,7 @@ import { pedir } from "/ponte.js";
 import { alerta, confirmar } from "/pecas.js";
 import { ouvir } from "/tocador.js";
 import { relogioDoTocador } from "/reuniao-regras.js";
-import { botoesDaAta } from "/atas.js";
+import { botoesDaAta, copiarAta } from "/atas.js";
 import {
   GRUPOS, visto, fora, aberturaPedeAtencao, contagens, filtrar, bloqueios, emBloco, estadoDoTopo,
   linhaDoItem, resumoDaFala, minutosDaConferencia, fraseDaLigacao, dataPorExtenso,
@@ -63,6 +63,10 @@ export function montarConferencia(corpo, g, resposta, { recarregar, aoMudar } = 
   let datando = null;           // id do pendente pondo outra data
   let naoFaladas = null;        // os abertos do projeto que esta ata não mencionou, ao concluir
   let naoFaladasVistas = false;
+  // O degrau 1 do envio (passo 4): o que a op "abrir-no-email" devolveu, para a
+  // tela dizer o que fazer e o "Marcar como enviada" seguinte saber por onde e
+  // para quem foi.
+  let emailAberto = null;       // { para, fora }
   pedir("sugestoes-da-conferencia", { gravacao: g.caminho })
     .then((x) => { sugestoes = x.sugestoes_da_conferencia; desenhar(); })
     .catch(() => {});
@@ -111,9 +115,12 @@ export function montarConferencia(corpo, g, resposta, { recarregar, aoMudar } = 
     if (c.estado !== "conferida") {
       linha.append(botao("Concluir conferência", "aa-btn-primario", concluir));
     } else {
-      linha.append(botao("Marcar como enviada", "aa-btn-secundario", () => mudar({ acao: "enviada" })));
+      linha.append(botao("Abrir no e-mail", "aa-btn-primario", abrirNoEmail));
+      linha.append(botao("Marcar como enviada", "aa-btn-secundario", () => mudar(
+        emailAberto ? { acao: "enviada", modo: "mailto", para: emailAberto.para } : { acao: "enviada" })));
     }
     raiz.appendChild(linha);
+    if (c.estado === "conferida" && emailAberto) raiz.appendChild(avisoDoEmail());
 
     const barra = el("div", "conferencia__andamento");
     barra.setAttribute("role", "progressbar");
@@ -139,6 +146,44 @@ export function montarConferencia(corpo, g, resposta, { recarregar, aoMudar } = 
     }
     raiz.appendChild(filtros);
     return raiz;
+  }
+
+  // A ata vai copiada antes de o programa abrir: o corpo não cabe no mailto:
+  // sem perder o negrito e as listas (desenho do envio, §4.1).
+  async function abrirNoEmail() {
+    if (ocupado) return;
+    ocupado = true;
+    try {
+      await copiarAta(r.ata || "");
+      const x = await pedir("abrir-no-email", { gravacao: g.caminho });
+      emailAberto = { para: x.para || [], fora: x.fora || [] };
+      erro = null;
+    } catch (e) {
+      erro = { texto: e.message };
+    } finally {
+      ocupado = false;
+    }
+    desenhar();
+  }
+
+  function avisoDoEmail() {
+    const caixa = el("div", "conferencia__email");
+    caixa.setAttribute("role", "status");
+    caixa.appendChild(el("p", null,
+      "O programa de e-mail abriu com os destinatários e o assunto. Cole o texto no corpo (Ctrl+V)."));
+    if (emailAberto.para.length === 0) {
+      caixa.appendChild(el("p", null,
+        "Esta reunião não guardou os e-mails dos convidados: escreva os destinatários."));
+    }
+    if (emailAberto.fora.length > 0) {
+      caixa.appendChild(el("p", null,
+        `${emailAberto.fora.length === 1 ? "Este endereço não coube" : "Estes endereços não couberam"} no link — acrescente à mão:`));
+      const lista = el("p", "conferencia__email-fora", emailAberto.fora.join(", "));
+      caixa.appendChild(lista);
+      caixa.appendChild(botao("Copiar os endereços", "aa-btn-texto",
+        () => navigator.clipboard.writeText(emailAberto.fora.join(", "))));
+    }
+    return caixa;
   }
 
   // ───────────────────────────────────────── os grupos e os itens

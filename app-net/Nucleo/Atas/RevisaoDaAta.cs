@@ -29,6 +29,16 @@ public sealed class MudancaDaConferencia
 
     /// <summary><c>continua</c>, <c>fecha</c> ou <c>revisa</c>.</summary>
     [JsonPropertyName("como")] public string? Como { get; set; }
+
+    /// <summary>
+    /// Na ação <c>enviada</c>: <c>manual</c> (o padrão) ou <c>mailto</c>. O
+    /// <c>gmail</c> só o app escreve, com a confirmação do Gmail na mão; vindo
+    /// da tela, é recusado.
+    /// </summary>
+    [JsonPropertyName("modo")] public string? Modo { get; set; }
+
+    /// <summary>Na ação <c>enviada</c>: para quem foi.</summary>
+    [JsonPropertyName("para")] public List<string>? Para { get; set; }
 }
 
 /// <summary>
@@ -210,8 +220,12 @@ public static class RevisaoDaAta
             case "enviada":
                 if (c.Estado != Conferencia.Conferida)
                     throw new InvalidOperationException("só a ata conferida pode ser marcada como enviada");
+                string modo = m.Modo ?? "manual";
+                if (modo != "manual" && modo != "mailto")
+                    throw new InvalidOperationException("a ata só pode ser marcada como enviada à mão ou pelo programa de e-mail");
                 Comecar(c, agora);
-                c.Envios.Add(new EnvioDaAta { Em = agora.ToString("o"), Modo = "manual" });
+                var para = (m.Para ?? []).Select(e => e.Trim()).Where(Envio.Destinatarios.Valido).ToList();
+                c.Envios.Add(new EnvioDaAta { Em = agora.ToString("o"), Modo = modo, Para = para.Count > 0 ? para : null });
                 break;
             default:
                 throw new InvalidOperationException($"ação desconhecida: {acao}");

@@ -112,6 +112,18 @@ public sealed class RevisaoDaAtaTests : IDisposable
     }
 
     [Fact]
+    public void MarcarComoEnviadaGuardaComoEParaQuemESoOAppDizGmail()
+    {
+        var c = ConferenciaTests.Exemplo();
+        c.Estado = "conferida";
+
+        RevisaoDaAta.Aplicar(c, new() { Acao = "enviada", Modo = "mailto", Para = ["carla@acme.com"] }, T0);
+
+        Assert.Equal(("mailto", "carla@acme.com"), (c.Envios[0].Modo, c.Envios[0].Para![0]));
+        Assert.Throws<InvalidOperationException>(() => RevisaoDaAta.Aplicar(c, new() { Acao = "enviada", Modo = "gmail" }, T0));
+    }
+
+    [Fact]
     public void EnviadaSoDepoisDeConferidaEGuardaOTextoDaquelaHora()
     {
         var c = ConferenciaTests.Exemplo();

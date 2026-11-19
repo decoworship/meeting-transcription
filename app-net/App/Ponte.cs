@@ -254,6 +254,15 @@ internal sealed class Resposta
     /// <summary>A ata em Markdown, ou nulo quando ainda não existe.</summary>
     [JsonPropertyName("ata")] public string? Ata { get; init; }
 
+    /// <summary>
+    /// Na op <c>abrir-no-email</c>: os destinatários, o assunto e o link
+    /// <c>mailto:</c> que foi aberto, e os endereços que não couberam nele.
+    /// </summary>
+    [JsonPropertyName("para")] public List<string>? Para { get; init; }
+    [JsonPropertyName("assunto")] public string? Assunto { get; init; }
+    [JsonPropertyName("link")] public string? Link { get; init; }
+    [JsonPropertyName("fora")] public List<string>? Fora { get; init; }
+
     [JsonPropertyName("modelo_de_ata")] public ModeloDeAtaAberto? ModeloDeAta { get; init; }
 
     /// <summary>O id do tipo de ata recém-criado.</summary>
@@ -1122,6 +1131,33 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                         p.Mudanca ?? throw new InvalidOperationException("sem mudança"),
                         Nomes(onde), DateTimeOffset.Now);
                     Responder(RespostaDaAta(p.Id, onde));
+                    break;
+                }
+
+                // O degrau 1 do envio: o programa de e-mail abre com os
+                // destinatários e o assunto, e a pessoa cola a ata, que a tela
+                // já copiou. Sem permissão nova, e com qualquer programa. Ver
+                // docs/superpowers/specs/2026-11-11-envio-e-compartilhamento-design.md §4.1.
+                case "abrir-no-email":
+                {
+                    if (p.Gravacao is not { Length: > 0 } onde)
+                        throw new InvalidOperationException("sem gravação");
+                    if (Conferencia.Ler(onde) is not { Estado: Conferencia.Conferida })
+                        throw new InvalidOperationException("só a ata conferida pode ser enviada");
+
+                    // Vazio sem conta conectada: aí o dono sai da lista pela tela.
+                    string conta = MeetingRecorder.Agenda.ClienteDaAgenda.EmailDaConta();
+                    var para = MeetingApp.Nucleo.Envio.Destinatarios.DaReuniao(onde, conta);
+                    var achada = new MeetingApp.Nucleo.Claude.Acervo(pastaDasGravacoes).Achar(Path.GetFileName(onde));
+                    string assunto = MeetingApp.Nucleo.Envio.LinkDeEmail.Assunto("ata", achada?.Titulo,
+                        achada?.Quando ?? DateTime.Now);
+                    var (link, fora) = MeetingApp.Nucleo.Envio.LinkDeEmail.Mailto(para, assunto);
+
+                    // Só um mailto: sai daqui para o shell, e nunca outra coisa.
+                    if (link.StartsWith("mailto:", StringComparison.Ordinal))
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(link)
+                        { UseShellExecute = true });
+                    Responder(new Resposta { Id = p.Id, Para = para, Assunto = assunto, Link = link, Fora = [.. fora] });
                     break;
                 }
 
