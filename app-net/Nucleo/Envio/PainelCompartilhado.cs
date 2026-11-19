@@ -242,10 +242,15 @@ public static class PainelCompartilhado
 
     /// <summary>
     /// A reunião não conferida depois da última conferida: o painel não a vê, e
-    /// quem lê precisa saber até onde ele vai. A mesma frase do briefing.
+    /// quem lê precisa saber até onde ele vai. As mesmas frases do briefing.
     /// </summary>
+    /// <remarks>
+    /// Sem nenhuma ata conferida, diz isso: o painel vazio e calado seria lido
+    /// por quem tem o link como "não há pendências".
+    /// </remarks>
     internal static string? Cobertura(RegistroDoProjeto r) =>
-        r.VaiAte is { } ate && r.NaoConferidas.FirstOrDefault(a => a.Quando > ate) is { } falta
+        r.VaiAte is not { } ate ? "Este projeto ainda não tem ata conferida."
+        : r.NaoConferidas.FirstOrDefault(a => a.Quando > ate) is { } falta
             ? $"A reunião de {falta.Quando.ToString("dd'/'MM", Br)} ainda não foi conferida; este painel vai até {ate.ToString("dd'/'MM", Br)}."
             : null;
 

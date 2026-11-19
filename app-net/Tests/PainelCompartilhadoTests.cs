@@ -39,6 +39,17 @@ public sealed class PainelCompartilhadoTests : IDisposable
     }
 
     [Fact]
+    public void SemAtaConferidaOPainelDizQueAindaNaoHaNadaEmVezDeParecerVazio()
+    {
+        var soRascunho = ProjetoDeExemplo.Atas().Where(a => a.Reuniao == ProjetoDeExemplo.R3);
+        var r = RegistroDoProjeto.Montar(soRascunho, new ArquivoDoProjeto());
+
+        string html = PainelCompartilhado.Html(r, "Acme Bebidas", "Portal de Pedidos", Nomes, Agora);
+
+        Assert.Contains("Este projeto ainda não tem ata conferida.", html);
+    }
+
+    [Fact]
     public void NotaInternaEFalaCitadaNaoSaemEOTextoVaiEscapado()
     {
         var r = Registro(a =>
