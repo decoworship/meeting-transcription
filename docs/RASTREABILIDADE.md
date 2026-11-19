@@ -2,15 +2,15 @@
 
 Aberto em 10/11/2026. É um roteiro de quatro passos, e não o desenho de nenhum
 deles: cada passo tem o seu desenho em `docs/superpowers/specs/` e o seu plano em
-`docs/superpowers/plans/`. O passo 1 foi construído em 12 e 13/11/2026; os
-outros ainda não viraram código.
+`docs/superpowers/plans/`. Os passos 1 a 3 foram construídos em 12 e 13/11/2026,
+e as partes A e B do passo 4 em 19/11/2026.
 
 | passo | desenho | plano | estado em 13/11/2026 |
 |---|---|---|---|
 | 1 · Ata em que dá para confiar | [a ata conferida](superpowers/specs/2026-11-11-ata-conferida-design.md) | [plano](superpowers/plans/2026-11-11-ata-conferida.md) | **construído, em validação** (13/11/2026): tarefas 1 a 15 do plano, no ramo `ata-conferida`; falta a 16, a validação com o dono em reuniões reais |
 | 2 · Pendências que atravessam reuniões | [as pendências do projeto](superpowers/specs/2026-11-11-pendencias-do-projeto-design.md) | [plano](superpowers/plans/2026-11-11-pendencias-do-projeto.md) | **construído, em validação** (13/11/2026): tarefas 1 a 13 no ramo `pendencias-do-projeto`, com as respostas do dono e as séries; Projetos virou destino do trilho |
 | 3 · Briefing antes da reunião | [o briefing da reunião](superpowers/specs/2026-11-11-briefing-da-reuniao-design.md) | [plano](superpowers/plans/2026-11-11-briefing-da-reuniao.md) | **construído, em validação** (13/11/2026): no ramo `briefing-da-reuniao`, por série de reunião; o lembrete da véspera nasce desligado |
-| 4 · Envio e compartilhamento | [envio e compartilhamento](superpowers/specs/2026-11-11-envio-e-compartilhamento-design.md) | [plano](superpowers/plans/2026-11-11-envio-e-compartilhamento.md) | desenho inicial; plano escrito, com um portão antes do envio pelo Gmail |
+| 4 · Envio e compartilhamento | [envio e compartilhamento](superpowers/specs/2026-11-11-envio-e-compartilhamento-design.md) | [plano](superpowers/plans/2026-11-11-envio-e-compartilhamento.md) | **partes A e B construídas** (19/11/2026), no ramo `envio-e-compartilhamento`: *Abrir no e-mail* na ata conferida e o painel de pendências numa pasta que sincroniza; as respostas do dono confirmaram as seis assumidas. **A parte C (Gmail) espera o portão** da Tarefa 6: o estado do cliente OAuth e o teste da conta, no console do Google com o dono |
 
 **Os planos dos passos 2 a 4 foram escritos em 12/11/2026, a pedido do dono,
 antes de as perguntas dos desenhos serem respondidas.** Cada um abre com a
