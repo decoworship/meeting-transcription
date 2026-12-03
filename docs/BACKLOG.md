@@ -922,6 +922,42 @@ o DIST-1 vem antes.
 Os motores são multiplataforma; o núcleo não. Continua sendo decisão de ordem,
 não dívida.
 
+### DIST-6 · O pacote no `microsoft/winget-pkgs` — `feature` · `bloqueado`
+
+O [PR 444966](https://github.com/microsoft/winget-pkgs/pull/444966) foi aberto
+em 01/10/2026 e espera moderador. Em 10/11 o moderador instalou numa máquina
+limpa e viu a janela vazia, e por isso o PR passou para a 0.15.2, que corrige
+isso. Em 26/11 a 0.15.2 passou na instalação e na abertura, e o pedido seguinte
+foi de **privacidade** (política 1.5.1 do winget): uma política publicada, o
+`PrivacyUrl` no locale, e uma `Description` que diga quanto se baixa, o que fica
+guardado e o que a agenda lê. A descrição dizia "o instalador baixa os modelos
+(cerca de 1,6 GB)", e isso estava errado duas vezes: o instalador baixa os
+**motores**, e o modelo de transcrição (3,1 GB) vem depois, pela tela de Modelos.
+
+Os três foram entregues em 03/12/2026: a [PRIVACIDADE.md](../PRIVACIDADE.md) e
+o manifesto do fork, conferido com `winget validate`. **Daqui para a frente, a
+política anda junto com o app**: uma versão que muda o que ele acessa, guarda ou
+envia muda a política antes de sair ([ATUALIZACAO.md](ATUALIZACAO.md)).
+
+**Bloqueado em:** moderador do `winget-pkgs`.
+
+### DIST-7 · Duas frases do app dizem menos que a política — `bug` · `espera`
+
+A [PRIVACIDADE.md](../PRIVACIDADE.md) foi escrita conferindo o código, e ao
+escrevê-la apareceram dois lugares onde o próprio app diz menos do que faz:
+
+- **o desinstalador** lista o que fica (`.meeting-transcription` e o cache do
+  Hugging Face) e esquece `%USERPROFILE%\.meeting-recorder` — onde moram o
+  token do Google, em texto puro, e os ajustes do gravador — e
+  `%LOCALAPPDATA%\MeetingApp`, a pasta do WebView2 (`CurUninstallStepChanged`
+  no `.iss`);
+- **Ajustes › Geral › Avisar de versão nova** diz "Confere um arquivo público ao
+  abrir os Ajustes", mas a tela de Reuniões também confere
+  (`avisarDeVersaoNova`, em `reunioes.js`).
+
+Nenhum dos dois manda nada a mais para fora; os dois só descrevem menos do que
+acontece. **Gatilho:** a próxima versão que mexer no instalador ou nos Ajustes.
+
 ---
 
 ## 7. Ao vivo: legenda e pergunta

@@ -31,6 +31,21 @@ três, o `PackageName` e o `Moniker` do locale.
 O `ProductCode` **não** entra nessa conta: ele sai do `AppId` do `.iss`, que não
 muda nunca — é ele que faz o Windows ver atualização em vez de programa novo.
 
+## A privacidade vai no manifesto
+
+O app acessa dado pessoal (microfone, áudio da reunião, agenda, vozes), e por
+isso a política 1.5.1 do `winget-pkgs` exige uma política de privacidade e o
+`PrivacyUrl` no locale. Ela é a [PRIVACIDADE.md](../../PRIVACIDADE.md), na
+raiz do repositório, e o `PrivacyUrl` aponta para ela na `main`. Foi o
+moderador do PR 444966 que pediu, em 26/11/2026.
+
+Ele pediu também que a `Description` diga, antes da instalação, **quanto se
+baixa, o que fica guardado e o que a agenda lê**. Os números dela vêm do
+catálogo (`Nucleo/Catalogo.cs`), do `PacoteDoMotorDeAta.cs` e do `.7z` dos
+motores. Copiar a pasta da versão anterior traz os dois campos junto, e eles
+continuam certos enquanto nada disso mudar. Se mudar, corrija a `Description` e
+a política na mesma versão.
+
 ## Testar antes de publicar
 
 Do Windows, com o manifesto numa pasta local (o winget não lê caminho UNC do
