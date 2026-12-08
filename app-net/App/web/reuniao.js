@@ -175,9 +175,13 @@ export function telaDaReuniao(g, dados, { cabecalho, tela, aba = "transcricao", 
     if (acao === "gerar-ata" || acao === "abrir-no-email") {
       // Espera a aba montar: o botão que se vai clicar nasce dentro dela.
       await mostrar("ata", { focar: true });
-      const alvo = abas.get("ata").painel.querySelector(
-        acao === "gerar-ata" ? "[data-acao='ata']" : "[data-acao='abrir-no-email']");
-      alvo?.click();
+      // O g do botão pode estar velho (a ata nasceu fora desta aba): a leitura
+      // da aba o atualizou, e só se o passo continua o mesmo é que se clica.
+      // Senão, "Gerar" viraria um refazer sem pergunta.
+      pintarPrincipal();
+      if (passo.acao !== acao) return;
+      abas.get("ata").painel.querySelector(
+        acao === "gerar-ata" ? "[data-acao='ata']" : "[data-acao='abrir-no-email']")?.click();
       return;
     }
     mostrar("ata", { focar: true });

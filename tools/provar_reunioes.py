@@ -76,7 +76,8 @@ PONTE_FALSA = r"""
   if (window.__extras) gravacoes.push(
     G(nome(3, 9, 15), { titulo: "Revisão do orçamento", cliente: "Vivo", projeto: "Orçamento",
                         tem_ata: true, ata_estado: "rascunho" }),
-    G(nome(3, 8, 10), { titulo: "Notas marcadas", com_notas: true }));
+    G(nome(3, 8, 10), { titulo: "Notas marcadas", com_notas: true }),
+    G(nome(3, 7, 5), { titulo: "Ata de fora" }));
 
   const transcricao = JSON.stringify({ language: "pt", segments: [
     { start: 0, end: 4, text: " Bom dia.", speaker: "André" },
@@ -1042,15 +1043,34 @@ def prova_proximo_passo_na_reuniao(pagina) -> None:
     conferir(pagina.evaluate(ABA_ESCOLHIDA) == "ata", "que leva à aba Ata")
 
 
+def prova_principal_nao_refaz_ata_de_fora(pagina) -> None:
+    # A lista diz que não há ata, mas ela já existe (gerada pelo painel, ou
+    # proposta do Claude): o principal não pode virar um refazer sem pergunta.
+    pagina.evaluate("() => { const g = window.__gravacoes.find((x) => x.titulo === 'Ata de fora');"
+                    " window.__atas[g.caminho] = '# Ata\\n\\n## Resumo\\n\\nJá existia.\\n'; }")
+    abrir_reuniao(pagina, "Ata de fora")
+    principal = "#acoes-da-barra .aa-btn-primario"
+    conferir(pagina.text_content(principal) == "Gerar a ata", "a lista velha ainda manda 'Gerar a ata'")
+    pagina.click(principal)
+    pagina.wait_for_selector("#painel-ata .ata__texto", timeout=5000)
+    pagina.wait_for_timeout(100)
+    n = pagina.evaluate("() => window.__pedidos.filter((p) => p.op === 'gerar-ata').length")
+    conferir(n == 0, f"clicar não gera por cima da ata que existe ({n} pedidos)")
+    conferir(pagina.evaluate(ABA_ESCOLHIDA) == "ata", "e deixa a pessoa na aba Ata")
+    conferir(pagina.text_content(principal) == "Copiar a ata", "com o principal já no passo certo")
+
+
 def prova_selo_das_notas(pagina) -> None:
     abrir_reuniao(pagina, "Notas marcadas")
     pagina.wait_for_function("() => document.querySelector('#aba-notas .reuniao-aberta__conta')"
                              "?.textContent === '2 momentos'", timeout=5000)
-    conferir(True, "a aba Notas mostra '2 momentos'")
+    conferir(pagina.text_content("#aba-notas .reuniao-aberta__conta") == "2 momentos",
+             "a aba Notas mostra '2 momentos'")
 
 
 prova_proximo_passo_na_reuniao.extras = True
 prova_selo_das_notas.extras = True
+prova_principal_nao_refaz_ata_de_fora.extras = True
 
 
 # Uma reunião de verdade tem centenas de trechos: é nela que se perde o lugar.
@@ -1764,7 +1784,7 @@ def prova_semana_nao_cobre_os_filtros(pagina) -> None:
 prova_semana_nao_cobre_os_filtros.janela = (945, 610)
 
 
-PROVAS = [prova_proximo_passo_na_reuniao, prova_selo_das_notas, prova_projeto_volta_pela_barra, prova_grupos, prova_busca, prova_filtros, prova_filtro_de_data, prova_calendario, prova_calendario_cabe_na_janela,
+PROVAS = [prova_proximo_passo_na_reuniao, prova_principal_nao_refaz_ata_de_fora, prova_selo_das_notas, prova_projeto_volta_pela_barra, prova_grupos, prova_busca, prova_filtros, prova_filtro_de_data, prova_calendario, prova_calendario_cabe_na_janela,
           prova_calendario_atravessa_o_mes, prova_calendario_sobrevive_a_tarefa,
           prova_sem_resultado, prova_criterios_sobrevivem,
           prova_painel, prova_transcricao_em_curso, prova_janela_estreita, prova_ata_na_reuniao_pedida,
