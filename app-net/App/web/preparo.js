@@ -4,7 +4,8 @@ import { tiposDoProjeto } from "/projeto-regras.js";
 import { transcrever as pedirTranscricao, assinarTranscricoes, emCurso,
          ultimoResultado, cancelar } from "/transcricoes.js";
 import { blocoDeNotas } from "/notas.js";
-import { duracao, quando, tituloDe, botaoApagarGravacao } from "/app.js";
+import { duracao, quando, tituloDe, apagarGravacao } from "/app.js";
+import { menuDeAcoes } from "/menu.js";
 import { campoDeEtiquetas } from "/etiquetas.js";
 import { separarTermos, estadoDasEtapas, resumoDoMotor, opcoesDeModelo } from "/reuniao-regras.js";
 
@@ -17,7 +18,7 @@ import { separarTermos, estadoDasEtapas, resumoDoMotor, opcoesDeModelo } from "/
  * sabe de si: título e convidados vêm da agenda, e cliente/projeto vêm do
  * último uso. O que o usuário faz aqui é conferir, não digitar do zero.
  */
-export async function telaDePreparo(g, { cabecalho, tela, navegar, aoTerminar }) {
+export async function telaDePreparo(g, { cabecalho, tela, navegar, acoesDaBarra, aoTerminar }) {
   navegar();
   // A escolha do projeto, carregada com as preferências e repassada intacta.
   let modeloDeDiarizacao = null;
@@ -38,6 +39,11 @@ export async function telaDePreparo(g, { cabecalho, tela, navegar, aoTerminar })
   let cargaDeProjeto = 0;
 
   cabecalho(tituloDe(g), `${duracao(g.duracao_s)} · ${quando(g.nome)}`, true);
+  // Apagar a gravação mora no ⋯ da barra, longe do Transcrever, que se clica
+  // sem pensar: a ação mais destrutiva do app não divide mais a linha dele.
+  acoesDaBarra(menuDeAcoes("Mais ações da gravação", [
+    { rotulo: "Apagar gravação…", perigo: true, acao: () => apagarGravacao(g) },
+  ]));
   tela.replaceChildren();
 
   // O vínculo vem junto: cliente e projeto escolhidos antes sobrevivem a sair
@@ -253,7 +259,7 @@ export async function telaDePreparo(g, { cabecalho, tela, navegar, aoTerminar })
 
   const aviso = document.createElement("span");
   aviso.className = "campo__dica";
-  acoes.append(botao, aviso, botaoApagarGravacao(g));
+  acoes.append(botao, aviso);
 
   const andamento = document.createElement("div");
   andamento.className = "preparo__andamento";

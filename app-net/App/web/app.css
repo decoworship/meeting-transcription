@@ -1132,18 +1132,6 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
  * para a linha de baixo. */
 .ferramentas > .aa-entrada { flex: 1 1 12rem; min-width: 0; }
 
-/* As duas que destroem trabalho, empurradas para a direita e atrás de um
- * fio. Continuam a um clique — as duas já perguntam antes —, mas param de
- * dividir vizinhança com o que se clica todo dia. */
-.ferramentas__perigo {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: var(--espaco-2);
-  padding-left: var(--espaco-3);
-  border-left: 1px solid var(--cor-borda);
-}
-
 .filtros { display: flex; gap: var(--espaco-2); flex-wrap: wrap; padding-bottom: var(--espaco-2); }
 
 /* O bloco inteiro gruda abaixo da barra do topo, e não cada peça por si: com
@@ -3189,3 +3177,26 @@ textarea.modelos-ata__texto {
   border: 1px solid var(--cor-acao); border-radius: var(--raio-medio); background: var(--cor-info-bg);
 }
 .reunioes__briefing p { margin: 0; flex: 1; min-width: 14rem; }
+
+/* ---- o ⋯ e o chip do vínculo na barra da reunião */
+.menu-acoes { display: grid; min-width: 14rem; padding: var(--espaco-1) 0; }
+.menu-acoes__item {
+  padding: var(--espaco-2) var(--espaco-4);
+  border: 0;
+  background: transparent;
+  color: var(--cor-texto-forte);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.menu-acoes__item:hover { background: var(--cor-superficie-2); }
+.menu-acoes__item:focus-visible { outline: none; box-shadow: var(--anel-foco); }
+.menu-acoes__perigo { color: var(--cor-erro); }
+.menu-acoes__filete { width: 100%; margin: var(--espaco-1) 0; border: 0; border-top: 1px solid var(--cor-borda); }
+/* O ⋯ é um ícone de texto: sem o recheio de um botão de rótulo. */
+.menu-acoes__gatilho { font-size: var(--texto-titulo-g); line-height: 1; }
+/* O popover do menu não tem o recheio dos de formulário. */
+.popover:has(> .menu-acoes) { padding: 0; }
+/* O chip no subtítulo acompanha a linha de texto em volta. */
+.barra__sub .popover__ancora { vertical-align: middle; }
+.barra__sub .grav-vinculo { font-size: inherit; padding-top: 0; padding-bottom: 0; }

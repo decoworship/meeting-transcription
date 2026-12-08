@@ -547,20 +547,105 @@ def prova_reuniao_teclado(pagina) -> None:
     conferir(paradas == 1, f"as abas são uma parada de Tab só ({paradas})")
 
 
+MENU_DA_REUNIAO = '[aria-label="Mais ações da reunião"]'
+ITENS_DO_MENU = """() => [...document.querySelectorAll('.popover .menu-acoes > *')]
+  .map((e) => e.tagName === 'HR' ? '-' : e.textContent.trim())"""
+
+
+def pedidos(pagina, op: str) -> list:
+    return pagina.evaluate("(op) => window.__pedidos.filter((q) => q.op === op)", op)
+
+
 def prova_reuniao_cabecalho(pagina) -> None:
     abrir_reuniao(pagina, "Comunicação")
-    na_barra = pagina.eval_on_selector_all("#acoes-da-barra [data-acao]", "els => els.map((e) => e.dataset.acao)")
-    conferir(na_barra == ["falantes", "exportar"], f"Falantes e Exportar moram na barra do topo ({na_barra})")
+    na_barra = pagina.eval_on_selector_all("#acoes-da-barra > *", "els => els.map((e) => e.textContent.trim() || e.querySelector('button')?.getAttribute('aria-label'))")
+    conferir(na_barra == ["Falantes", "⋯"], f"na barra há Falantes e o ⋯ ({na_barra})")
+    conferir(pagina.is_visible(f"#acoes-da-barra {MENU_DA_REUNIAO}"), "o ⋯ se chama 'Mais ações da reunião'")
     nas_ferramentas = pagina.eval_on_selector_all(
         ".revisao .ferramentas button",
         "els => els.filter((e) => ['Falantes', 'Exportar', '⏸'].includes(e.textContent.trim())).length")
-    conferir(nas_ferramentas == 0, "e saíram das ferramentas da revisão")
-    pagina.click("#acoes-da-barra [data-acao='exportar']")
-    # abrirExportacao é assíncrona (espera "clientes" na ponte) antes de abrir a
-    # gaveta — sem esperar, o clique do Playwright volta antes da gaveta abrir,
-    # e a prova falha por sorteio.
+    conferir(nas_ferramentas == 0, "Falantes e Exportar saíram das ferramentas da revisão")
+    pagina.click(MENU_DA_REUNIAO)
+    itens = pagina.evaluate(ITENS_DO_MENU)
+    conferir(itens == ["Exportar a transcrição…", "Abrir o projeto", "Mudar cliente e projeto…", "-",
+                       "Apagar gravação…"], f"o ⋯ traz as ações, com o filete antes de apagar ({itens})")
+    pagina.click(".menu-acoes >> text=Exportar a transcrição…")
     pagina.wait_for_selector("#gaveta-exportar:not([hidden])", timeout=5000)
-    conferir(pagina.is_visible("#gaveta-exportar"), "Exportar abre a gaveta de exportar")
+    conferir(pagina.is_visible("#gaveta-exportar"), "Exportar a transcrição… abre a gaveta de exportar")
+    conferir(pagina.query_selector(".popover .menu-acoes") is None, "e o menu fecha")
+
+
+def prova_exportar_sem_cliente_e_projeto(pagina) -> None:
+    abrir_reuniao(pagina, "Comunicação")
+    pagina.click(MENU_DA_REUNIAO)
+    pagina.click(".menu-acoes >> text=Exportar a transcrição…")
+    pagina.wait_for_selector("#gaveta-exportar:not([hidden])", timeout=5000)
+    conferir(pagina.query_selector("#exp-cliente") is None and pagina.query_selector("#exp-projeto") is None,
+             "a gaveta de exportar não tem os campos Cliente e Projeto")
+    pagina.click("#gaveta-exportar >> text=Texto (.txt)")
+    pagina.wait_for_timeout(100)
+    q = pedidos(pagina, "exportar")
+    conferir(len(q) == 1 and q[0]["cliente"] == "Algar" and q[0]["projeto"] == "Agentes",
+             f"o pedido leva o vínculo da reunião ({[(x['cliente'], x['projeto']) for x in q]})")
+
+
+def prova_chip_do_vinculo(pagina) -> None:
+    abrir_reuniao(pagina, "Comunicação")
+    chip = "#subtitulo button"
+    conferir(pagina.inner_text(chip).strip() == "Algar › Agentes", f"o subtítulo tem o chip ({pagina.inner_text(chip)!r})")
+    pagina.click(chip)
+    pagina.fill("#grav-reuniao-projeto", "Agentes 2")
+    pagina.click(".popover >> text=Usar")
+    pagina.wait_for_timeout(100)
+    q = pedidos(pagina, "salvar-reuniao")
+    conferir(len(q) == 1 and q[0]["cliente"] == "Algar" and q[0]["projeto"] == "Agentes 2",
+             f"Usar grava pelo salvar-reuniao ({[(x.get('cliente'), x.get('projeto')) for x in q]})")
+    conferir(pagina.inner_text(chip).strip() == "Algar › Agentes 2", "e o chip se repinta sem recarregar")
+    conferir(pagina.inner_text("#titulo") == "Comunicação Beegol + App", "o título segue o mesmo")
+    # Mudar cliente e projeto… pelo ⋯ abre o mesmo popover.
+    pagina.click(MENU_DA_REUNIAO)
+    pagina.click(".menu-acoes >> text=Mudar cliente e projeto…")
+    pagina.wait_for_selector("#grav-reuniao-cliente", timeout=2000)
+    conferir(pagina.is_visible("#grav-reuniao-cliente"), "o ⋯ abre o popover do chip")
+    pagina.keyboard.press("Escape")
+    # Reunião sem vínculo.
+    pagina.click("#voltar")
+    pagina.wait_for_selector(".reuniao-linha", timeout=5000)
+    abrir_reuniao(pagina, "Reunião importada")
+    conferir(pagina.inner_text(chip).strip() == "Sem cliente", f"sem vínculo o chip diz 'Sem cliente' ({pagina.inner_text(chip)!r})")
+    pagina.click(MENU_DA_REUNIAO)
+    itens = pagina.evaluate(ITENS_DO_MENU)
+    conferir("Abrir o projeto" not in itens, f"e o ⋯ não oferece 'Abrir o projeto' ({itens})")
+
+
+def prova_apagar_pelo_menu(pagina) -> None:
+    abrir_reuniao(pagina, "Comunicação")
+    pagina.click(MENU_DA_REUNIAO)
+    pagina.click(".menu-acoes >> text=Apagar gravação…")
+    pagina.wait_for_selector("dialog[open]", timeout=2000)
+    titulo = pagina.inner_text("dialog[open] h2") if pagina.query_selector("dialog[open] h2") else pagina.inner_text("dialog[open]")
+    conferir('Apagar "Comunicação Beegol + App"' in titulo, f"a confirmação nomeia a reunião ({titulo[:60]!r})")
+    pagina.click("dialog[open] button.aa-btn-primario")
+    pagina.wait_for_selector(".reuniao-linha", timeout=5000)
+    q = pedidos(pagina, "apagar-gravacao")
+    conferir(len(q) == 1 and q[0]["gravacao"].endswith("13-59-00"), f"confirmar pede apagar-gravacao ({[x['gravacao'] for x in q]})")
+    conferir(pagina.inner_text("#titulo") == "Reuniões", "e volta para a lista")
+
+
+def prova_apagar_fora_da_busca(pagina) -> None:
+    abrir_reuniao(pagina, "Comunicação")
+    n = pagina.eval_on_selector_all(".revisao .ferramentas button",
+                                    "els => els.filter((e) => e.textContent.includes('Apagar gravação')).length")
+    conferir(n == 0, "a aba Transcrição não tem 'Apagar gravação' nas ferramentas")
+    pagina.click("#voltar")
+    pagina.wait_for_selector(".reuniao-linha", timeout=5000)
+    abrir_preparo(pagina)
+    ao_lado = pagina.eval_on_selector_all(".preparo .acoes button, #vocabulario ~ .acoes button, form .acoes button",
+                                          "els => els.filter((e) => e.textContent.includes('Apagar gravação')).length")
+    conferir(ao_lado == 0, "o preparo não tem 'Apagar gravação' ao lado de Transcrever")
+    pagina.click('#acoes-da-barra [aria-label="Mais ações da gravação"]')
+    itens = pagina.evaluate(ITENS_DO_MENU)
+    conferir(itens == ["Apagar gravação…"], f"o ⋯ da barra do preparo traz o apagar ({itens})")
 
 
 def prova_reuniao_falantes_da_ata(pagina) -> None:
@@ -610,11 +695,13 @@ def prova_barra_esvazia_no_preparo(pagina) -> None:
     # não esvazia a barra, e Falantes ficaria lá, abrindo a gaveta de nada.
     pagina.evaluate("() => { window.__config = { permitir_retranscrever: true }; }")
     abrir_reuniao(pagina, "Comunicação")
-    pagina.click(".ferramentas__perigo >> text=Transcrever de novo")
+    pagina.click(MENU_DA_REUNIAO)
+    pagina.click(".menu-acoes >> text=Transcrever de novo")
     pagina.click(".aa-btn-primario:has-text('Transcrever de novo')")
     pagina.wait_for_selector("#vocabulario", timeout=5000)
-    sobra = pagina.eval_on_selector_all("#acoes-da-barra > *", "els => els.length")
-    conferir(sobra == 0, f"no preparo, a barra do topo não tem o que era da reunião ({sobra})")
+    sobra = pagina.eval_on_selector_all("#acoes-da-barra > *", "els => els.map((e) => e.textContent.trim() || e.querySelector('button')?.getAttribute('aria-label'))")
+    conferir(sobra == ["⋯"] and pagina.query_selector("#acoes-da-barra [data-acao='falantes']") is None,
+             f"no preparo, a barra do topo só tem o ⋯ dele, sem o que era da reunião ({sobra})")
 
 
 def prova_projeto_volta_pela_barra(pagina) -> None:
@@ -1620,6 +1707,8 @@ PROVAS = [prova_projeto_volta_pela_barra, prova_grupos, prova_busca, prova_filtr
           prova_gerar_ata_na_reuniao_pedida, prova_troca_de_etapa, prova_fim_rele_o_nucleo,
           prova_teclado, prova_janela_intermediaria, prova_data_nao_rouba_o_foco,
           prova_reuniao_abas, prova_reuniao_teclado, prova_reuniao_cabecalho,
+          prova_exportar_sem_cliente_e_projeto, prova_chip_do_vinculo, prova_apagar_pelo_menu,
+          prova_apagar_fora_da_busca,
           prova_reuniao_falantes_da_ata, prova_renomear_e_trocar_de_reuniao, prova_barra_esvazia_no_preparo,
           prova_reuniao_ata, prova_ata_usa_o_tipo_do_projeto, prova_rotulo_do_tipo_de_ata,
           prova_dica_do_tocador_so_na_transcricao, prova_momentos_a_vista, prova_reuniao_gerar_ata, prova_preparo_vocabulario,

@@ -17,9 +17,13 @@
 import { telaDeRevisao, abrirPainel as abrirPainelDaRevisao } from "/revisao.js";
 import { montarAta } from "/atas.js";
 import { blocoDeNotas } from "/notas.js";
-import { duracao, quando, tituloDe, acoesDaBarra, abrirProjeto } from "/app.js";
+import { duracao, quando, tituloDe, acoesDaBarra, abrirProjeto, apagarGravacao } from "/app.js";
 import { tocadorDaReuniao, ouvir } from "/tocador.js";
 import { painelDoVideo } from "/video.js";
+import { pedir } from "/ponte.js";
+import { confirmar, avisar } from "/pecas.js";
+import { menuDeAcoes } from "/menu.js";
+import { editorDeVinculo, rotuloDoVinculo } from "/vinculo.js";
 
 /** Todas as abas que o endereço pode pedir; a de cada reunião sai daqui. */
 const TODAS = ["transcricao", "video", "ata", "notas"];
@@ -34,7 +38,7 @@ let mostrarAba = null;
  *   fora — o painel de Reuniões pede "ata" —, a aba recebe o foco: quem clicou
  *   em "Abrir a ata" chega na ata, e não no título.
  */
-export function telaDaReuniao(g, dados, { cabecalho, tela, aba = "transcricao", aoRefazer, aoApagar }) {
+export function telaDaReuniao(g, dados, { cabecalho, tela, aba = "transcricao", aoRefazer }) {
   const raiz = document.createElement("div");
   raiz.className = "reuniao-aberta";
 
@@ -90,44 +94,76 @@ export function telaDaReuniao(g, dados, { cabecalho, tela, aba = "transcricao", 
   raiz.appendChild(tocadorDaReuniao(g));
 
   tela.replaceChildren(raiz);
-  cabecalho(tituloDe(g), [
-    quando(g.nome), duracao(g.duracao_s),
-    g.cliente || g.projeto ? [g.cliente, g.projeto].filter(Boolean).join(" › ") : null,
-    g.convidados > 0 ? `${g.convidados} convidados` : null,
-  ].filter(Boolean).join(" · "), true);
-
-  // Falantes e Exportar são da reunião, e não de uma aba: nomear quem falou
-  // serve à ata e às notas também, e exportar leva a transcrição inteira.
-  // Os painéis continuam sendo da revisão (revisao.js), que é quem sabe os nomes.
-  const botaoDaBarra = (acao, rotulo, classe) => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = `aa-btn ${classe}`;
-    b.dataset.acao = acao;
-    b.textContent = rotulo;
-    b.addEventListener("click", () => abrirPainelDaRevisao(acao));
-    return b;
+  // O vínculo é um chip no subtítulo: a reunião diz de que projeto é no mesmo
+  // lugar onde diz quando foi, e trocá-lo é um clique ali.
+  let clientes = {};
+  pedir("clientes").then((c) => { clientes = c.clientes ?? {}; }).catch(() => {});
+  const chip = editorDeVinculo({
+    id: "reuniao", classe: "grav-vinculo",
+    atual: () => ({ cliente: g.cliente ?? "", projeto: g.projeto ?? "" }),
+    clientes: () => clientes,
+    aoSalvar: async (v) => {
+      try {
+        await pedir("salvar-reuniao", { gravacao: g.caminho, cliente: v.cliente, projeto: v.projeto });
+      } catch (e) {
+        await avisar(e.message, { titulo: "Não deu para mudar o projeto" });
+        return;
+      }
+      g.cliente = v.cliente || null;
+      g.projeto = v.projeto || null;
+      pintarChip();
+      barra();
+    },
+  });
+  const pintarChip = () => {
+    chip.texto.textContent = rotuloDoVinculo({ cliente: g.cliente, projeto: g.projeto });
   };
-  // O projeto da reunião, quando ela tem os dois: é por aqui que se vai das
-  // falas de hoje ao que está aberto no projeto desde a semana passada.
-  const extras = [];
-  if (g.cliente && g.projeto) {
-    const p = document.createElement("button");
-    p.type = "button";
-    p.className = "aa-btn aa-btn-texto";
-    p.textContent = "Projeto";
-    p.title = `Pendências e linha do tempo de ${g.cliente} › ${g.projeto}`;
-    p.addEventListener("click", () => abrirProjeto(g.cliente, g.projeto));
-    extras.push(p);
+  pintarChip();
+  cabecalho(tituloDe(g), [
+    quando(g.nome), duracao(g.duracao_s), chip.raiz,
+    g.convidados > 0 ? `${g.convidados} convidados` : null,
+  ], true);
+
+  // Falantes é da reunião, e não de uma aba: nomear quem falou serve à ata e às
+  // notas também. O painel continua sendo da revisão (revisao.js), que é quem
+  // sabe os nomes.
+  const botaoFalantes = document.createElement("button");
+  botaoFalantes.type = "button";
+  botaoFalantes.className = "aa-btn aa-btn-secundario";
+  botaoFalantes.dataset.acao = "falantes";
+  botaoFalantes.textContent = "Falantes";
+  botaoFalantes.addEventListener("click", () => abrirPainelDaRevisao("falantes"));
+
+  // Transcrever de novo descarta a revisão inteira e reprocessa o áudio, e o
+  // clique distraído não avisa antes: por isso a pergunta.
+  const refazer = async () => {
+    if (await confirmar("Isto descarta os nomes e as correções desta reunião.",
+                        { titulo: "Transcrever de novo?", ok: "Transcrever de novo" }))
+      aoRefazer();
+  };
+
+  // A barra se remonta por peças, porque o ⋯ muda com o vínculo ("Abrir o
+  // projeto" só existe com os dois) e a próxima tarefa põe o botão principal
+  // entre Falantes e o ⋯.
+  function barra() {
+    const itens = [
+      { rotulo: "Exportar a transcrição…", acao: () => abrirPainelDaRevisao("exportar") },
+      ...(g.cliente && g.projeto
+        ? [{ rotulo: "Abrir o projeto", acao: () => abrirProjeto(g.cliente, g.projeto) }] : []),
+      { rotulo: "Mudar cliente e projeto…",
+        acao: () => { chip.raiz.querySelector("button").focus(); chip.raiz.querySelector("button").click(); } },
+      ...(aoRefazer ? [{ rotulo: "Transcrever de novo", acao: refazer }] : []),
+      "-",
+      { rotulo: "Apagar gravação…", perigo: true, acao: () => apagarGravacao(g) },
+    ];
+    acoesDaBarra(botaoFalantes, menuDeAcoes("Mais ações da reunião", itens));
   }
-  acoesDaBarra(...extras,
-               botaoDaBarra("falantes", "Falantes", "aa-btn-secundario"),
-               botaoDaBarra("exportar", "Exportar", "aa-btn-primario"));
+  barra();
 
   const montar = {
     // A revisão recebe um cabeçalho que não faz nada: quem diz o título da
     // barra é a reunião, e não a aba.
-    transcricao: (p) => telaDeRevisao(g, dados, { cabecalho: () => {}, tela: p, aoRefazer, aoApagar }),
+    transcricao: (p) => telaDeRevisao(g, dados, { cabecalho: () => {}, tela: p }),
     video: (p) => { video = painelDoVideo(g, dados); p.appendChild(video.raiz); },
     ata: (p) => {
       // Os dois chamam a cada leitura; o estado vem antes e manda quando é rascunho.

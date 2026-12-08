@@ -80,7 +80,13 @@ function cabecalho(t, sub, comVoltar) {
   pararAudio();
   const mudou = titulo.textContent !== t;
   titulo.textContent = t;
-  subtitulo.textContent = sub ?? "";
+  // `sub` é texto, ou uma lista de partes (texto ou nó) juntadas por " · ":
+  // a reunião põe nela o chip do vínculo, que é um botão e não cabe em texto.
+  const partes = (Array.isArray(sub) ? sub : [sub]).filter(Boolean);
+  const subTexto = partes.map((p) => (typeof p === "string" ? p : p.textContent)).join(" · ");
+  const filhos = [];
+  partes.forEach((p, i) => { if (i) filhos.push(" · "); filhos.push(p); });
+  subtitulo.replaceChildren(...filhos);
   voltar.hidden = !comVoltar;
   // O rótulo e o destino se reescrevem a cada chamada, para que o "← Projetos"
   // da página do projeto não vaze para a reunião que se abre dali.
@@ -111,7 +117,7 @@ function cabecalho(t, sub, comVoltar) {
   // E o anúncio diz o ESTADO, nunca o conteúdo: o nome da tela, não o que ela
   // tem dentro. A regra vale desde já e é o que impede o painel ao vivo de um
   // dia ler a reunião inteira em voz alta, por cima da reunião (§9).
-  anunciar(sub ? `${t} — ${sub}` : t);
+  anunciar(subTexto ? `${t} — ${subTexto}` : t);
 }
 
 /**
@@ -189,38 +195,29 @@ export function telaDeLista() {
  * A confirmação nomeia a gravação e diz o que não volta. O áudio original não se
  * refaz: não há lixeira, e o gravador não guarda cópia.
  */
-export function botaoApagarGravacao(g) {
-  const b = document.createElement("button");
-  b.className = "aa-btn aa-btn-texto";
-  b.type = "button";
-  b.textContent = "Apagar gravação";
-  b.addEventListener("click", async () => {
-    const { abertas } = await noRegistro(pedir, g);
-    const doProjeto = abertas === 0 ? "" : `\nEsta reunião tem ${abertas === 1 ? "1 pendência aberta" : `${abertas} pendências abertas`} `
-      + `no projeto ${g.projeto}. Apagá-la as tira do painel.`;
-    if (!await confirmar(
-      "Isto apaga o áudio, os metadados e a transcrição desta reunião.\n"
-      + "O áudio original não pode ser recuperado." + doProjeto,
-      { titulo: `Apagar "${tituloDe(g)}"?`, ok: "Apagar" })) return;
+export async function apagarGravacao(g) {
+  const { abertas } = await noRegistro(pedir, g);
+  const doProjeto = abertas === 0 ? "" : `\nEsta reunião tem ${abertas === 1 ? "1 pendência aberta" : `${abertas} pendências abertas`} `
+    + `no projeto ${g.projeto}. Apagá-la as tira do painel.`;
+  if (!await confirmar(
+    "Isto apaga o áudio, os metadados e a transcrição desta reunião.\n"
+    + "O áudio original não pode ser recuperado." + doProjeto,
+    { titulo: `Apagar "${tituloDe(g)}"?`, ok: "Apagar" })) return;
 
-    b.disabled = true;
-    try {
-      await pedir("apagar-gravacao", { gravacao: g.caminho });
-    } catch (e) {
-      await avisar(e.message, { titulo: "Não deu para apagar" });
-      b.disabled = false;
-      return;
-    }
-    telaDeLista();
-  });
-  return b;
+  try {
+    await pedir("apagar-gravacao", { gravacao: g.caminho });
+  } catch (e) {
+    await avisar(e.message, { titulo: "Não deu para apagar" });
+    return;
+  }
+  telaDeLista();
 }
 
 // ───────────────────────────────────────────── preparar / transcrever
 
 /** O preparo mora em preparo.js; daqui ele leva a moldura e o que fazer no fim. */
 function telaDePreparo(g) {
-  return montarPreparo(g, { cabecalho, tela, navegar, aoTerminar: abrirResultado });
+  return montarPreparo(g, { cabecalho, tela, navegar, acoesDaBarra, aoTerminar: abrirResultado });
 }
 
 /** Abre a revisão do que acabou de ficar pronto, lendo o que foi salvo em disco. */
@@ -257,7 +254,6 @@ export async function abrirGravacao(g, { aba = "transcricao" } = {}) {
       telaDaReuniao(g, JSON.parse(r.transcricao), {
         cabecalho, tela, aba,
         aoRefazer: () => { g.transcrita = false; telaDePreparo(g); },
-        aoApagar: botaoApagarGravacao(g),
       });
       return;
     }
@@ -271,7 +267,7 @@ export async function abrirGravacao(g, { aba = "transcricao" } = {}) {
     return;
   }
   telaDaReuniao(g, JSON.parse(r.transcricao), {
-    cabecalho, tela, aba, aoApagar: botaoApagarGravacao(g),
+    cabecalho, tela, aba,
   });
 }
 

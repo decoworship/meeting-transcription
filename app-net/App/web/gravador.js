@@ -29,11 +29,11 @@
 // quem digita nas notas e faria o texto piscar.
 
 import { pedir, assinar } from "/ponte.js";
-import { alerta, campoComSugestoes, icone } from "/pecas.js";
+import { alerta, icone } from "/pecas.js";
 import { blocoDeNotas } from "/notas.js";
 import { painelAoVivo } from "/aovivo.js";
 import { painelDePerguntas } from "/perguntar.js";
-import { popover } from "/popover.js";
+import { editorDeVinculo, rotuloDoVinculo } from "/vinculo.js";
 import { estadoDe, ultimaGravacao } from "/reunioes-regras.js";
 import { assinarTranscricoes, emCurso } from "/transcricoes.js";
 
@@ -95,9 +95,6 @@ const SEM_LISTA = {
   token_expirado: "A autorização do calendário expirou. Reconecte em Ajustes › Gravador.",
   sem_evento: "Nenhuma reunião nas últimas 3 nem nas próximas 12 horas.",
 };
-
-const rotuloDoVinculo = (v) =>
-  v?.cliente ? [v.cliente, v.projeto].filter(Boolean).join(" › ") : "sem cliente";
 
 const el = (tag, classe, texto) => {
   const e = document.createElement(tag);
@@ -394,42 +391,24 @@ export async function telaDoGravador(ctx) {
   let clientes = {};
   pedir("clientes").then((r) => { clientes = r.clientes ?? {}; }).catch(() => {});
 
-  /** O botão "Cliente › Projeto ⌄" que abre o editor, em dois lugares. */
-  function editorDeVinculo(lugar, aoSalvar) {
-    const gatilho = el("button", "grav-vinculo");
-    gatilho.type = "button";
-    gatilho.dataset.lugar = lugar;
-    const texto = el("span", "grav-vinculo__texto");
-    gatilho.append(texto);
-    const { ancora } = popover(gatilho, "Cliente e projeto", (fechar) => {
-      const atual = lugar === "heroi" ? sugestao : vinculo;
-      const form = el("form", "grav-vinculo__form");
-      const cCliente = campoComSugestoes("Cliente", `grav-${lugar}-cliente`, Object.keys(clientes), atual?.cliente ?? "");
-      const cProjeto = campoComSugestoes("Projeto", `grav-${lugar}-projeto`, clientes[atual?.cliente] ?? [], atual?.projeto ?? "");
-      const salvar = botao("aa-btn-primario aa-btn--pequeno", "Usar");
-      salvar.type = "submit";
-      form.append(cCliente, cProjeto, salvar);
-      form.addEventListener("submit", (e) => {
-        e.preventDefault();
-        aoSalvar({
-          cliente: cCliente.querySelector("input").value.trim(),
-          projeto: cProjeto.querySelector("input").value.trim(),
-        });
-        fechar();
-      });
-      return { raiz: form, focar: () => cCliente.querySelector("input").focus() };
-    });
-    return { raiz: ancora, texto };
-  }
-
-  const vinculoHeroi = editorDeVinculo("heroi", (v) => {
-    sugestao = v.cliente ? v : null;
-    heroiDica.textContent = sugestao ? "escolhido agora" : "";
-    vinculoHeroi.texto.textContent = rotuloDoVinculo(sugestao);
+  // O botão "Cliente › Projeto ⌄" mora em dois lugares: o herói edita a
+  // sugestão, e a faixa, o vínculo da gravação que corre.
+  const vinculoHeroi = editorDeVinculo({
+    id: "heroi", classe: "grav-vinculo",
+    atual: () => sugestao, clientes: () => clientes,
+    aoSalvar: (v) => {
+      sugestao = v.cliente ? v : null;
+      heroiDica.textContent = sugestao ? "escolhido agora" : "";
+      vinculoHeroi.texto.textContent = rotuloDoVinculo(sugestao);
+    },
   });
   heroiVinculo.append(vinculoHeroi.raiz, heroiDica);
 
-  const vinculoFaixa = editorDeVinculo("faixa", (v) => salvarVinculo(v));
+  const vinculoFaixa = editorDeVinculo({
+    id: "faixa", classe: "grav-vinculo",
+    atual: () => vinculo, clientes: () => clientes,
+    aoSalvar: (v) => salvarVinculo(v),
+  });
   faixaLinha.append(vinculoFaixa.raiz, faixaConvidados);
 
   let vinculoDe = null;
