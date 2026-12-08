@@ -1922,8 +1922,6 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
   align-items: end;
 }
 
-.projeto { border-top: 1px solid var(--cor-borda); }
-
 /* O topo é um botão que ocupa a linha toda, e as ações ficam ao lado dele —
  * fora, porque botão dentro de botão é HTML inválido. */
 .projeto__linha { display: grid; grid-template-columns: 1fr auto; align-items: center; }
@@ -3037,7 +3035,6 @@ textarea.modelos-ata__texto {
 .projetos__vazio, .projetos__dica { margin: 0; font-size: var(--texto-pequeno); color: var(--cor-texto-suave); }
 
 .projeto { display: grid; gap: var(--espaco-4); max-width: 880px; }
-.projeto__volta { justify-self: start; padding-left: 0; }
 .projeto__perdidas { margin: var(--espaco-2) 0 0; padding-left: var(--espaco-4); }
 .projeto__series { display: flex; flex-wrap: wrap; gap: var(--espaco-2); align-items: center; }
 .projeto__series-rotulo { font-size: var(--texto-pequeno); color: var(--cor-texto-suave); }

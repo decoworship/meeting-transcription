@@ -92,6 +92,10 @@ PONTE_FALSA = r"""
       case "reuniao": return window.__vinculo ?? { cliente: "", projeto: "" };
       case "legenda-gravada": return { legenda_gravada: [] };
       case "clientes": return { clientes: {} };
+      // Um projeto sem nada ainda: o bastante para a página desenhar e a prova
+      // olhar a barra.
+      case "projeto": return { painel: { itens: [], series: [], perdidas: [], nao_conferidas: [], vai_ate: null },
+                               estado_proposto: null };
       // Por projeto quando a prova pede (window.__prefsPorProjeto), senão o
       // valor único de sempre — as provas antigas não sabem de projeto.
       case "prefs": return { prefs: window.__prefsPorProjeto
@@ -611,6 +615,26 @@ def prova_barra_esvazia_no_preparo(pagina) -> None:
     pagina.wait_for_selector("#vocabulario", timeout=5000)
     sobra = pagina.eval_on_selector_all("#acoes-da-barra > *", "els => els.length")
     conferir(sobra == 0, f"no preparo, a barra do topo não tem o que era da reunião ({sobra})")
+
+
+def prova_projeto_volta_pela_barra(pagina) -> None:
+    # O voltar da página do projeto mora na barra, como o da reunião: um jeito
+    # só, e o rótulo dele diz para onde leva.
+    pagina.evaluate("() => { location.hash = 'projeto=Algar/Agentes'; location.reload(); }")
+    pagina.wait_for_selector(".projeto", timeout=5000)
+    conferir(pagina.is_visible("#voltar") and pagina.inner_text("#voltar") == "← Projetos",
+             f"na página do projeto o #voltar diz '← Projetos' ({pagina.inner_text('#voltar')!r})")
+    conferir(pagina.query_selector(".projeto__volta") is None, "a página não desenha um voltar próprio")
+    pagina.click("#voltar")
+    pagina.wait_for_selector(".projetos", timeout=5000)
+    conferir(pagina.inner_text("#titulo") == "Projetos", "o #voltar leva à lista de Projetos")
+    pagina.click("#ir-reunioes")
+    pagina.wait_for_selector(".reuniao-linha", timeout=5000)
+    abrir_reuniao(pagina, "Comunicação")
+    conferir(pagina.inner_text("#voltar") == "← Reuniões", "na reunião o #voltar volta a dizer '← Reuniões'")
+    pagina.click("#voltar")
+    pagina.wait_for_selector(".reuniao-linha", timeout=5000)
+    conferir(pagina.inner_text("#titulo") == "Reuniões", "o #voltar da reunião leva a Reuniões")
 
 
 def abrir_preparo(pagina) -> None:
@@ -1589,7 +1613,7 @@ def prova_semana_nao_cobre_os_filtros(pagina) -> None:
 prova_semana_nao_cobre_os_filtros.janela = (945, 610)
 
 
-PROVAS = [prova_grupos, prova_busca, prova_filtros, prova_filtro_de_data, prova_calendario, prova_calendario_cabe_na_janela,
+PROVAS = [prova_projeto_volta_pela_barra, prova_grupos, prova_busca, prova_filtros, prova_filtro_de_data, prova_calendario, prova_calendario_cabe_na_janela,
           prova_calendario_atravessa_o_mes, prova_calendario_sobrevive_a_tarefa,
           prova_sem_resultado, prova_criterios_sobrevivem,
           prova_painel, prova_transcricao_em_curso, prova_janela_estreita, prova_ata_na_reuniao_pedida,

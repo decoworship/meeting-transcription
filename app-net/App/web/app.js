@@ -15,6 +15,8 @@ const tela = document.getElementById("tela");
 const titulo = document.getElementById("titulo");
 const subtitulo = document.getElementById("subtitulo");
 const voltar = document.getElementById("voltar");
+// Para onde o voltar da barra leva agora; o cabecalho() o reescreve a cada tela.
+let irParaVoltar = () => {};
 const acoes = document.getElementById("acoes-da-barra");
 
 // A altura da barra do topo, medida — e não chutada no CSS. Quatro blocos
@@ -73,11 +75,17 @@ function navegar() {
  * áudio (ver <code>pararAudio</code> em pecas.js).
  */
 function cabecalho(t, sub, comVoltar) {
+  // `comVoltar` é false/omitido (sem botão), true ("← Reuniões") ou
+  // { rotulo, ir }: a tela que não é filha da lista diz para onde volta.
   pararAudio();
   const mudou = titulo.textContent !== t;
   titulo.textContent = t;
   subtitulo.textContent = sub ?? "";
   voltar.hidden = !comVoltar;
+  // O rótulo e o destino se reescrevem a cada chamada, para que o "← Projetos"
+  // da página do projeto não vaze para a reunião que se abre dali.
+  voltar.textContent = comVoltar?.rotulo ?? "← Reuniões";
+  irParaVoltar = comVoltar?.ir ?? (() => telaDeLista());
 
   // **O foco vai para o título, e é a metade do FE-3 que faltava.** Trocar o
   // <h1> não é trocar de tela para quem navega por teclado ou lê por leitor de
@@ -329,7 +337,7 @@ document.getElementById("ir-gravador").addEventListener("click", abrirGravador);
 
 document.getElementById("ir-reunioes").addEventListener("click", telaDeLista);
 document.getElementById("ir-projetos").addEventListener("click", () => abrirProjetos());
-voltar.addEventListener("click", telaDeLista);
+voltar.addEventListener("click", () => irParaVoltar());
 
 for (const b of document.querySelectorAll("[data-fechar]"))
   b.addEventListener("click", fecharGavetas);

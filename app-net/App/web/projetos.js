@@ -89,7 +89,10 @@ export async function telaDeProjetos({ cabecalho, tela, abrirProjeto }) {
  * foi cobrado, o que revisou ou fechou, com a fala e *Ouvir*.
  */
 export async function telaDoProjeto(cliente, projeto, { cabecalho, tela, voltarAosProjetos, abrirGravacao, briefing: aviso = null }) {
-  cabecalho(`${cliente} › ${projeto}`, "carregando…");
+  // O voltar mora na barra, como o da reunião: um jeito só, com o rótulo dizendo
+  // para onde leva.
+  const voltarDaBarra = { rotulo: "← Projetos", ir: voltarAosProjetos };
+  cabecalho(`${cliente} › ${projeto}`, "carregando…", voltarDaBarra);
   let painel, gravacoes, proposto;
   try {
     [{ painel, estado_proposto: proposto }, { gravacoes }] = await Promise.all([
@@ -599,9 +602,8 @@ export async function telaDoProjeto(cliente, projeto, { cabecalho, tela, voltarA
   }
 
   function desenhar() {
-    cabecalho(`${cliente} › ${projeto}`, subtitulo());
+    cabecalho(`${cliente} › ${projeto}`, subtitulo(), voltarDaBarra);
     const raiz = el("div", "projeto");
-    raiz.appendChild(botao("← Projetos", "aa-btn-texto projeto__volta", voltarAosProjetos));
     if (erro) raiz.appendChild(alerta(erro, "erro"));
     if (avisoDoPainel(painel)) raiz.appendChild(alerta(avisoDoPainel(painel), "atencao"));
     if (painel.perdidas.length > 0) {
