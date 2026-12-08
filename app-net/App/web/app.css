@@ -203,10 +203,10 @@ html {
   z-index: var(--z-suspenso);
   display: grid;
   grid-template-columns: auto 1fr auto auto;
-  grid-template-areas: "voltar titulo chip acoes" "voltar sub chip acoes";
+  grid-template-areas: "voltar titulo chip acoes" "voltar sub chip acoes" "abas abas abas abas";
   align-items: center;
   gap: 0 var(--espaco-4);
-  padding: var(--espaco-4) var(--espaco-6);
+  padding: var(--espaco-3) var(--espaco-6);
   background: var(--cor-superficie);
   border-bottom: 1px solid var(--cor-borda);
 }
@@ -218,6 +218,12 @@ html {
   font-family: var(--fonte-display);
   font-size: var(--texto-titulo-g);
   margin: 0;
+  /* Uma linha em toda tela: um título de 90 caracteres não pode empurrar o
+   * conteúdo para baixo. min-width:0 deixa a coluna 1fr encolher. */
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .barra__sub {
@@ -237,11 +243,15 @@ html {
 }
 .barra__acoes:empty { display: none; }
 
+/* A linha das abas ocupa a largura toda, também no corte de 899 px. */
+.barra__abas { grid-area: abas; }
+.barra__abas:empty { display: none; }
+
 /* Sem largura, as ações descem para uma linha própria, em vez de espremer o
  * título. A barra muda de altura, e os blocos que grudam abaixo dela seguem —
  * a altura é medida (app.js). */
 @media (max-width: 899px) {
-  .barra { grid-template-columns: auto 1fr; grid-template-areas: "voltar titulo" "voltar sub" "chip chip" "acoes acoes"; }
+  .barra { grid-template-columns: auto 1fr; grid-template-areas: "voltar titulo" "voltar sub" "chip chip" "acoes acoes" "abas abas"; }
   .chip-gravando { justify-self: start; margin-top: var(--espaco-2); }
   .barra__acoes { justify-content: flex-start; margin-top: var(--espaco-2); }
 }
@@ -924,7 +934,7 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 .aa-pagina:has(> .reuniao-aberta) {
   box-sizing: border-box;
   width: 100%;
-  padding-top: var(--espaco-5);
+  padding-top: var(--espaco-3);
   padding-bottom: 0;
 }
 
@@ -939,7 +949,7 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
  * altura mínima, a coluna encolhe até o conteúdo e o tocador flutua logo
  * abaixo do último trecho, longe do pé. A conta desconta a barra do topo (a
  * mesma --altura-da-barra que .reuniao-aberta__abas usa) e o respiro do topo
- * da .aa-pagina desta tela (--espaco-5 — ver .aa-pagina:has(> .reuniao-aberta)
+ * da .aa-pagina desta tela (--espaco-3 — ver .aa-pagina:has(> .reuniao-aberta)
  * mais abaixo, que também zera o respiro de baixo pelo mesmo motivo). Numa
  * reunião comprida o painel da aba cresce além disso, a coluna passa da
  * altura mínima, e quem rola é o .conteudo — o tocador continua grudado por
@@ -948,32 +958,25 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
   display: flex;
   flex-direction: column;
   gap: var(--espaco-4);
-  --altura-das-abas: 2.5rem;
-  min-height: calc(100vh - var(--altura-da-barra) - var(--espaco-5));
+  min-height: calc(100vh - var(--altura-da-barra) - var(--espaco-3));
 }
 
 /* O painel da aba aberta cresce para ocupar o que sobra da coluna — é o que
- * empurra o tocador até o fim mesmo quando o conteúdo é curto. As abas têm
- * altura fixa (--altura-das-abas) e por isso não crescem; o tocador também não
- * cresce, só gruda embaixo. */
+ * empurra o tocador até o fim mesmo quando o conteúdo é curto. As abas ficam
+ * na barra do topo; o tocador não cresce, só gruda embaixo. */
 .reuniao-aberta__painel { flex: 1 1 auto; }
 
-/* As abas grudam abaixo da barra do topo, como as de Ajustes: no minuto 50 de
- * uma reunião de duas horas, anotar ou conferir a ata não pode custar rolar até
- * o topo. A altura é fixa porque a barra da revisão gruda logo abaixo delas —
- * são dois sticky irmãos, e sem a conta um cobre o outro (ver .controles). */
+/* As abas moram na barra do topo (reuniao.js › abasDaBarra), numa linha sob o
+ * título: no minuto 50 de uma reunião de duas horas, anotar ou conferir a ata
+ * não custa rolar até o topo, e a janela de 945×610 ganha ~40 px que eram de
+ * uma segunda faixa pegajosa. Sem o respiro de baixo da barra, o fio da aba
+ * escolhida (margin-bottom: -1px) assenta sobre o filete da própria barra. */
 .reuniao-aberta__abas {
   display: flex;
   gap: var(--espaco-5);
-  border-bottom: 1px solid var(--cor-borda);
-  position: sticky;
-  top: var(--altura-da-barra);
-  z-index: calc(var(--z-suspenso) - 1);
-  box-sizing: border-box;
-  height: var(--altura-das-abas);
-  background: var(--cor-fundo);
 }
-.reuniao-aberta .controles { top: calc(var(--altura-da-barra) + var(--altura-das-abas)); }
+.barra:has(.barra__abas:not(:empty)) { padding-bottom: 0; }
+.reuniao-aberta .controles { top: var(--altura-da-barra); }
 
 .reuniao-aberta__aba {
   display: inline-flex;
@@ -1042,7 +1045,7 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
   border-radius: var(--raio-m, 8px);
   overflow: hidden;
   aspect-ratio: 16 / 9;
-  max-height: calc(100vh - var(--altura-da-barra) - var(--altura-das-abas) - 9rem);
+  max-height: calc(100vh - var(--altura-da-barra) - 9rem);
   margin-inline: auto;
   width: 100%;
   --legenda: 1.15rem;
@@ -2930,7 +2933,6 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
  * sozinho (estilos.css). Fica no fim de propósito: vence as regras de cada
  * componente acima sem mexer nelas. */
 .barra,
-.reuniao-aberta__abas,
 .popover,
 .semana__detalhe .reunioes__painel,
 .tocador,
@@ -2940,7 +2942,7 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
   -webkit-backdrop-filter: var(--camada-filtro);
   backdrop-filter: var(--camada-filtro);
 }
-.barra, .reuniao-aberta__abas { border-bottom-color: var(--cor-borda-camada); }
+.barra { border-bottom-color: var(--cor-borda-camada); }
 .tocador { border-top-color: var(--cor-borda-camada); }
 .popover, .semana__detalhe .reunioes__painel, .modal { border-color: var(--cor-borda-camada); }
 .gaveta { border-left-color: var(--cor-borda-camada); }

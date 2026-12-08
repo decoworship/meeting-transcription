@@ -17,7 +17,7 @@
 import { telaDeRevisao, abrirPainel as abrirPainelDaRevisao } from "/revisao.js";
 import { montarAta, copiarAta } from "/atas.js";
 import { blocoDeNotas } from "/notas.js";
-import { duracao, quando, tituloDe, acoesDaBarra, abrirProjeto, apagarGravacao } from "/app.js";
+import { duracao, quando, tituloDe, acoesDaBarra, abasDaBarra, abrirProjeto, apagarGravacao } from "/app.js";
 import { tocadorDaReuniao, ouvir } from "/tocador.js";
 import { painelDoVideo } from "/video.js";
 import { pedir } from "/ponte.js";
@@ -53,7 +53,9 @@ export function telaDaReuniao(g, dados, { cabecalho, tela, aba = "transcricao", 
   lista.className = "reuniao-aberta__abas";
   lista.setAttribute("role", "tablist");
   lista.setAttribute("aria-label", "Partes da reunião");
-  raiz.appendChild(lista);
+  // O tablist mora na barra do topo, e não na reunião: é o que devolve ~40 px à
+  // transcrição em 945×610. Os painéis continuam aqui dentro.
+  abasDaBarra(lista);
 
   const rotulos = {
     transcricao: ["Transcrição", null],

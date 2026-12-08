@@ -484,11 +484,11 @@ def abrir_reuniao(pagina, inicio: str) -> None:
     """Abre a reunião cuja linha começa por `inicio`, pelo duplo clique da lista."""
     linha_por_titulo(pagina, inicio)
     pagina.evaluate("() => window.__linha.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))")
-    pagina.wait_for_selector(".reuniao-aberta [role='tab']", timeout=5000)
+    pagina.wait_for_selector(".barra [role='tab']", timeout=5000)
 
 
 ABA_ESCOLHIDA = """() => {
-  const a = document.querySelector(".reuniao-aberta [role='tab'][aria-selected='true']");
+  const a = document.querySelector(".barra [role='tab'][aria-selected='true']");
   return a ? a.dataset.aba : null;
 }"""
 
@@ -505,7 +505,7 @@ def prova_ata_na_reuniao_pedida(pagina) -> None:
     linha_por_titulo(pagina, "Comunicação")
     pagina.evaluate("() => window.__linha.click()")
     pagina.click(".reunioes__painel [data-acao='abrir-ata']")
-    pagina.wait_for_selector(".reuniao-aberta [role='tab']", timeout=5000)
+    pagina.wait_for_selector(".barra [role='tab']", timeout=5000)
     conferir(pagina.evaluate(ABA_ESCOLHIDA) == "ata", "'Abrir a ata' abre a reunião na aba Ata")
     foco = pagina.evaluate("() => document.activeElement && document.activeElement.dataset.aba")
     conferir(foco == "ata", f"com o foco na aba, e não num botão que um Enter dispararia ({foco!r})")
@@ -527,26 +527,27 @@ def prova_gerar_ata_na_reuniao_pedida(pagina) -> None:
 
 def prova_reuniao_abas(pagina) -> None:
     abrir_reuniao(pagina, "Comunicação")
-    abas = pagina.eval_on_selector_all(".reuniao-aberta [role='tab']", "els => els.map((e) => e.dataset.aba)")
+    abas = pagina.eval_on_selector_all(".barra [role='tab']", "els => els.map((e) => e.dataset.aba)")
     conferir(abas == ["transcricao", "ata", "notas"], f"a reunião tem as três abas ({abas})")
     conferir(pagina.evaluate(ABA_ESCOLHIDA) == "transcricao", "e abre na Transcrição")
     conferir(pagina.is_visible(".revisao"), "que é a revisão de sempre")
     em_cima = pagina.evaluate("""() => {
         const abas = document.querySelector("[role='tablist']").getBoundingClientRect();
         const painel = document.querySelector("#painel-transcricao").getBoundingClientRect();
-        return abas.bottom <= painel.top + 1 && painel.width >= abas.width - 1;
+        const barra = document.querySelector(".barra").getBoundingClientRect();
+        return abas.bottom <= painel.top + 1 && abas.top >= barra.top && abas.bottom <= barra.bottom + 1;
     }""")
-    conferir(em_cima, "as abas ficam em cima do conteúdo, e o conteúdo tem a largura delas")
+    conferir(em_cima, "as abas ficam na barra, em cima do conteúdo")
     conferir(pagina.text_content("#titulo") == "Comunicação Beegol + App", "a barra do topo diz a reunião")
     # A revisão não se remonta ao trocar de aba: ela guarda na memória nomes de
     # falante e edições que gravam com atraso.
     pagina.fill(".revisao input[type='search']", "começar")
     pagina.evaluate("() => { window.__revisao = document.querySelector('.revisao'); }")
-    pagina.click(".reuniao-aberta [data-aba='notas']")
+    pagina.click(".barra [data-aba='notas']")
     conferir(pagina.evaluate(ABA_ESCOLHIDA) == "notas", "clicar em Notas troca de aba")
     conferir(pagina.is_visible("#painel-notas .notas"), "e mostra o bloco de notas")
     conferir(not pagina.is_visible(".revisao"), "a revisão fica escondida")
-    pagina.click(".reuniao-aberta [data-aba='transcricao']")
+    pagina.click(".barra [data-aba='transcricao']")
     conferir(pagina.evaluate("() => window.__revisao === document.querySelector('.revisao') "
                              "&& window.__revisao.isConnected"),
              "voltar à Transcrição traz a MESMA revisão, sem remontar")
@@ -558,7 +559,7 @@ def prova_reuniao_abas(pagina) -> None:
 
 def prova_reuniao_teclado(pagina) -> None:
     abrir_reuniao(pagina, "Comunicação")
-    pagina.focus(".reuniao-aberta [data-aba='transcricao']")
+    pagina.focus(".barra [data-aba='transcricao']")
     pagina.keyboard.press("ArrowRight")
     conferir(pagina.evaluate(ABA_ESCOLHIDA) == "ata", "a seta para a direita vai à próxima aba")
     conferir(pagina.evaluate("() => document.activeElement.dataset.aba") == "ata", "e leva o foco junto")
@@ -566,7 +567,7 @@ def prova_reuniao_teclado(pagina) -> None:
     conferir(pagina.evaluate(ABA_ESCOLHIDA) == "notas", "End vai à última")
     pagina.keyboard.press("ArrowRight")
     conferir(pagina.evaluate(ABA_ESCOLHIDA) == "transcricao", "e a seta dá a volta")
-    paradas = pagina.eval_on_selector_all(".reuniao-aberta [role='tab']",
+    paradas = pagina.eval_on_selector_all(".barra [role='tab']",
                                           "els => els.filter((e) => e.tabIndex === 0).length")
     conferir(paradas == 1, f"as abas são uma parada de Tab só ({paradas})")
 
@@ -578,6 +579,34 @@ ITENS_DO_MENU = """() => [...document.querySelectorAll('.popover .menu-acoes > *
 
 def pedidos(pagina, op: str) -> list:
     return pagina.evaluate("(op) => window.__pedidos.filter((q) => q.op === op)", op)
+
+
+def prova_reuniao_cabe_em_945(pagina) -> None:
+    abrir_reuniao(pagina, "Comunicação")
+    pagina.evaluate("() => { document.getElementById('titulo').textContent = 'A' + ' reunião de título muito longo'.repeat(3); }")
+    t = pagina.evaluate("""() => {
+        const el = document.getElementById('titulo');
+        const cs = getComputedStyle(el);
+        return { alto: el.offsetHeight, linha: parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2,
+                 largo: el.scrollWidth, visivel: el.clientWidth };
+    }""")
+    conferir(t["alto"] <= 1.6 * t["linha"] and t["largo"] > t["visivel"],
+             f"o título tem uma linha só, com reticência ({t})")
+    conferir(pagina.evaluate("() => !!document.querySelector('.barra [role=\"tablist\"]')"),
+             "o tablist mora dentro da barra")
+    livre = pagina.evaluate("""() => {
+        const b = (s) => document.querySelector(s).getBoundingClientRect();
+        return innerHeight - Math.max(b('.barra').bottom, b('.reuniao-aberta .controles').bottom) - b('.tocador').height;
+    }""")
+    print(f"      área livre medida em 945x610: {livre:.0f} px")
+    print("      barra:", pagina.evaluate("""() => { const b=(s)=>Math.round(document.querySelector(s).getBoundingClientRect().height);
+      return {barra:b('.barra'), titulo:b('#titulo'), sub:b('#subtitulo'), chip:b('#subtitulo button'), abas:b('.barra__abas'), controles:b('.reuniao-aberta .controles'), tocador:b('.tocador')}}"""))
+    conferir(livre >= 380, f"a área livre da transcrição é de ao menos 380 px ({livre:.0f} px)")
+    botoes = pagina.eval_on_selector_all("#acoes-da-barra > *", "els => els.map((e) => e.getBoundingClientRect().right)")
+    conferir(len(botoes) == 3 and all(r <= 945 for r in botoes), f"os botões da barra estão inteiros na tela ({botoes})")
+
+
+prova_reuniao_cabe_em_945.janela = (945, 610)
 
 
 def prova_reuniao_cabecalho(pagina) -> None:
@@ -899,7 +928,7 @@ def prova_ata_usa_o_tipo_do_projeto(pagina) -> None:
         : null;
     }""")
     abrir_reuniao(pagina, "Comunicação")
-    pagina.click(".reuniao-aberta [data-aba='ata']")
+    pagina.click(".barra [data-aba='ata']")
     pagina.wait_for_selector("#painel-ata .ata__texto", timeout=5000)
     pagina.wait_for_timeout(100)
     tipo = pagina.eval_on_selector("#painel-ata .ata__tipo select", "s => s.value")
@@ -907,7 +936,7 @@ def prova_ata_usa_o_tipo_do_projeto(pagina) -> None:
     pagina.click("#ir-reunioes")
     pagina.wait_for_selector(".reuniao-linha", timeout=5000)
     abrir_reuniao(pagina, "Sherlock")
-    pagina.click(".reuniao-aberta [data-aba='ata']")
+    pagina.click(".barra [data-aba='ata']")
     pagina.wait_for_selector("#painel-ata .ata__tipo select", timeout=5000)
     pagina.wait_for_timeout(100)
     tipo = pagina.eval_on_selector("#painel-ata .ata__tipo select", "s => s.value")
@@ -919,7 +948,7 @@ def prova_rotulo_do_tipo_de_ata(pagina) -> None:
     # tipo é o da próxima geração; sem ata, é o tipo da que vai ser escrita.
     rotulo = "() => document.querySelector('#painel-ata .ata__tipo > span').textContent"
     abrir_reuniao(pagina, "Sherlock")
-    pagina.click(".reuniao-aberta [data-aba='ata']")
+    pagina.click(".barra [data-aba='ata']")
     pagina.wait_for_selector("#painel-ata [data-acao='ata']", timeout=5000)
     pagina.wait_for_timeout(100)
     conferir(pagina.text_content("#painel-ata [data-acao='ata']") == "Gerar ata", "a reunião de prova está sem ata")
@@ -927,7 +956,7 @@ def prova_rotulo_do_tipo_de_ata(pagina) -> None:
     pagina.click("#ir-reunioes")
     pagina.wait_for_selector(".reuniao-linha", timeout=5000)
     abrir_reuniao(pagina, "Comunicação")
-    pagina.click(".reuniao-aberta [data-aba='ata']")
+    pagina.click(".barra [data-aba='ata']")
     pagina.wait_for_selector("#painel-ata .ata__texto", timeout=5000)
     conferir(pagina.evaluate(rotulo) == "Para a próxima geração",
              f"com ata o campo é 'Para a próxima geração' ({pagina.evaluate(rotulo)!r})")
@@ -937,16 +966,16 @@ def prova_dica_do_tocador_so_na_transcricao(pagina) -> None:
     abrir_reuniao(pagina, "Comunicação")
     conferir(pagina.is_visible(".tocador__dica"), "na Transcrição a dica do tocador aparece")
     for aba in ("ata", "notas"):
-        pagina.click(f".reuniao-aberta [data-aba='{aba}']")
+        pagina.click(f".barra [data-aba='{aba}']")
         conferir(not pagina.is_visible(".tocador__dica"), f"na aba {aba} ela some")
-    pagina.click(".reuniao-aberta [data-aba='transcricao']")
+    pagina.click(".barra [data-aba='transcricao']")
     conferir(pagina.is_visible(".tocador__dica"), "e volta com a Transcrição")
 
 
 def prova_momentos_a_vista(pagina) -> None:
     pagina.evaluate("() => { window.__notas = 'abertura\\n[00:12:40] primeiro ponto\\n[00:20:05] segundo ponto'; }")
     abrir_reuniao(pagina, "Comunicação")
-    pagina.click(".reuniao-aberta [data-aba='notas']")
+    pagina.click(".barra [data-aba='notas']")
     pagina.wait_for_selector("#painel-notas .notas__momento", timeout=5000)
     topo = pagina.eval_on_selector("#painel-notas .notas__momento", "e => e.getBoundingClientRect().top")
     conferir(topo < 610, f"na janela padrão o primeiro momento está à vista, sem rolar (top {topo:.0f} px)")
@@ -962,7 +991,7 @@ def prova_reuniao_ata(pagina) -> None:
     abrir_reuniao(pagina, "Comunicação")
     largura = "() => Math.round(document.querySelector('.reuniao-aberta').getBoundingClientRect().width)"
     na_transcricao = pagina.evaluate(largura)
-    pagina.click(".reuniao-aberta [data-aba='ata']")
+    pagina.click(".barra [data-aba='ata']")
     pagina.wait_for_selector("#painel-ata .ata__texto", timeout=5000)
     na_ata = pagina.evaluate(largura)
     conferir(na_ata == na_transcricao,
@@ -980,19 +1009,19 @@ def prova_reuniao_ata(pagina) -> None:
 def prova_reuniao_gerar_ata(pagina) -> None:
     # Gerar na aba, sair dela no meio, e a ata chegar mesmo assim.
     abrir_reuniao(pagina, "Sherlock")
-    pagina.click(".reuniao-aberta [data-aba='ata']")
+    pagina.click(".barra [data-aba='ata']")
     pagina.wait_for_selector("#painel-ata [data-acao='ata']", timeout=5000)
     caminho = pagina.evaluate("() => document.querySelector('#painel-ata .ata').dataset.gravacao")
     pagina.click("#painel-ata [data-acao='ata']")
     pagina.evaluate(TAREFA_EM_CURSO, [caminho, "ata", "lendo"])
     pagina.wait_for_timeout(50)
     conferir(pagina.is_visible("#painel-ata .aa-progresso"), "gerar mostra o andamento na aba")
-    pagina.click(".reuniao-aberta [data-aba='notas']")
+    pagina.click(".barra [data-aba='notas']")
     pagina.evaluate("(c) => { window.__atas[c] = '# Ata\\n\\n## Resumo\\n\\nO NOC assume o sábado.\\n\\n"
                     "## Pendências\\n\\n- [ ] Escalar o sábado — **Dimi** — sexta\\n'; }", caminho)
     pagina.evaluate(FIM_DE_TAREFA, [caminho, "ata"])
     pagina.wait_for_timeout(80)
-    pagina.click(".reuniao-aberta [data-aba='ata']")
+    pagina.click(".barra [data-aba='ata']")
     pagina.wait_for_selector("#painel-ata .ata__texto", timeout=5000)
     conferir("NOC assume" in pagina.text_content("#painel-ata .ata__texto"),
              "a ata que terminou com a aba escondida está lá quando se volta")
@@ -1109,12 +1138,11 @@ def prova_reuniao_rolagem(pagina) -> None:
     # que mostra, e um sticky que gruda na altura errada desliza para trás dela.
     encaixe = pagina.evaluate("""() => {
         const b = (s) => document.querySelector(s).getBoundingClientRect();
-        return [b('.barra').bottom, b('.reuniao-aberta__abas').top,
-                b('.reuniao-aberta__abas').bottom, b('.revisao .controles').top];
+        return [b('.barra').bottom, b('.revisao .controles').top];
     }""")
     # Meio pixel: uma fresta de 1 px já deixa o texto rolado aparecer entre os dois.
-    conferir(abs(encaixe[0] - encaixe[1]) < 0.5 and abs(encaixe[2] - encaixe[3]) < 0.5,
-             f"as abas encostam na barra do topo, e a barra da revisão nas abas ({encaixe})")
+    conferir(abs(encaixe[0] - encaixe[1]) < 0.5,
+             f"a barra da revisão encosta na barra do topo, que leva as abas ({encaixe})")
     pagina.click("#aba-notas")
     pagina.click("#aba-transcricao")
     pagina.wait_for_timeout(50)
@@ -1162,7 +1190,7 @@ def prova_tocador(pagina) -> None:
     conferir(pagina.evaluate("() => document.getElementById('audio').currentTime") == 900,
              "arrastar a posição leva o áudio para lá")
     conferir(pagina.evaluate(TOCADOR)["tempo"] == "15:00 / 30:00", "e o tempo acompanha")
-    pagina.click(".reuniao-aberta [data-aba='notas']")
+    pagina.click(".barra [data-aba='notas']")
     conferir(pagina.is_visible(".reuniao-aberta .tocador"), "o tocador continua na aba Notas")
 
     # Numa reunião comprida a coluna passa da altura mínima e quem rola é o
@@ -1217,7 +1245,7 @@ def prova_ata_so_acompanha_a_ata(pagina) -> None:
 def prova_notas_tocam(pagina) -> None:
     pagina.evaluate("() => { window.__notas = 'abertura\\n[00:00:04] Carol começa\\nsem tempo'; }")
     abrir_reuniao(pagina, "Comunicação")
-    pagina.click(".reuniao-aberta [data-aba='notas']")
+    pagina.click(".barra [data-aba='notas']")
     pagina.wait_for_selector("#painel-notas .notas__momento", timeout=5000)
     momentos = pagina.eval_on_selector_all("#painel-notas .notas__momento", "els => els.map((e) => e.textContent)")
     conferir(momentos == ["00:00:04 Carol começa"], f"cada linha com tempo vira um botão ({momentos})")
@@ -1257,7 +1285,7 @@ def prova_endereco_de_atas(pagina) -> None:
 def prova_reuniao_pelo_endereco(pagina) -> None:
     # O --tela do app (e as fotos de documentação) abrem uma reunião numa aba.
     pagina.evaluate("() => { location.hash = 'revisao=4&notas'; location.reload(); }")
-    pagina.wait_for_selector(".reuniao-aberta [role='tab']", timeout=5000)
+    pagina.wait_for_selector(".barra [role='tab']", timeout=5000)
     conferir(pagina.evaluate(ABA_ESCOLHIDA) == "notas", "'#revisao=4&notas' abre a reunião na aba Notas")
 
 
@@ -1441,7 +1469,7 @@ def prova_semana_abre_e_volta(pagina) -> None:
     antes = pagina.text_content(".semana-nav__escolher").strip()
     # Sete dias atrás é sempre a semana anterior; seis, no domingo, ainda é esta.
     pagina.dblclick(".semana__cartao >> text=Agente de Crédito — kickoff")
-    pagina.wait_for_selector(".reuniao-aberta [role='tab']", timeout=5000)
+    pagina.wait_for_selector(".barra [role='tab']", timeout=5000)
     conferir(True, "o duplo clique no cartão abre a reunião, como na lista")
     pagina.click("#voltar")
     pagina.wait_for_selector(".semana .semana__dia", timeout=5000)
@@ -1567,7 +1595,7 @@ def prova_semana_clique_mostra_o_resumo(pagina) -> None:
     conferir(not pagina.is_visible(".semana__detalhe"), "o ✕ também fecha")
     pagina.focus(".semana__cartao >> nth=0")
     pagina.keyboard.press("Enter")
-    pagina.wait_for_selector(".reuniao-aberta [role='tab']", timeout=5000)
+    pagina.wait_for_selector(".barra [role='tab']", timeout=5000)
     conferir(True, "Enter no cartão abre a reunião, como na lista")
 
 
@@ -1692,7 +1720,7 @@ def prova_semana_barra_troca_de_tela(pagina) -> None:
         "([x, y]) => document.elementFromPoint(x, y)?.closest('.semana__cartao') != null", centro)
     conferir(no_ponto, "um clique no cartão não o esconde atrás do painel que acabou de abrir")
     pagina.dblclick(cartao)
-    pagina.wait_for_selector(".reuniao-aberta [role='tab']", timeout=5000)
+    pagina.wait_for_selector(".barra [role='tab']", timeout=5000)
     conferir(pagina.locator(".barra .semana-nav, .barra [data-vista]").count() == 0,
              "na reunião aberta, a barra não mostra a navegação da semana")
     pagina.click("#ir-reunioes")
@@ -1784,7 +1812,7 @@ def prova_semana_nao_cobre_os_filtros(pagina) -> None:
 prova_semana_nao_cobre_os_filtros.janela = (945, 610)
 
 
-PROVAS = [prova_proximo_passo_na_reuniao, prova_principal_nao_refaz_ata_de_fora, prova_selo_das_notas, prova_projeto_volta_pela_barra, prova_grupos, prova_busca, prova_filtros, prova_filtro_de_data, prova_calendario, prova_calendario_cabe_na_janela,
+PROVAS = [prova_reuniao_cabe_em_945, prova_proximo_passo_na_reuniao, prova_principal_nao_refaz_ata_de_fora, prova_selo_das_notas, prova_projeto_volta_pela_barra, prova_grupos, prova_busca, prova_filtros, prova_filtro_de_data, prova_calendario, prova_calendario_cabe_na_janela,
           prova_calendario_atravessa_o_mes, prova_calendario_sobrevive_a_tarefa,
           prova_sem_resultado, prova_criterios_sobrevivem,
           prova_painel, prova_transcricao_em_curso, prova_janela_estreita, prova_ata_na_reuniao_pedida,

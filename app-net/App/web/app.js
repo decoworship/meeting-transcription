@@ -18,6 +18,7 @@ const voltar = document.getElementById("voltar");
 // Para onde o voltar da barra leva agora; o cabecalho() o reescreve a cada tela.
 let irParaVoltar = () => {};
 const acoes = document.getElementById("acoes-da-barra");
+const abas = document.getElementById("abas-da-barra");
 
 // A altura da barra do topo, medida — e não chutada no CSS. Quatro blocos
 // grudam abaixo dela (as abas da reunião e as de Ajustes, os controles da
@@ -55,10 +56,19 @@ export function acoesDaBarra(...nos) {
   acoes.replaceChildren(...nos);
 }
 
+/**
+ * Põe na barra, numa linha sob o título, as abas da tela (a reunião aberta).
+ * Irmã de `acoesDaBarra`: a troca de tela também as esvazia.
+ */
+export function abasDaBarra(...nos) {
+  abas.replaceChildren(...nos);
+}
+
 /** O que toda troca de destino faz antes de desenhar: gavetas fechadas, barra vazia. */
 function navegar() {
   fecharGavetas();
   acoes.replaceChildren();
+  abas.replaceChildren();
 }
 
 /**

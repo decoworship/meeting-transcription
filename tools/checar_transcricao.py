@@ -502,8 +502,8 @@ def main() -> int:
             pagina.wait_for_selector(".reuniao-linha")
             conferir("Atas não é mais destino do trilho", pagina.locator("#ir-atas").count() == 0)
             abrir_da_lista(pagina, "C:/g/a")
-            pagina.wait_for_selector(".reuniao-aberta [data-aba='ata']", timeout=5000)
-            pagina.click(".reuniao-aberta [data-aba='ata']")
+            pagina.wait_for_selector(".barra [data-aba='ata']", timeout=5000)
+            pagina.click(".barra [data-aba='ata']")
             pagina.wait_for_selector("#painel-ata .ata__tipo select")
             conferir("a aba Ata oferece o tipo de reunião",
                      pagina.locator("#painel-ata .ata__tipo select").count() == 1)
