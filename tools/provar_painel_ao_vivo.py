@@ -36,6 +36,7 @@ Uso::
 
 import functools
 import http.server
+import os
 import socketserver
 import sys
 import threading
@@ -130,7 +131,7 @@ def main() -> int:
     erros: list[str] = []
     try:
         with sync_playwright() as pw:
-            nav = pw.chromium.launch()
+            nav = pw.chromium.launch(executable_path=os.environ.get("PROVA_CHROMIUM") or None)
             pg = nav.new_page(viewport={"width": 1400, "height": 900})
             pg.on("pageerror", lambda e: erros.append(str(e)))
             # Só erro de JavaScript conta. Os 404 são o design system, que mora

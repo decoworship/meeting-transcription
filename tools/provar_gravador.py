@@ -19,6 +19,7 @@ Uso::
 
 import argparse
 import http.server
+import os
 import socketserver
 import sys
 import threading
@@ -279,8 +280,8 @@ def prova_antes_heroi(pagina) -> None:
              "sugere o cliente › projeto da última reunião com este título")
     conferir(pagina.is_visible("text=Gravar esta reunião"), "o botão de gravar a reunião")
     vai = pagina.eval_on_selector_all(".grav-vai__valor", "els => els.map((e) => e.textContent)")
-    conferir(vai == ["Headset AN01 Hands-Free", "Alto-falantes (Realtek Audio)", "andre@beegol.com"],
-             f"\"Vai gravar\" diz microfone, áudio da reunião e a conta ({vai})")
+    conferir(vai == ["Headset AN01 Hands-Free", "Alto-falantes (Realtek Audio)", "não gravada", "andre@beegol.com"],
+             f"\"Vai gravar\" diz microfone, áudio da reunião, o vídeo (não gravada) e a conta ({vai})")
     conferir(pagina.is_visible("text=Trocar em Ajustes › Gravador"), "com o link para Ajustes")
     conferir(pagina.evaluate(SEM_ROLAGEM_LATERAL), "sem rolagem lateral")
 
@@ -375,7 +376,8 @@ def prova_gravando_faixa_e_grade(pagina) -> None:
     conferir(rotulos == [["Seu microfone", "Headset AN01 Hands-Free"], ["Áudio da reunião", "Alto-falantes (Realtek Audio)"]],
              f"os medidores, com o dispositivo no title ({rotulos})")
     botoes = pagina.eval_on_selector_all(".grav-faixa__acoes button", "els => els.map((e) => e.textContent)")
-    conferir(botoes == ["Marcar momento", "Mutar", "Parar"], f"Marcar momento · Mutar · Parar ({botoes})")
+    conferir(botoes == ["Marcar momento", "Capturar tela", "Mutar", "Parar"],
+             f"Marcar momento · Capturar tela · Mutar · Parar ({botoes})")
     caixas = pagina.evaluate("""() => ['.grav-grade > .aovivo', '.grav-grade > .grav-abas'].map((s) => {
         const r = document.querySelector(s).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.width)]; })""")
     conferir(caixas[0][0] < caixas[1][0] and caixas[0][1] > caixas[1][1] * 1.5,
@@ -431,7 +433,7 @@ def prova_mudo_na_faixa(pagina) -> None:
              "o aviso entra já no primeiro segundo")
     irmao = pagina.evaluate("() => document.querySelector('.grav-faixa').nextElementSibling.className")
     conferir(irmao == "grav-avisos", f"logo abaixo da faixa ({irmao})")
-    conferir(texto(pagina, ".grav-faixa__acoes button:nth-child(2)") == "Desmutar", "o botão da faixa vira Desmutar")
+    conferir(texto(pagina, ".grav-faixa__acoes button:nth-child(3)") == "Desmutar", "o botão da faixa vira Desmutar")
     pagina.evaluate("() => { window.__desmutar = document.querySelector('.grav-desmutar'); }")
     pagina.evaluate("() => { for (let i = 0; i < 10; i++) window.__empurrar({ mudo_ha_s: 5 + i }); }")
     conferir(pagina.evaluate("() => window.__desmutar === document.querySelector('.grav-desmutar')"),
@@ -575,10 +577,10 @@ prova_assinante_que_quebra.antes = GRAVANDO
 def prova_mutar_duas_vezes(pagina) -> None:
     pagina.evaluate("() => { window.__atrasoPorOp = { mutar: 300 }; }")
     pagina.click(".grav-faixa__acoes >> text=Mutar")
-    pagina.click(".grav-faixa__acoes button:nth-child(2)", force=True)
+    pagina.click(".grav-faixa__acoes button:nth-child(3)", force=True)
     pagina.wait_for_timeout(500)
     conferir(len(pedidos(pagina, "mutar")) == 1, f"dois cliques rápidos mandam um mutar só ({len(pedidos(pagina, 'mutar'))})")
-    conferir(not pagina.is_disabled(".grav-faixa__acoes button:nth-child(2)"), "e o botão volta")
+    conferir(not pagina.is_disabled(".grav-faixa__acoes button:nth-child(3)"), "e o botão volta")
 
 
 prova_mutar_duas_vezes.antes = GRAVANDO
@@ -688,7 +690,7 @@ def main() -> int:
         porta = srv.server_address[1]
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         with sync_playwright() as pw:
-            navegador = pw.chromium.launch()
+            navegador = pw.chromium.launch(executable_path=os.environ.get("PROVA_CHROMIUM") or None)
             for prova in provas:
                 print(f"── {prova.__name__}")
                 largura, altura = getattr(prova, "janela", (1280, 800))

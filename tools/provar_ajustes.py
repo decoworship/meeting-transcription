@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import socketserver
 import sys
 import threading
@@ -224,12 +225,12 @@ def prova_projeto_aberto(pagina) -> None:
     termos = textos(pagina, f"{aberto} .etiquetas__termo")
     conferir(len(termos) == 7 and termos[0].startswith("Agentes"), f"o vocabulário em etiquetas ({termos})")
     rotulos = textos(pagina, f"{aberto} .clientes__campos .campo > span")
-    conferir(rotulos == ["Idioma", "Modelo", "Falantes", "Tipo de ata"], f"os quatro campos na ordem ({rotulos})")
+    conferir(rotulos == ["Idioma", "Modelo", "Falantes", "Tipo de ata", "Briefing"], f"os cinco campos na ordem ({rotulos})")
     valores = pagina.eval_on_selector_all(
         f"{aberto} .clientes__campos select", "els => els.map((s) => s.selectedOptions[0].textContent)")
-    conferir(valores == ["Português", "Large v3", "Separar", "Reunião com cliente"], f"com os valores do projeto ({valores})")
+    conferir(valores == ["Português", "Large v3", "Separar", "Reunião com cliente", "Sem lembrete"], f"com os valores do projeto ({valores})")
     botoes = textos(pagina, f"{aberto} .clientes__acoes button")
-    conferir(botoes == ["Ver as reuniões deste projeto", "Renomear", "Apagar projeto"], f"e as três ações ({botoes})")
+    conferir(botoes == ["Ver as reuniões deste projeto", "Renomear", "Juntar com outro projeto", "Apagar projeto"], f"e as quatro ações ({botoes})")
     # D-C: o que a prancha não mostra vem depois do que ela mostra.
     depois = pagina.evaluate(f"""() => {{
       const a = document.querySelector('{aberto} .clientes__acoes');
@@ -787,7 +788,7 @@ def main() -> int:
         porta = srv.server_address[1]
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         with sync_playwright() as pw:
-            navegador = pw.chromium.launch()
+            navegador = pw.chromium.launch(executable_path=os.environ.get("PROVA_CHROMIUM") or None)
             for prova in provas:
                 print(f"── {prova.__name__}")
                 largura, altura = getattr(prova, "janela", (1280, 800))

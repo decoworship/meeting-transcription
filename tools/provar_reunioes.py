@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import http.server
+import os
 import socketserver
 import sys
 import threading
@@ -996,8 +997,8 @@ def prova_notas_tocam(pagina) -> None:
 def prova_trilho_sem_atas(pagina) -> None:
     conferir(pagina.locator("#ir-atas").count() == 0, "Atas saiu do trilho: a ata mora na reunião")
     ordem = pagina.eval_on_selector_all(".trilho__item", "els => els.map((e) => e.id)")
-    conferir(ordem == ["ir-gravador", "ir-reunioes", "ir-config"],
-             f"o trilho é Gravador, Reuniões, Ajustes ({ordem})")
+    conferir(ordem == ["ir-gravador", "ir-reunioes", "ir-projetos", "ir-config"],
+             f"o trilho é Gravador, Reuniões, Projetos, Ajustes ({ordem})")
     caminho = pagina.evaluate("() => window.__gravacoes[4].caminho")
     pagina.evaluate(TAREFA_EM_CURSO, [caminho, "ata", "lendo"])
     pagina.wait_for_timeout(30)
@@ -1547,7 +1548,7 @@ def main() -> int:
         threading.Thread(target=srv.serve_forever, daemon=True).start()
 
         with sync_playwright() as pw:
-            navegador = pw.chromium.launch()
+            navegador = pw.chromium.launch(executable_path=os.environ.get("PROVA_CHROMIUM") or None)
             for prova in provas:
                 print(f"── {prova.__name__}")
                 largura, altura = getattr(prova, "janela", (1280, 800))
