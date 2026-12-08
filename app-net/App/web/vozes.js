@@ -151,11 +151,8 @@ export function abaVozes(dados, estado) {
 
   // Abaixo do que a prancha mostra (D-C): a nota de obra que a tela tinha.
   const obra = el("p", "campo__dica vozes-obra",
-    "O ciclo completo ainda não foi visto com áudio real: nomear alguém numa reunião e ela "
-    + "chegar nomeada na seguinte está implementado e não comprovado. Esta tela é o "
-    + "instrumento para comprovar — depois de nomear um falante, a pessoa tem que aparecer aqui. "
-    + "“Boa” e “pouca voz” são uma contagem de amostras em uso (quatro ou mais é “boa”), "
-    + "e não uma qualidade medida.");
+    "“Boa” e “pouca voz” contam as amostras em uso: quatro ou mais é “boa”. "
+    + "Não é uma qualidade medida.");
   painel.appendChild(obra);
 
   /** Roda uma op de voz; o núcleo devolve a biblioteca inteira de volta. */

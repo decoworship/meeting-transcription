@@ -142,7 +142,7 @@ export function telaDaReuniao(g, dados, { cabecalho, tela, aba = "transcricao", 
         },
       });
     },
-    notas: (p) => p.appendChild(blocoDeNotas(g.caminho, { linhas: 18, aoTocar: (s) => ouvir(g, s).catch(() => {}) }).raiz),
+    notas: (p) => p.appendChild(blocoDeNotas(g.caminho, { linhas: 12, aoTocar: (s) => ouvir(g, s).catch(() => {}) }).raiz),
   };
 
   // A página inteira rola num lugar só (.conteudo), e uma aba mais curta a
@@ -163,6 +163,9 @@ export function telaDaReuniao(g, dados, { cabecalho, tela, aba = "transcricao", 
       a.painel.hidden = !esta;
     }
     const a = abas.get(alvo);
+    // O CSS esconde a dica do tocador fora da Transcrição: é o trecho que ela
+    // descreve (clicar para ouvir), e nas outras abas ela só ocupa linha.
+    raiz.dataset.aba = alvo;
     if (!a.montada) {
       a.montada = true;
       montar[alvo](a.painel);

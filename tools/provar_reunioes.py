@@ -778,6 +778,50 @@ def prova_ata_usa_o_tipo_do_projeto(pagina) -> None:
     conferir(tipo == "Reunião geral", f"e o projeto sem tipo fica no primeiro, como antes ({tipo!r})")
 
 
+def prova_rotulo_do_tipo_de_ata(pagina) -> None:
+    # O ata.json não guarda o tipo da ata escrita: com ata o campo diz que o
+    # tipo é o da próxima geração; sem ata, é o tipo da que vai ser escrita.
+    rotulo = "() => document.querySelector('#painel-ata .ata__tipo > span').textContent"
+    abrir_reuniao(pagina, "Sherlock")
+    pagina.click(".reuniao-aberta [data-aba='ata']")
+    pagina.wait_for_selector("#painel-ata [data-acao='ata']", timeout=5000)
+    pagina.wait_for_timeout(100)
+    conferir(pagina.text_content("#painel-ata [data-acao='ata']") == "Gerar ata", "a reunião de prova está sem ata")
+    conferir(pagina.evaluate(rotulo) == "Tipo de ata", f"sem ata o campo é 'Tipo de ata' ({pagina.evaluate(rotulo)!r})")
+    pagina.click("#ir-reunioes")
+    pagina.wait_for_selector(".reuniao-linha", timeout=5000)
+    abrir_reuniao(pagina, "Comunicação")
+    pagina.click(".reuniao-aberta [data-aba='ata']")
+    pagina.wait_for_selector("#painel-ata .ata__texto", timeout=5000)
+    conferir(pagina.evaluate(rotulo) == "Para a próxima geração",
+             f"com ata o campo é 'Para a próxima geração' ({pagina.evaluate(rotulo)!r})")
+
+
+def prova_dica_do_tocador_so_na_transcricao(pagina) -> None:
+    abrir_reuniao(pagina, "Comunicação")
+    conferir(pagina.is_visible(".tocador__dica"), "na Transcrição a dica do tocador aparece")
+    for aba in ("ata", "notas"):
+        pagina.click(f".reuniao-aberta [data-aba='{aba}']")
+        conferir(not pagina.is_visible(".tocador__dica"), f"na aba {aba} ela some")
+    pagina.click(".reuniao-aberta [data-aba='transcricao']")
+    conferir(pagina.is_visible(".tocador__dica"), "e volta com a Transcrição")
+
+
+def prova_momentos_a_vista(pagina) -> None:
+    pagina.evaluate("() => { window.__notas = 'abertura\\n[00:12:40] primeiro ponto\\n[00:20:05] segundo ponto'; }")
+    abrir_reuniao(pagina, "Comunicação")
+    pagina.click(".reuniao-aberta [data-aba='notas']")
+    pagina.wait_for_selector("#painel-notas .notas__momento", timeout=5000)
+    topo = pagina.eval_on_selector("#painel-notas .notas__momento", "e => e.getBoundingClientRect().top")
+    conferir(topo < 610, f"na janela padrão o primeiro momento está à vista, sem rolar (top {topo:.0f} px)")
+    x_texto = pagina.eval_on_selector("#painel-notas .notas__texto", "e => e.getBoundingClientRect().right")
+    x_momento = pagina.eval_on_selector("#painel-notas .notas__momento", "e => e.getBoundingClientRect().left")
+    conferir(x_momento >= x_texto, "e fica ao lado do campo, numa segunda coluna")
+
+
+prova_momentos_a_vista.janela = (945, 610)
+
+
 def prova_reuniao_ata(pagina) -> None:
     abrir_reuniao(pagina, "Comunicação")
     largura = "() => Math.round(document.querySelector('.reuniao-aberta').getBoundingClientRect().width)"
@@ -1553,7 +1597,8 @@ PROVAS = [prova_grupos, prova_busca, prova_filtros, prova_filtro_de_data, prova_
           prova_teclado, prova_janela_intermediaria, prova_data_nao_rouba_o_foco,
           prova_reuniao_abas, prova_reuniao_teclado, prova_reuniao_cabecalho,
           prova_reuniao_falantes_da_ata, prova_renomear_e_trocar_de_reuniao, prova_barra_esvazia_no_preparo,
-          prova_reuniao_ata, prova_ata_usa_o_tipo_do_projeto, prova_reuniao_gerar_ata, prova_preparo_vocabulario,
+          prova_reuniao_ata, prova_ata_usa_o_tipo_do_projeto, prova_rotulo_do_tipo_de_ata,
+          prova_dica_do_tocador_so_na_transcricao, prova_momentos_a_vista, prova_reuniao_gerar_ata, prova_preparo_vocabulario,
           prova_preparo_vocabulario_nao_atravessa_projeto,
           prova_preparo_curto, prova_preparo_andamento, prova_preparo_erro_devolve_o_formulario,
           prova_reuniao_pelo_endereco, prova_trilho_sem_atas, prova_endereco_de_atas,

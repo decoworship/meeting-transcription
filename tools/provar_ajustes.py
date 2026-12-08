@@ -584,8 +584,10 @@ def prova_vozes_abaixo(pagina) -> None:
              "a amostra em revisão, dentro do perfil, ainda tem o Aprovar")
     conferir(pagina.is_visible(".vozes-obra") or pagina.locator(".painel .obra, .painel .campo__dica").count() > 0,
              "e a nota do que falta comprovar continua embaixo")
-    conferir("contagem de amostras" in pagina.inner_text(".vozes-obra"),
+    conferir("contam as amostras em uso" in pagina.inner_text(".vozes-obra"),
              "e diz que 'boa' e 'pouca voz' são contagem, não qualidade medida")
+    conferir("O ciclo completo ainda não foi visto" not in pagina.inner_text("body"),
+             "a nota de obra do ciclo completo saiu da aba Vozes")
 
 
 @vozes

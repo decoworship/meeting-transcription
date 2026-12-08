@@ -772,6 +772,23 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 
 .notas__acoes { display: flex; gap: var(--espaco-2); }
 
+/* Na reunião há largura: os momentos vão para uma coluna ao lado do campo, e
+ * ficam à vista sem rolar. Abaixo de 720 px (media query não lê token) voltam
+ * para baixo. Só na reunião: o Gravador tem o layout próprio dele. */
+@media (min-width: 721px) {
+  .reuniao-aberta .notas:has(> .notas__momentos:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr) calc(var(--espaco-8) * 4);
+    column-gap: var(--espaco-4);
+  }
+  .reuniao-aberta .notas:has(> .notas__momentos:not([hidden])) > * { grid-column: 1; }
+  .reuniao-aberta .notas:has(> .notas__momentos:not([hidden])) > .notas__momentos {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+    align-self: start;
+    margin-top: 0;
+  }
+}
+
 /* Os momentos marcados (UI-4): uma coluna de botões com a marca em mono. */
 .notas__momentos { display: grid; gap: var(--espaco-1); margin-top: var(--espaco-3); }
 .notas__momento {
@@ -1091,6 +1108,7 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 @media (max-width: 720px) {
   .tocador__dica { display: none; }
 }
+.reuniao-aberta:not([data-aba="transcricao"]) .tocador__dica { display: none; }
 
 /* Busca, estado e botões ficam colados no topo junto com os filtros: são as
  * ferramentas de revisar, e revisar é justamente percorrer o texto. Ter de

@@ -136,6 +136,7 @@ export async function montarAta(painel, g, { aoContar, aoMudarEstado } = {}) {
     opcoes: tipos.map((t) => t.nome),
   });
   escolha.classList.add("ata__tipo");
+  const rotuloDoTipo = escolha.querySelector("span");
   const padrao = tipos.find((t) => t.id === doProjeto);
   if (padrao) escolha.querySelector("select").value = padrao.nome;
   const botao = document.createElement("button");
@@ -160,7 +161,7 @@ export async function montarAta(painel, g, { aoContar, aoMudarEstado } = {}) {
   // conferência concluída.
   let ultima = null;
   const carregar = async () => {
-    ultima = await carregarAta(g, corpo, botao, { aoContar, aoMudarEstado, recarregar: () => carregar() });
+    ultima = await carregarAta(g, corpo, botao, { aoContar, aoMudarEstado, rotuloDoTipo, recarregar: () => carregar() });
   };
 
   botao.addEventListener("click", async () => {
@@ -209,7 +210,7 @@ export async function montarAta(painel, g, { aoContar, aoMudarEstado } = {}) {
  * (conferencia.js); a proposta do Claude, quando há, vira rascunho sozinha numa
  * reunião sem ata, e pede um gesto numa que já tem.
  */
-async function carregarAta(g, corpo, botao, { aoContar, aoMudarEstado, recarregar } = {}) {
+async function carregarAta(g, corpo, botao, { aoContar, aoMudarEstado, rotuloDoTipo, recarregar } = {}) {
   let r;
   try {
     r = await pedir("ata", { gravacao: g.caminho });
@@ -227,6 +228,9 @@ async function carregarAta(g, corpo, botao, { aoContar, aoMudarEstado, recarrega
     return r;
   }
   botao.textContent = "Refazer ata";
+  // O ata.json não guarda o tipo com que foi escrita: o seletor não pode dizer
+  // o tipo dela, só o da próxima.
+  if (rotuloDoTipo) rotuloDoTipo.textContent = "Para a próxima geração";
   botao.className = "aa-btn aa-btn-secundario";
 
   const faixa = r.proposta ? faixaDaProposta(g, r, recarregar) : null;
