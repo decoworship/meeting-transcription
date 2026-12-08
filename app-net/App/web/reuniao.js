@@ -25,7 +25,8 @@ import { confirmar, avisar } from "/pecas.js";
 import { menuDeAcoes } from "/menu.js";
 import { editorDeVinculo, rotuloDoVinculo } from "/vinculo.js";
 import { emCurso, assinarTranscricoes } from "/transcricoes.js";
-import { pedeAtencao } from "/conferencia-regras.js";
+import { contagens } from "/conferencia-regras.js";
+import { diaDe } from "/reunioes-regras.js";
 import { passoDaReuniao, seloDaAta, seloDasNotas } from "/reuniao-regras.js";
 
 /** Todas as abas que o endereço pode pedir; a de cada reunião sai daqui. */
@@ -116,6 +117,8 @@ export function telaDaReuniao(g, dados, { cabecalho, tela, aba = "transcricao", 
       }
       g.cliente = v.cliente || null;
       g.projeto = v.projeto || null;
+      // Saiu da reunião enquanto salvava: o g vale, a tela já não é esta.
+      if (!raiz.isConnected) return;
       pintarChip();
       barra();
     },
@@ -125,7 +128,7 @@ export function telaDaReuniao(g, dados, { cabecalho, tela, aba = "transcricao", 
   };
   pintarChip();
   cabecalho(tituloDe(g), [
-    quando(g.nome), duracao(g.duracao_s), chip.raiz,
+    diaDe(g.nome) ? quando(g.nome) : null, duracao(g.duracao_s), chip.raiz,
     g.convidados > 0 ? `${g.convidados} convidados` : null,
   ], true);
 
@@ -197,7 +200,7 @@ export function telaDaReuniao(g, dados, { cabecalho, tela, aba = "transcricao", 
       ...(g.cliente && g.projeto
         ? [{ rotulo: "Abrir o projeto", acao: () => abrirProjeto(g.cliente, g.projeto) }] : []),
       { rotulo: "Mudar cliente e projeto…",
-        acao: () => { chip.raiz.querySelector("button").focus(); chip.raiz.querySelector("button").click(); } },
+        acao: () => { const b = chip.raiz.querySelector("button"); b.focus(); b.click(); } },
       ...(aoRefazer ? [{ rotulo: "Transcrever de novo", acao: refazer }] : []),
       "-",
       { rotulo: "Apagar gravação…", perigo: true, acao: () => apagarGravacao(g) },
@@ -207,9 +210,25 @@ export function telaDaReuniao(g, dados, { cabecalho, tela, aba = "transcricao", 
   pintarPrincipal();
   barra();
   // A tarefa de ata que começa ou termina muda o passo ("Acompanhar a ata").
+  let ataRodava = emCurso(g.caminho)?.tarefa === "ata";
   const deixarDeOuvir = assinarTranscricoes(() => {
     if (!raiz.isConnected) { deixarDeOuvir(); return; }
     pintarPrincipal();
+    const rodando = emCurso(g.caminho)?.tarefa === "ata";
+    const terminou = ataRodava && !rodando;
+    ataRodava = rodando;
+    if (!terminou) return;
+    // A ata pode ter nascido sem a aba nunca ter sido montada: nada leu o
+    // disco, e o botão ficaria em "Gerar a ata" com a ata pronta. Falhar na
+    // releitura deixa como estava.
+    pedir("ata", { gravacao: g.caminho }).then((r) => {
+      if (!raiz.isConnected) return;
+      g.tem_ata = Boolean(r?.ata);
+      g.ata_velha = Boolean(r?.ata_velha);
+      g.ata_estado = r?.conferencia?.estado ?? null;
+      atencao = r?.conferencia ? contarAtencao(r.conferencia) : null;
+      pintarSelos();
+    }).catch(() => {});
   });
 
   // Os dois selos que dependem de leitura: o da ata (quantos itens pedem
@@ -221,7 +240,9 @@ export function telaDaReuniao(g, dados, { cabecalho, tela, aba = "transcricao", 
     pintarPrincipal();
   };
   let textoDasNotas = null;
-  const contarAtencao = (c) => (c?.itens ?? []).filter(pedeAtencao).length;
+  // A mesma conta da conferência (com a abertura), para o selo e a tela dizerem
+  // o mesmo número.
+  const contarAtencao = (c) => (c ? contagens(c).atencao : null);
   // Ao abrir, sem esperar a aba: o selo do rascunho diz quantos itens pedem
   // atenção antes de a pessoa entrar nela. Falhar deixa só "rascunho".
   if (g.ata_estado === "rascunho") {

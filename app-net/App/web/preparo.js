@@ -6,6 +6,7 @@ import { transcrever as pedirTranscricao, assinarTranscricoes, emCurso,
 import { blocoDeNotas } from "/notas.js";
 import { duracao, quando, tituloDe, apagarGravacao } from "/app.js";
 import { menuDeAcoes } from "/menu.js";
+import { diaDe } from "/reunioes-regras.js";
 import { campoDeEtiquetas } from "/etiquetas.js";
 import { separarTermos, estadoDasEtapas, resumoDoMotor, opcoesDeModelo } from "/reuniao-regras.js";
 
@@ -38,7 +39,7 @@ export async function telaDePreparo(g, { cabecalho, tela, navegar, acoesDaBarra,
   // — que chega depois, por não haver ordem garantida — pisar na de agora.
   let cargaDeProjeto = 0;
 
-  cabecalho(tituloDe(g), `${duracao(g.duracao_s)} · ${quando(g.nome)}`, true);
+  cabecalho(tituloDe(g), [duracao(g.duracao_s), diaDe(g.nome) ? quando(g.nome) : null], true);
   // Apagar a gravação mora no ⋯ da barra, longe do Transcrever, que se clica
   // sem pensar: a ação mais destrutiva do app não divide mais a linha dele.
   acoesDaBarra(menuDeAcoes("Mais ações da gravação", [

@@ -790,7 +790,7 @@ function abaGravador({ gravador, dispositivos, config }, aoMexer, gravar) {
       dica: [
         "Quem o app não conhece aparece como \"Pessoa 1\", \"Pessoa 2\". O nome "
         + "costuma aparecer depois de alguns segundos de fala da pessoa.",
-        "Usa o nemotron-3 e vale a partir da próxima gravação. Se a legenda começar "
+        `Usa o ${nomeDoDiarizador("nemotron-3")} e vale a partir da próxima gravação. Se a legenda começar `
         + "a atrasar, desligue aqui.",
       ],
       custo: "+1,5 GB de placa",
@@ -1261,7 +1261,7 @@ function blocoDeModelo(titulo, texto, ...explicacao) {
 function blocoDeFalantes(config, gravar, diarizadores) {
   const b = blocoDeModelo("Separar falantes",
     "Vem dentro do app — nada a baixar. Um projeto pode escolher outro em Clientes.",
-    "O community-1 separou bem por meses. O nemotron-3 separou melhor nas quatro "
+    `O ${nomeDoDiarizador("community-1")} separou bem por meses. O ${nomeDoDiarizador("nemotron-3")} separou melhor nas quatro `
     + "reuniões medidas (metade dos erros), é bem mais rápido e usa menos memória "
     + "da placa; os nomes das vozes conhecidas saem iguais. Ele separa até 8 "
     + "pessoas além de você.");
