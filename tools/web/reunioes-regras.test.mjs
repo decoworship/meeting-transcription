@@ -287,3 +287,12 @@ test("abrirRepete: o Abrir some quando o principal já abre a gravação", () =>
   assert.equal(R.abrirRepete("gerar-ata"), false);
   assert.equal(R.abrirRepete("conferir-ata"), false);
 });
+
+test("ultimaGravacao pula a importada sem data e a que está gravando", () => {
+  const g = (nome) => ({ nome, caminho: "C:\\R\\" + nome });
+  const lista = [g("reuniao-importada"), g("2026-12-03_14-00-00"), g("2026-12-03_10-30-00")];
+  assert.equal(R.ultimaGravacao(lista, null).nome, "2026-12-03_14-00-00");
+  assert.equal(R.ultimaGravacao(lista, "C:\\R\\2026-12-03_14-00-00").nome, "2026-12-03_10-30-00");
+  assert.equal(R.ultimaGravacao([g("so-importada")], null).nome, "so-importada");
+  assert.equal(R.ultimaGravacao([], null), null);
+});

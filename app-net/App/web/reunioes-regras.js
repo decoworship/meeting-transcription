@@ -238,6 +238,18 @@ export function diasComGravacao(gravacoes) {
 }
 
 /**
+ * A "última gravação" da tela do gravador: a primeira com data no nome, porque
+ * o núcleo lista pelo nome da pasta decrescente. Uma importada ("reuniao-x")
+ * não tem data, e as letras vêm depois dos dígitos, então ela fica no topo da
+ * lista e não pode ganhar só por estar lá. Sem nenhuma com data, vale a
+ * primeira que não está gravando.
+ */
+export function ultimaGravacao(gravacoes, emGravacao = null) {
+  const candidatas = gravacoes.filter((g) => g.caminho !== emGravacao);
+  return candidatas.find((g) => diaDe(g.nome)) ?? candidatas[0] ?? null;
+}
+
+/**
  * As colunas da semana: segunda a sexta sempre, e sábado e domingo juntos
  * quando um dos dois tem gravação. Dentro do dia, em ordem de hora — é uma
  * agenda, e não a lista, que põe a mais nova em cima.

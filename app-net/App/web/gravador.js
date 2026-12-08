@@ -34,7 +34,7 @@ import { blocoDeNotas } from "/notas.js";
 import { painelAoVivo } from "/aovivo.js";
 import { painelDePerguntas } from "/perguntar.js";
 import { popover } from "/popover.js";
-import { estadoDe } from "/reunioes-regras.js";
+import { estadoDe, ultimaGravacao } from "/reunioes-regras.js";
 import { assinarTranscricoes, emCurso } from "/transcricoes.js";
 
 /** "00:12:34" — aqui o tempo é para cronometrar, ao contrário da lista. */
@@ -810,13 +810,17 @@ export async function telaDoGravador(ctx) {
   // ─────────────────────────────────────────────────── a última gravação
 
   function desenharUltima() {
-    const g = (gravacoes ?? []).find((x) => x.caminho !== estado.gravacao);
+    const g = ultimaGravacao(gravacoes ?? [], estado.gravacao);
     ultima.hidden = !g;
     if (!g) return;
     ultimaTitulo.textContent = g.titulo || "Gravação sem título";
-    const dia = diaDoNome(g.nome) === new Date().toDateString() ? "hoje" : dataDoNome(g.nome);
+    // Sem data no nome (gravação importada) não há "dia, hora" para mostrar.
+    const dataDoDia = diaDoNome(g.nome);
+    const quando = dataDoDia
+      ? `${dataDoDia === new Date().toDateString() ? "hoje" : dataDoNome(g.nome)}, ${horaDoNome(g.nome)}`
+      : null;
     ultimaFatos.textContent = [
-      `${dia}, ${horaDoNome(g.nome)}`,
+      quando,
       `${Math.max(1, Math.round((g.duracao_s ?? 0) / 60))} min`,
       g.cliente ? [g.cliente, g.projeto].filter(Boolean).join(" › ") : null,
     ].filter(Boolean).join(" · ");
