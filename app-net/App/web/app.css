@@ -231,6 +231,12 @@ html {
   margin: 0;
   color: var(--cor-texto-suave);
   font-size: var(--texto-pequeno);
+  /* Uma linha, como o título: o que sobrar da meta ("N convidados", o último
+   * pedaço) é o que a reticência corta. */
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .barra__acoes {
@@ -1147,6 +1153,12 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
   border-bottom: 1px solid var(--cor-borda);
   margin-bottom: var(--espaco-3);
 }
+
+/* Busca e etiquetas de falante na mesma fileira quando cabem: a busca fica com
+ * ao menos um terço dela (33%), e falantes demais descem em vez de espremê-la. */
+.controles { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--espaco-3); }
+.controles > .ferramentas { flex: 1 1 33%; min-width: 0; padding: var(--espaco-1) 0; }
+.controles > .filtros { flex: 0 1 auto; padding-bottom: var(--espaco-1); padding-top: var(--espaco-1); }
 
 /* O filtro é uma etiqueta clicável: ocupa menos que caixa de seleção e deixa
  * ver de relance quem está ligado. */
