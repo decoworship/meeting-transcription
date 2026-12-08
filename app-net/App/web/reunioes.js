@@ -12,7 +12,7 @@ import { pedir, assinar } from "/ponte.js";
 import { alerta, anunciar } from "/pecas.js";
 import { assinarTranscricoes, emCurso, ultimoResultado } from "/transcricoes.js";
 import { duracao, quando, tituloDe, abrirGravacao, abrirGravador, acoesDaBarra, abrirProjeto } from "/app.js";
-import { agruparPorDia, clientesDe, colunasDaSemana, diaDe, diasComGravacao, estadoDe, filtrar, horaDe,
+import { abrirRepete, agruparPorDia, clientesDe, colunasDaSemana, diaDe, diasComGravacao, estadoDe, filtrar, horaDe,
          hojeLocal, intervaloDoPeriodo, proximoPasso, rotuloDaSemana, rotuloDoFiltroDeData,
          rotuloLongoDoDia, segundaDe, somarDias, ESTADOS, PERIODOS, SEM_CLIENTE } from "/reunioes-regras.js";
 import { popover } from "/popover.js";
@@ -368,12 +368,12 @@ export async function telaDeReunioes({ cabecalho, tela }) {
 
   const nav = document.createElement("div");
   nav.className = "semana-nav";
-  const antes = botao("‹", "aa-btn aa-btn-secundario semana-nav__seta",
+  const antes = botao("‹", "aa-btn aa-btn-secundario aa-btn--pequeno semana-nav__seta",
                       () => irParaSemana(somarDias(semanaNaTela(), -7)));
   antes.setAttribute("aria-label", "Semana anterior");
   const escolherSemana = document.createElement("button");
   escolherSemana.type = "button";
-  escolherSemana.className = "aa-btn aa-btn-secundario semana-nav__escolher";
+  escolherSemana.className = "aa-btn aa-btn-secundario aa-btn--pequeno semana-nav__escolher";
   const { ancora: calendarioDaSemana } = popover(escolherSemana, "Escolher a semana", (fechar) => {
     const caixa = document.createElement("div");
     caixa.className = "filtro-data";
@@ -391,10 +391,10 @@ export async function telaDeReunioes({ cabecalho, tela }) {
     caixa.append(cal.raiz, dica);
     return { raiz: caixa, focar: cal.focar };
   });
-  const depois = botao("›", "aa-btn aa-btn-secundario semana-nav__seta",
+  const depois = botao("›", "aa-btn aa-btn-secundario aa-btn--pequeno semana-nav__seta",
                        () => irParaSemana(somarDias(semanaNaTela(), 7)));
   depois.setAttribute("aria-label", "Próxima semana");
-  const irHoje = botao("Hoje", "aa-btn aa-btn-secundario semana-nav__hoje", () => irParaSemana(null));
+  const irHoje = botao("Hoje", "aa-btn aa-btn-secundario aa-btn--pequeno semana-nav__hoje", () => irParaSemana(null));
   nav.append(antes, calendarioDaSemana, depois, irHoje);
   acoesDaBarra(nav, vistas);
 
@@ -544,6 +544,7 @@ export async function telaDeReunioes({ cabecalho, tela }) {
     escolhida = g.caminho;
     desenharPainel(g);
     detalhe.hidden = false;
+    medirDetalhe();
     detalhe.classList.remove("semana__detalhe--esquerda");
     marcarCartao();
     const cartaoEl = linhas.get(g.caminho);
@@ -555,6 +556,17 @@ export async function telaDeReunioes({ cabecalho, tela }) {
       if (sobrepoe) detalhe.classList.add("semana__detalhe--esquerda");
     }
   }
+
+  // O painel é fixo na janela, e a barra de filtros não: ele começa abaixo do pé
+  // dela, medido, porque ela quebra em duas linhas conforme a largura. Se a
+  // lista rolar e a barra subir, o painel sobe junto até o pé da barra do topo.
+  function medirDetalhe() {
+    const pe = ferramentas.getBoundingClientRect().bottom;
+    const barra = document.querySelector(".barra")?.getBoundingClientRect().bottom ?? 0;
+    raiz.style.setProperty("--topo-do-detalhe", `${Math.round(Math.max(pe, barra))}px`);
+  }
+  new ResizeObserver(() => { if (!detalhe.hidden) medirDetalhe(); }).observe(ferramentas);
+  raiz.closest(".conteudo")?.addEventListener("scroll", () => { if (!detalhe.hidden) medirDetalhe(); });
 
   function esconderDetalhe() {
     detalhe.hidden = true;
@@ -742,7 +754,11 @@ export async function telaDeReunioes({ cabecalho, tela }) {
     principal.dataset.acao = passo.acao;
     const acoes = document.createElement("div");
     acoes.className = "reunioes__painel-acoes";
-    acoes.append(principal, botao("Abrir", "aa-btn aa-btn-secundario", () => abrirGravacao(g)));
+    acoes.append(principal);
+    // "Transcrever" e "Acompanhar a transcrição" já abrem a gravação: o "Abrir" ao
+    // lado seria o mesmo botão duas vezes.
+    if (!abrirRepete(passo.acao))
+      acoes.append(botao("Abrir", "aa-btn aa-btn-secundario", () => abrirGravacao(g)));
     painel.appendChild(acoes);
 
     painel.appendChild(secaoDoPainel("Ata", textoDaAta(g, rodando)));

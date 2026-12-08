@@ -303,6 +303,11 @@ export function proximoPasso(g, rodando = null) {
   return { acao: "abrir-ata", rotulo: "Abrir a ata" };
 }
 
+/** O botão principal já abre a gravação, e o "Abrir" do painel seria o mesmo botão. */
+export function abrirRepete(acao) {
+  return acao === "transcrever" || acao === "acompanhar-transcricao";
+}
+
 /** "2026-09-17_…" → "17/09/2026", para achar a reunião sem título pela data. */
 function dataCurta(nome) {
   const dia = diaDe(nome);

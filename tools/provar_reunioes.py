@@ -1499,6 +1499,47 @@ FOCO_A_VISTA = """() => {
   return alvo === e || e.contains(alvo);
 }"""
 
+
+def prova_painel_sem_abrir_repetido(pagina) -> None:
+    # Achado na revisão de 03/12/2026: "Transcrever" e "Abrir" abrem a mesma
+    # gravação, e o painel mostrava os dois lado a lado.
+    ACOES = ".reunioes__painel .reunioes__painel-acoes button"
+    linha_por_titulo(pagina, "Semanal — Beegol")
+    pagina.evaluate("() => window.__linha.click()")
+    pagina.wait_for_timeout(50)
+    rotulos = pagina.eval_on_selector_all(ACOES, "els => els.map((e) => e.textContent.trim())")
+    conferir(rotulos == ["Transcrever"], f"a não transcrita tem um botão só ({rotulos})")
+    linha_por_titulo(pagina, "Comunicação")
+    pagina.evaluate("() => window.__linha.click()")
+    pagina.wait_for_timeout(50)
+    rotulos = pagina.eval_on_selector_all(ACOES, "els => els.map((e) => e.textContent.trim())")
+    conferir(len(rotulos) == 2 and rotulos[-1] == "Abrir", f"a que já tem transcrição guarda o Abrir ({rotulos})")
+
+
+def prova_semana_nao_cobre_os_filtros(pagina) -> None:
+    # Achado na revisão de 03/12/2026: a 945x610 o painel da semana, fixo no topo,
+    # cobria a barra de filtros, e o cartão clicado deixava os filtros inalcançáveis.
+    ir_para_semana(pagina)
+    alturas = pagina.evaluate("""() => ['.semana-nav [aria-label="Semana anterior"]',
+        '.semana-nav [aria-label="Próxima semana"]', '.semana-nav__hoje',
+        '.barra [data-vista="lista"]', '.barra [data-vista="semana"]']
+      .map((s) => document.querySelector(s).offsetHeight)""")
+    conferir(len(set(alturas)) == 1, f"‹ › Hoje, Lista e Semana têm a mesma altura ({alturas})")
+    pagina.click(".semana__cartao >> text=Reunião de lideranças")
+    pagina.wait_for_timeout(100)
+    m = pagina.evaluate("""() => ({ painel: document.querySelector('.semana__detalhe').getBoundingClientRect().top,
+        filtros: document.querySelector('.reunioes__ferramentas').getBoundingClientRect().bottom,
+        baixo: document.querySelector('.semana__detalhe').getBoundingClientRect().bottom,
+        janela: innerHeight })""")
+    conferir(m["painel"] >= m["filtros"], f"o painel começa abaixo da barra de filtros ({m})")
+    conferir(m["baixo"] <= m["janela"], f"e cabe na janela ({m})")
+    conferir(pagina.evaluate(A_VISTA, "#busca-reunioes"), "a busca segue clicável com o painel aberto")
+
+
+prova_semana_nao_cobre_os_filtros.janela = (945, 610)
+
+
+
 PROVAS = [prova_grupos, prova_busca, prova_filtros, prova_filtro_de_data, prova_calendario, prova_calendario_cabe_na_janela,
           prova_calendario_atravessa_o_mes, prova_calendario_sobrevive_a_tarefa,
           prova_sem_resultado, prova_criterios_sobrevivem,
@@ -1518,7 +1559,8 @@ PROVAS = [prova_grupos, prova_busca, prova_filtros, prova_filtro_de_data, prova_
           prova_semana_abre_e_volta_no_domingo, prova_semana_hoje_vira_a_semana,
           prova_semana_fim_de_semana_numa_linha, prova_semana_filtro_esconde,
           prova_popover_fecha_com_shift_tab, prova_semana_clique_mostra_o_resumo,
-          prova_semana_resumo_na_janela_estreita, prova_painel_rola_sozinho]
+          prova_semana_resumo_na_janela_estreita, prova_painel_rola_sozinho,
+          prova_painel_sem_abrir_repetido, prova_semana_nao_cobre_os_filtros]
 
 
 

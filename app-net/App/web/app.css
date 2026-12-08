@@ -330,7 +330,9 @@ html {
  * não é o da lista. */
 .semana__detalhe {
   position: fixed;
-  top: calc(var(--altura-da-barra) + var(--espaco-4));
+  /* Abaixo da barra de filtros, e não do topo da janela: medido em
+   * mostrarDetalhe (reunioes.js), porque a barra quebra de linha. */
+  top: calc(var(--topo-do-detalhe, var(--altura-da-barra)) + var(--espaco-2));
   right: var(--espaco-6);
   z-index: calc(var(--z-suspenso) - 1);
   width: min(24rem, calc(100vw - 2 * var(--espaco-4)));
@@ -340,7 +342,7 @@ html {
 .semana__detalhe .reunioes__painel {
   display: grid;
   position: static;
-  max-height: calc(100vh - var(--altura-da-barra) - 2 * var(--espaco-4));
+  max-height: calc(100vh - var(--topo-do-detalhe, var(--altura-da-barra)) - var(--espaco-2) - var(--espaco-4));
 }
 .semana__detalhe .reunioes__painel-titulo { padding-right: var(--espaco-6); }
 /* Quando abrir à direita cairia sobre o cartão que se acabou de clicar
@@ -394,7 +396,11 @@ html {
 
 /* Lista e Semana, e a navegação da semana, na barra do topo. */
 .vistas { display: inline-flex; gap: var(--espaco-1); }
+/* Mesma fonte e mesmo respiro vertical dos botões da navegação da semana
+ * (.semana-nav): os dois grupos ficam lado a lado na barra. */
+.vistas .atalho { font-size: var(--texto-pequeno); line-height: normal; }
 .semana-nav { display: inline-flex; align-items: center; gap: var(--espaco-1); }
+.semana-nav .aa-btn--pequeno { padding-block: var(--espaco-1); }
 .semana-nav__seta { padding-inline: var(--espaco-3); }
 .semana-nav__hoje--agora { border-color: var(--cor-acao); color: var(--cor-acao); }
 

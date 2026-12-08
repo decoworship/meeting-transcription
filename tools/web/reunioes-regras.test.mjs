@@ -280,3 +280,10 @@ test("a busca acha a ata a conferir pelo nome do estado", () => {
   assert.deepEqual(R.filtrar(lista, { texto: "ata a conferir" }).map((g) => g.nome), ["2026-10-21_11-30-00"]);
   assert.deepEqual(R.filtrar(lista, { estado: "ata-a-conferir" }).map((g) => g.nome), ["2026-10-21_11-30-00"]);
 });
+
+test("abrirRepete: o Abrir some quando o principal já abre a gravação", () => {
+  assert.equal(R.abrirRepete("transcrever"), true);
+  assert.equal(R.abrirRepete("acompanhar-transcricao"), true);
+  assert.equal(R.abrirRepete("gerar-ata"), false);
+  assert.equal(R.abrirRepete("conferir-ata"), false);
+});
