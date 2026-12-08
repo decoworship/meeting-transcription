@@ -647,7 +647,23 @@ def prova_chip_do_vinculo(pagina) -> None:
     abrir_reuniao(pagina, "Comunicação")
     chip = "#subtitulo button"
     conferir(pagina.inner_text(chip).strip() == "Algar › Agentes", f"o subtítulo tem o chip ({pagina.inner_text(chip)!r})")
+    # O popover mora dentro do subtítulo: se o subtítulo o cortar (overflow), o
+    # `click` do Playwright rola o nó para a vista e esconde o defeito. Por isso
+    # aqui se pergunta ao navegador quem está no ponto, sem rolar nada.
     pagina.click(chip)
+    pagina.wait_for_selector("#grav-reuniao-projeto", timeout=2000)
+    achado = pagina.evaluate("""() => {
+      const quem = (sel) => {
+        const e = [...document.querySelectorAll(sel)].find((x) => x.offsetParent);
+        const r = e.getBoundingClientRect();
+        const no = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        return !!no && (no === e || e.contains(no));
+      };
+      return { usar: quem(".popover button.aa-btn-primario, .popover button[data-acao='usar']"),
+               projeto: quem("#grav-reuniao-projeto") };
+    }""")
+    conferir(achado["usar"], "com o popover aberto, o ponto do 'Usar' é o próprio botão")
+    conferir(achado["projeto"], "e o do campo Projeto é o próprio campo")
     pagina.fill("#grav-reuniao-projeto", "Agentes 2")
     pagina.click(".popover >> text=Usar")
     pagina.wait_for_timeout(100)
@@ -662,10 +678,14 @@ def prova_chip_do_vinculo(pagina) -> None:
     pagina.wait_for_selector("#grav-reuniao-cliente", timeout=2000)
     conferir(pagina.is_visible("#grav-reuniao-cliente"), "o ⋯ abre o popover do chip")
     pagina.keyboard.press("Escape")
+    rolou = pagina.evaluate("[subtitulo.scrollLeft, subtitulo.scrollTop]")
+    conferir(rolou == [0, 0], f"depois do Esc o subtítulo não ficou rolado ({rolou})")
     # Reunião sem vínculo.
     pagina.click("#voltar")
     pagina.wait_for_selector(".reuniao-linha", timeout=5000)
     abrir_reuniao(pagina, "Reunião importada")
+    conferir("reuniao-importada" not in pagina.inner_text("#subtitulo"),
+             f"a importada não põe o nome da pasta como data ({pagina.inner_text('#subtitulo')!r})")
     conferir(pagina.inner_text(chip).strip() == "Sem cliente", f"sem vínculo o chip diz 'Sem cliente' ({pagina.inner_text(chip)!r})")
     pagina.click(MENU_DA_REUNIAO)
     itens = pagina.evaluate(ITENS_DO_MENU)

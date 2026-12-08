@@ -20,11 +20,11 @@ let irParaVoltar = () => {};
 const acoes = document.getElementById("acoes-da-barra");
 const abas = document.getElementById("abas-da-barra");
 
-// A altura da barra do topo, medida — e não chutada no CSS. Quatro blocos
-// grudam abaixo dela (as abas da reunião e as de Ajustes, os controles da
-// revisão, o painel de Reuniões), e a barra muda de altura com o que mostra:
-// com título, subtítulo e o ← da reunião aberta ela tinha 90 px, e o chute de
-// 4.75rem (76 px) deixava 14 px de cada bloco atrás dela. Ver o :root do app.css.
+// A altura da barra do topo, medida — e não chutada no CSS. Três blocos
+// grudam abaixo dela (as abas de Ajustes, os controles da revisão, o painel de
+// Reuniões), e a barra muda de altura com o que mostra: com título, subtítulo,
+// o ← e as abas da reunião aberta (que moram dentro dela) ela passa de 90 px, e
+// um chute no CSS deixava parte de cada bloco atrás dela. Ver o :root do app.css.
 new ResizeObserver(([e]) => {
   document.documentElement.style.setProperty(
     // Sem arredondar: a barra tem altura fracionária, e o ceil deixava uma fresta
@@ -64,8 +64,14 @@ export function abasDaBarra(...nos) {
   abas.replaceChildren(...nos);
 }
 
+// Conta as trocas de destino. Uma tela que espera o disco (abrirGravacao) compara
+// o número de quando começou com o de agora, e não desenha por cima de quem já
+// foi para outro lugar.
+let navegacao = 0;
+
 /** O que toda troca de destino faz antes de desenhar: gavetas fechadas, barra vazia. */
 function navegar() {
+  navegacao += 1;
   fecharGavetas();
   acoes.replaceChildren();
   abas.replaceChildren();
@@ -83,6 +89,12 @@ function navegar() {
  * O que ele <b>não</b> pega são as gavetas, que não passam por aqui. É de
  * propósito: abrir os falantes enquanto se ouve um trecho não deve cortar o
  * áudio (ver <code>pararAudio</code> em pecas.js).
+ *
+ * @param t o título.
+ * @param sub o subtítulo: texto, ou uma lista de partes (texto ou nó, como o chip
+ *   do vínculo) que saem separadas por " · "; partes vazias somem.
+ * @param comVoltar false/omitido (sem botão), true ("← Reuniões") ou
+ *   <code>{ rotulo, ir }</code>: o rótulo do botão e para onde ele leva.
  */
 function cabecalho(t, sub, comVoltar) {
   // `comVoltar` é false/omitido (sem botão), true ("← Reuniões") ou
@@ -90,12 +102,35 @@ function cabecalho(t, sub, comVoltar) {
   pararAudio();
   const mudou = titulo.textContent !== t;
   titulo.textContent = t;
-  // `sub` é texto, ou uma lista de partes (texto ou nó) juntadas por " · ":
+  // Texto completo ao passar o mouse: o título corta com reticência.
+  titulo.title = t;
+  // `sub` é texto, ou uma lista de partes (texto ou nó) separadas por " · ":
   // a reunião põe nela o chip do vínculo, que é um botão e não cabe em texto.
+  // Cada parte de texto é um <span>, e só o último encolhe com reticência: o
+  // subtítulo não pode ter overflow, que cortaria o popover do chip (ele mora
+  // aqui dentro) e deixaria a linha rolar quando o campo ganha foco.
   const partes = (Array.isArray(sub) ? sub : [sub]).filter(Boolean);
-  const subTexto = partes.map((p) => (typeof p === "string" ? p : p.textContent)).join(" · ");
+  subtitulo.title = partes.map((p) => (typeof p === "string" ? p : p.textContent)).join(" · ");
   const filhos = [];
-  partes.forEach((p, i) => { if (i) filhos.push(" · "); filhos.push(p); });
+  partes.forEach((p, i) => {
+    const sep = i ? " · " : "";
+    if (typeof p === "string") {
+      const span = document.createElement("span");
+      span.className = "barra__sub-texto";
+      span.textContent = sep + p;
+      filhos.push(span);
+    } else {
+      if (sep) {
+        const span = document.createElement("span");
+        span.className = "barra__sub-sep";
+        span.textContent = sep;
+        filhos.push(span);
+      }
+      filhos.push(p);
+    }
+  });
+  const ultimo = filhos.findLast((f) => f.classList.contains("barra__sub-texto"));
+  ultimo?.classList.add("barra__sub-texto--ultimo");
   subtitulo.replaceChildren(...filhos);
   voltar.hidden = !comVoltar;
   // O rótulo e o destino se reescrevem a cada chamada, para que o "← Projetos"
@@ -127,7 +162,7 @@ function cabecalho(t, sub, comVoltar) {
   // E o anúncio diz o ESTADO, nunca o conteúdo: o nome da tela, não o que ela
   // tem dentro. A regra vale desde já e é o que impede o painel ao vivo de um
   // dia ler a reunião inteira em voz alta, por cima da reunião (§9).
-  anunciar(subTexto ? `${t} — ${subTexto}` : t);
+  anunciar(subtitulo.title ? `${t} — ${subtitulo.title}` : t);
 }
 
 /**
@@ -205,7 +240,20 @@ export function telaDeLista() {
  * A confirmação nomeia a gravação e diz o que não volta. O áudio original não se
  * refaz: não há lixeira, e o gravador não guarda cópia.
  */
+const apagando = new Set();
+
 export async function apagarGravacao(g) {
+  // Um segundo pedido para a mesma gravação, com o primeiro em voo, não faz nada.
+  if (apagando.has(g.caminho)) return;
+  apagando.add(g.caminho);
+  try {
+    await apagarSemTrava(g);
+  } finally {
+    apagando.delete(g.caminho);
+  }
+}
+
+async function apagarSemTrava(g) {
   const { abertas } = await noRegistro(pedir, g);
   const doProjeto = abertas === 0 ? "" : `\nEsta reunião tem ${abertas === 1 ? "1 pendência aberta" : `${abertas} pendências abertas`} `
     + `no projeto ${g.projeto}. Apagá-la as tira do painel.`;
@@ -251,13 +299,16 @@ async function abrirResultado(g) {
  */
 export async function abrirGravacao(g, { aba = "transcricao" } = {}) {
   navegar();
+  const minha = navegacao;
   if (!g.transcrita) return telaDePreparo(g);
 
   // Refazer é ação de exceção: some da tela a menos que tenha sido ligada nas
   // configurações. Ver ConfiguracoesDoApp.PermitirRetranscrever.
   const { config } = await pedir("config");
+  if (minha !== navegacao) return;
   if (config?.permitir_retranscrever) {
     const r = await pedir("transcricao", { gravacao: g.caminho });
+    if (minha !== navegacao) return;
     if (r.transcricao) {
       cabecalho(tituloDe(g), "carregando…", true);
       tela.replaceChildren();
@@ -272,6 +323,7 @@ export async function abrirGravacao(g, { aba = "transcricao" } = {}) {
   cabecalho(tituloDe(g), "carregando a transcrição…", true);
   tela.replaceChildren();
   const r = await pedir("transcricao", { gravacao: g.caminho });
+  if (minha !== navegacao) return;
   if (!r.transcricao) {
     tela.replaceChildren(alerta("A transcrição não foi encontrada.", "erro"));
     return;

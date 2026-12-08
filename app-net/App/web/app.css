@@ -231,13 +231,23 @@ html {
   margin: 0;
   color: var(--cor-texto-suave);
   font-size: var(--texto-pequeno);
-  /* Uma linha, como o título: o que sobrar da meta ("N convidados", o último
-   * pedaço) é o que a reticência corta. */
+  /* Uma linha, como o título — mas sem overflow aqui: o popover do chip mora
+   * dentro do subtítulo, e um overflow o cortaria numa faixa e o faria rolar
+   * quando o campo ganha foco. Só o último pedaço de texto ("N convidados")
+   * encolhe com reticência; o resto e o chip têm o tamanho que têm. */
+  display: flex;
+  align-items: center;
   min-width: 0;
   white-space: nowrap;
+}
+.barra__sub-texto, .barra__sub-sep { flex: none; }
+.barra__sub-texto--ultimo {
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.barra__sub .popover__ancora { flex: none; }
 
 .barra__acoes {
   grid-area: acoes;
@@ -954,7 +964,8 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
  * grudar no fundo mesmo numa reunião de dois trechos (ref/aberta.png) — sem
  * altura mínima, a coluna encolhe até o conteúdo e o tocador flutua logo
  * abaixo do último trecho, longe do pé. A conta desconta a barra do topo (a
- * mesma --altura-da-barra que .reuniao-aberta__abas usa) e o respiro do topo
+ * --altura-da-barra medida, que já inclui as abas da reunião, porque elas
+ * moram dentro dela) e o respiro do topo
  * da .aa-pagina desta tela (--espaco-3 — ver .aa-pagina:has(> .reuniao-aberta)
  * mais abaixo, que também zera o respiro de baixo pelo mesmo motivo). Numa
  * reunião comprida o painel da aba cresce além disso, a coluna passa da
@@ -3193,7 +3204,7 @@ textarea.modelos-ata__texto {
 .reunioes__briefing p { margin: 0; flex: 1; min-width: 14rem; }
 
 /* ---- o ⋯ e o chip do vínculo na barra da reunião */
-.menu-acoes { display: grid; min-width: 14rem; padding: var(--espaco-1) 0; }
+.menu-acoes { display: grid; min-width: calc(var(--espaco-8) * 3.5); padding: var(--espaco-1) 0; }
 .menu-acoes__item {
   padding: var(--espaco-2) var(--espaco-4);
   border: 0;
@@ -3212,5 +3223,4 @@ textarea.modelos-ata__texto {
 /* O popover do menu não tem o recheio dos de formulário. */
 .popover:has(> .menu-acoes) { padding: 0; }
 /* O chip no subtítulo acompanha a linha de texto em volta. */
-.barra__sub .popover__ancora { vertical-align: middle; }
 .barra__sub .grav-vinculo { font-size: inherit; padding-top: 0; padding-bottom: 0; }
