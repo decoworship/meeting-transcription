@@ -106,7 +106,7 @@ Os 14 do canvas, com o destino de cada um:
 | 5 | Avisos no topo de Reuniões: o de versão sai da lista e vira um ponto em Ajustes, no trilho; o do briefing vira o cartão da 4A | **absorvido pela 4A** (§5.5) |
 | 6 | Tirar a nota de obra de Vozes (`vozes.js` ~154) e pôr uma linha sobre o que "boa" e "pouca voz" querem dizer | `vozes.js` |
 | 7 | A dica "Clique num trecho para ouvir · duplo clique para corrigir" só na aba Transcrição | `reuniao.js` |
-| 8 | O seletor de tipo da aba Ata mostra o tipo **da ata exibida**; sem ata, o padrão do projeto com o rótulo "Para a próxima geração" | `atas.js`, `montarAta` |
+| 8 | O seletor de tipo da aba Ata deixa de parecer o rótulo da ata exibida: com ata, o campo se chama **"Para a próxima geração"**. O `ata.json` não guarda com que tipo a ata foi escrita, e por isso mostrar o tipo dela não é possível sem mudar o núcleo *(decisão minha, a mais barata das duas do canvas)* | `atas.js`, `montarAta` |
 | 9 | Na aba Notas, os momentos ao lado do campo, e não abaixo das 18 linhas | `notas.js`, `app.css` |
 | 10 | Tirar os números que não dizem nada: o número de trechos na aba Transcrição, "14 linhas" na ata, "52min 00s" (vira "52 min") e "sem cliente" na meta da linha (some) | vários |
 | 11 | Nomes internos: formato da ata "De hoje" vira "Clássico"; "community-1" no seletor de falantes vira o nome do modelo | `configuracoes.js`, `modelos-de-ata.js` |
@@ -128,10 +128,15 @@ do projeto.
 - **Uma linha de cabeçalho**: título com reticências; data, duração e
   convidados numa meta curta; o vínculo **cliente › projeto** vira um chip que
   abre "Mudar cliente e projeto".
-- **O botão principal é o próximo passo** da reunião: Transcrever, Gerar a ata,
-  Conferir a ata, Abrir no e-mail. A regra do próximo passo já existe para o
-  painel da lista (`reuniao-regras.js`/`reunioes-regras.js`), e o cabeçalho
-  usa a mesma, para os dois nunca discordarem.
+- **O botão principal é o próximo passo** da reunião: Gerar a ata, Refazer a
+  ata (quando está desatualizada), Conferir a ata, Abrir no e-mail (conferida),
+  e Copiar a ata, que é o passo da ata pronta que não tem conferência
+  *(decisão minha)*. Ele segue a ordem do `proximoPasso` do painel da lista
+  (`reunioes-regras.js`), para os dois nunca discordarem, e só difere onde a
+  lista leva para dentro da reunião ("Abrir a ata") e a reunião já está nela.
+  O botão faz o que o botão da própria aba faria: mostrar a Ata e acionar o
+  Gerar dela, ou o Abrir no e-mail da conferência. Não há uma segunda
+  implementação.
 - **O ⋯** leva Exportar a transcrição…, Abrir o projeto, Mudar cliente e
   projeto…, Transcrever de novo e Apagar gravação… (este por último, separado
   por um filete).
