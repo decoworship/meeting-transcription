@@ -1534,10 +1534,15 @@ def prova_semana_nao_cobre_os_filtros(pagina) -> None:
     conferir(m["painel"] >= m["filtros"], f"o painel começa abaixo da barra de filtros ({m})")
     conferir(m["baixo"] <= m["janela"], f"e cabe na janela ({m})")
     conferir(pagina.evaluate(A_VISTA, "#busca-reunioes"), "a busca segue clicável com o painel aberto")
+    pagina.evaluate("() => { document.querySelector('.conteudo').scrollTop = 40; }")
+    pagina.wait_for_timeout(100)
+    m = pagina.evaluate("""() => ({ painel: document.querySelector('.semana__detalhe').getBoundingClientRect().top,
+        filtros: document.querySelector('.reunioes__ferramentas').getBoundingClientRect().bottom,
+        rolou: document.querySelector('.conteudo').scrollTop })""")
+    conferir(m["painel"] >= m["filtros"], f"e continua abaixo dela depois de rolar ({m})")
 
 
 prova_semana_nao_cobre_os_filtros.janela = (945, 610)
-
 
 
 PROVAS = [prova_grupos, prova_busca, prova_filtros, prova_filtro_de_data, prova_calendario, prova_calendario_cabe_na_janela,

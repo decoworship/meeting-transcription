@@ -565,8 +565,18 @@ export async function telaDeReunioes({ cabecalho, tela }) {
     const barra = document.querySelector(".barra")?.getBoundingClientRect().bottom ?? 0;
     raiz.style.setProperty("--topo-do-detalhe", `${Math.round(Math.max(pe, barra))}px`);
   }
-  new ResizeObserver(() => { if (!detalhe.hidden) medirDetalhe(); }).observe(ferramentas);
-  raiz.closest(".conteudo")?.addEventListener("scroll", () => { if (!detalhe.hidden) medirDetalhe(); });
+  // O .conteudo é de todas as telas e sobrevive a esta: sair daqui desfaz os dois.
+  const medirAoMudar = new ResizeObserver(() => {
+    if (!raiz.isConnected) { medirAoMudar.disconnect(); return; }
+    if (!detalhe.hidden) medirDetalhe();
+  });
+  medirAoMudar.observe(ferramentas);
+  const rolagemDaTela = raiz.closest(".conteudo");
+  const aoRolar = () => {
+    if (!raiz.isConnected) { rolagemDaTela?.removeEventListener("scroll", aoRolar); return; }
+    if (!detalhe.hidden) medirDetalhe();
+  };
+  rolagemDaTela?.addEventListener("scroll", aoRolar);
 
   function esconderDetalhe() {
     detalhe.hidden = true;
