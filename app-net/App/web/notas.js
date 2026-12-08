@@ -54,6 +54,9 @@ function relogio(segundos) {
  *        gravação correndo. Sem ela, não há botão de marcar momento.
  * @param opcoes.aoMudar chamado depois de cada gravação bem-sucedida, com os
  *        termos que o núcleo achou no texto.
+ * @param opcoes.aoMudarTexto `(texto) => void`, a cada vez que o texto muda (ao
+ *        carregar, digitar ou entrar uma imagem): o selo da aba Notas conta
+ *        os momentos por ele.
  * @param opcoes.aoTocar `(segundos) => void`. Com ela, as linhas com tempo
  *        marcado (`[00:12:34]`) viram botões que tocam dali — UI-4 do BACKLOG.
  *        Só a reunião a passa: no Gravador a gravação ainda está correndo.
@@ -285,8 +288,10 @@ export function blocoDeNotas(gravacao, opcoes = {}) {
   function aoEditar() {
     desenharMomentos();
     desenharImagens();
+    opcoes.aoMudarTexto?.(campo.value);
   }
   campo.addEventListener("input", desenharImagens);
+  campo.addEventListener("input", () => opcoes.aoMudarTexto?.(campo.value));
 
   // O print do atalho e do botão chega por evento: o núcleo já pôs a linha no
   // notas.md, e o campo aberto precisa tê-la também — senão o próximo

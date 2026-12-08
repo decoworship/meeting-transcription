@@ -69,12 +69,31 @@ PONTE_FALSA = r"""
     G(nome(45, 14, 0), { titulo: "Planejamento trimestral", cliente: "Beegol (interno)", projeto: "App" }),
   ];
 
+  // Só com `window.__extras` (a prova pede com `.extras = True`): as provas de
+  // contagem da lista contam as gravações de cima, e estas não podem entrar.
+  // Servem ao botão principal e aos selos: um rascunho com itens que pedem
+  // atenção, e notas com dois momentos marcados.
+  if (window.__extras) gravacoes.push(
+    G(nome(3, 9, 15), { titulo: "Revisão do orçamento", cliente: "Vivo", projeto: "Orçamento",
+                        tem_ata: true, ata_estado: "rascunho" }),
+    G(nome(3, 8, 10), { titulo: "Notas marcadas", com_notas: true }));
+
   const transcricao = JSON.stringify({ language: "pt", segments: [
     { start: 0, end: 4, text: " Bom dia.", speaker: "André" },
     { start: 4, end: 9, text: " Vamos começar.", speaker: "Carol" },
   ] });
   const ata = "# Ata — Comunicação Beegol + App\n\n## Resumo\n\nO tom passa a ser separado por canal.\n\n"
             + "## Pendências\n\n- [ ] Consolidar as referências — **Carol** — sexta\n";
+
+  const item = (id, tipo, texto, avisos) => ({
+    id, tipo, tema: "Geral", texto, lado: "", responsavel: "", prazo: "", revisao: "a_conferir",
+    avisos: avisos.map((t) => ({ texto: t })), falas: [] });
+  const CONFERENCIA = { estado: "rascunho", escrita_por: "modelo", abertura: "", itens: [
+    item("i1", "resolvido", "O orçamento fecha em março.", []),
+    item("i2", "pendente", "Revisar o teto de gastos.", ["Não há fala que cite o teto."]),
+    item("i3", "pendente", "Marcar a validação.", ["O prazo não aparece na fala."]),
+  ] };
+  window.__notasPorGravacao = { ["C:\\Rec\\" + nome(3, 8, 10)]: "abertura\n[00:12:40] primeiro\n[00:21:15] segundo" };
 
   const responder = (q) => {
     // Uma prova de outra tela (tools/provar_ajustes.py) responde antes, com o
@@ -101,9 +120,11 @@ PONTE_FALSA = r"""
       case "prefs": return { prefs: window.__prefsPorProjeto
         ? (window.__prefsPorProjeto[`${q.cliente}::${q.projeto}`] ?? null)
         : (window.__prefs ?? null) };
-      case "notas": return { notas: window.__notas ?? "" };
+      case "notas": return { notas: (window.__notasPorGravacao && window.__notasPorGravacao[q.gravacao])
+        ?? window.__notas ?? "" };
       case "modelos-de-ata": return { tipos: [{ id: "geral", nome: "Reunião geral" }] };
-      case "ata": return window.__atas[q.gravacao] ? { ata: window.__atas[q.gravacao], ata_velha: false }
+      case "ata": if (q.gravacao.includes("Rec\\" + nome(3, 9, 15))) return { ata, ata_velha: false, conferencia: CONFERENCIA };
+        return window.__atas[q.gravacao] ? { ata: window.__atas[q.gravacao], ata_velha: false }
         : q.gravacao.includes("13-59") ? { ata, ata_velha: false } : { ata: null };
       default: return {};
     }
@@ -175,7 +196,7 @@ def conferir(condicao: bool, o_que: str) -> None:
 
 
 def abrir(navegador, porta: int, largura: int = 1280, altura: int = 800, tema: str | None = None,
-          relogio: str | None = None):
+          relogio: str | None = None, extras: bool = False):
     pagina = navegador.new_page(viewport={"width": largura, "height": altura})
     erros: list[str] = []
     pagina.on("pageerror", lambda e: erros.append(str(e)))
@@ -183,6 +204,8 @@ def abrir(navegador, porta: int, largura: int = 1280, altura: int = 800, tema: s
     # "hoje", e instalado depois o acervo nasce da data de verdade.
     if relogio:
         pagina.clock.install(time=relogio)
+    if extras:
+        pagina.add_init_script("window.__extras = true;")
     pagina.add_init_script(PONTE_FALSA)
     # Antes da primeira pintura, como o núcleo faz ao servir a página. Trocar
     # depois fotografa os botões no meio da transição de cor do design system.
@@ -559,7 +582,8 @@ def pedidos(pagina, op: str) -> list:
 def prova_reuniao_cabecalho(pagina) -> None:
     abrir_reuniao(pagina, "Comunicação")
     na_barra = pagina.eval_on_selector_all("#acoes-da-barra > *", "els => els.map((e) => e.textContent.trim() || e.querySelector('button')?.getAttribute('aria-label'))")
-    conferir(na_barra == ["Falantes", "⋯"], f"na barra há Falantes e o ⋯ ({na_barra})")
+    conferir(na_barra == ["Falantes", "Copiar a ata", "⋯"],
+             f"na barra há Falantes, o próximo passo e o ⋯ ({na_barra})")
     conferir(pagina.is_visible(f"#acoes-da-barra {MENU_DA_REUNIAO}"), "o ⋯ se chama 'Mais ações da reunião'")
     nas_ferramentas = pagina.eval_on_selector_all(
         ".revisao .ferramentas button",
@@ -987,6 +1011,46 @@ def prova_reuniao_gerar_ata(pagina) -> None:
     pagina.wait_for_function("() => document.querySelector('#painel-ata .ata__texto')"
                              "?.textContent.includes('Nada ficou')", timeout=5000)
     conferir(selo().count() == 0, "e refeita sem pendência, o selo some")
+
+
+def prova_proximo_passo_na_reuniao(pagina) -> None:
+    principal = "#acoes-da-barra .aa-btn-primario"
+    abrir_reuniao(pagina, "Sherlock")
+    conferir(pagina.text_content(principal) == "Gerar a ata", "sem ata, o principal é 'Gerar a ata'")
+    pagina.click(principal)
+    pagina.wait_for_selector("#painel-ata [data-acao='ata']", timeout=5000)
+    conferir(pagina.evaluate(ABA_ESCOLHIDA) == "ata", "clicar mostra a aba Ata")
+    n = pagina.evaluate("() => window.__pedidos.filter((p) => p.op === 'gerar-ata').length")
+    conferir(n == 1, f"e pede para gerar a ata ({n} pedido)")
+
+    # Com ata e sem conferência, copiar.
+    pagina.click("#voltar")
+    pagina.wait_for_selector(".reuniao-linha", timeout=5000)
+    abrir_reuniao(pagina, "Comunicação")
+    conferir(pagina.text_content(principal) == "Copiar a ata", "com ata e sem conferência, o principal é 'Copiar a ata'")
+
+    pagina.click("#voltar")
+    pagina.wait_for_selector(".reuniao-linha", timeout=5000)
+    abrir_reuniao(pagina, "Revisão do orçamento")
+    pagina.wait_for_function("() => document.querySelector('#aba-ata .reuniao-aberta__conta')"
+                             "?.textContent === 'rascunho · 2 pedem atenção'", timeout=5000)
+    conferir(pagina.evaluate("() => document.querySelector('#aba-ata').firstChild.textContent") == "Ata",
+             "a aba diz 'Ata'")
+    conferir(pagina.text_content("#acoes-da-barra [data-acao='conferir-ata']") == "Conferir a ata",
+             "e o principal é 'Conferir a ata'")
+    pagina.click("#acoes-da-barra [data-acao='conferir-ata']")
+    conferir(pagina.evaluate(ABA_ESCOLHIDA) == "ata", "que leva à aba Ata")
+
+
+def prova_selo_das_notas(pagina) -> None:
+    abrir_reuniao(pagina, "Notas marcadas")
+    pagina.wait_for_function("() => document.querySelector('#aba-notas .reuniao-aberta__conta')"
+                             "?.textContent === '2 momentos'", timeout=5000)
+    conferir(True, "a aba Notas mostra '2 momentos'")
+
+
+prova_proximo_passo_na_reuniao.extras = True
+prova_selo_das_notas.extras = True
 
 
 # Uma reunião de verdade tem centenas de trechos: é nela que se perde o lugar.
@@ -1700,7 +1764,7 @@ def prova_semana_nao_cobre_os_filtros(pagina) -> None:
 prova_semana_nao_cobre_os_filtros.janela = (945, 610)
 
 
-PROVAS = [prova_projeto_volta_pela_barra, prova_grupos, prova_busca, prova_filtros, prova_filtro_de_data, prova_calendario, prova_calendario_cabe_na_janela,
+PROVAS = [prova_proximo_passo_na_reuniao, prova_selo_das_notas, prova_projeto_volta_pela_barra, prova_grupos, prova_busca, prova_filtros, prova_filtro_de_data, prova_calendario, prova_calendario_cabe_na_janela,
           prova_calendario_atravessa_o_mes, prova_calendario_sobrevive_a_tarefa,
           prova_sem_resultado, prova_criterios_sobrevivem,
           prova_painel, prova_transcricao_em_curso, prova_janela_estreita, prova_ata_na_reuniao_pedida,
@@ -1758,7 +1822,8 @@ def main() -> int:
                 print(f"── {prova.__name__}")
                 largura, altura = getattr(prova, "janela", (1280, 800))
                 relogio = getattr(prova, "relogio", lambda: None)()
-                pagina, erros = abrir(navegador, porta, largura, altura, relogio=relogio)
+                pagina, erros = abrir(navegador, porta, largura, altura, relogio=relogio,
+                                      extras=getattr(prova, "extras", False))
                 # Uma prova que estoura (um seletor que nunca aparece) conta como
                 # falha, e as outras continuam: parar na primeira esconderia o
                 # resto do que quebrou.

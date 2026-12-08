@@ -245,3 +245,44 @@ export function legendaNoInstante(segments, t, folga = 0.8) {
 export function tempoNoVideo(t, inicioDoVideo) {
   return (Number(t) || 0) - (Number(inicioDoVideo) || 0);
 }
+
+/**
+ * O próximo passo da reunião aberta, que é o botão principal da barra: segue a
+ * ata do início ao e-mail, e cada passo cabe num rótulo só.
+ *
+ * @param rodando o registro em curso desta gravação (emCurso), ou nulo.
+ */
+export function passoDaReuniao(g, rodando) {
+  if (rodando?.tarefa === "ata") return { acao: "acompanhar-ata", rotulo: "Acompanhar a ata" };
+  if (!g.tem_ata) return { acao: "gerar-ata", rotulo: "Gerar a ata" };
+  if (g.ata_velha) return { acao: "refazer-ata", rotulo: "Refazer a ata" };
+  if (g.ata_estado === "rascunho") return { acao: "conferir-ata", rotulo: "Conferir a ata" };
+  if (g.ata_estado === "conferida") return { acao: "abrir-no-email", rotulo: "Abrir no e-mail" };
+  return { acao: "copiar-ata", rotulo: "Copiar a ata" };
+}
+
+/**
+ * O selo da aba Ata: o rascunho diz quantos itens pedem atenção, que é o que
+ * lembra de conferir; sem conferência, a contagem de pendências de sempre.
+ *
+ * @param quantosPedemAtencao nulo enquanto a conferência não foi lida.
+ */
+export function seloDaAta(g, quantosPedemAtencao) {
+  if (!g.tem_ata) return null;
+  if (g.ata_estado === "rascunho") {
+    const n = quantosPedemAtencao;
+    if (!(n > 0)) return "rascunho";
+    return `rascunho · ${n} ${n === 1 ? "pede" : "pedem"} atenção`;
+  }
+  if (g.ata_estado === "conferida") return "conferida";
+  const n = g.pendencias;
+  if (!(n > 0)) return null;
+  return n === 1 ? "1 pendência" : `${n} pendências`;
+}
+
+/** O selo da aba Notas: quantos momentos marcados o texto tem. */
+export function seloDasNotas(texto) {
+  const n = momentosDasNotas(texto).length;
+  if (n === 0) return null;
+  return n === 1 ? "1 momento" : `${n} momentos`;
+}

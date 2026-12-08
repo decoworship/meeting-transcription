@@ -196,3 +196,31 @@ test("nomeDoDiarizador troca o id pelo nome, e o desconhecido fica como veio", (
   assert.equal(R.nomeDoDiarizador("nemotron-3"), "Nemotron 3");
   assert.equal(R.nomeDoDiarizador("outro-9"), "outro-9");
 });
+
+test("passoDaReuniao segue a ata até o e-mail", () => {
+  const g = (x) => ({ transcrita: true, tem_ata: false, ata_velha: false, ata_estado: null, ...x });
+  assert.equal(R.passoDaReuniao(g({}), null).acao, "gerar-ata");
+  assert.equal(R.passoDaReuniao(g({}), { tarefa: "ata" }).acao, "acompanhar-ata");
+  assert.equal(R.passoDaReuniao(g({ tem_ata: true, ata_velha: true }), null).acao, "refazer-ata");
+  assert.equal(R.passoDaReuniao(g({ tem_ata: true, ata_estado: "rascunho" }), null).rotulo, "Conferir a ata");
+  assert.equal(R.passoDaReuniao(g({ tem_ata: true, ata_estado: "conferida" }), null).rotulo, "Abrir no e-mail");
+  assert.equal(R.passoDaReuniao(g({ tem_ata: true }), null).rotulo, "Copiar a ata");
+});
+
+test("seloDaAta: rascunho diz quantos pedem atenção; sem ata, nada", () => {
+  assert.equal(R.seloDaAta({ tem_ata: false }, null), null);
+  assert.equal(R.seloDaAta({ tem_ata: true, ata_estado: "rascunho" }, 3), "rascunho · 3 pedem atenção");
+  assert.equal(R.seloDaAta({ tem_ata: true, ata_estado: "rascunho" }, 1), "rascunho · 1 pede atenção");
+  assert.equal(R.seloDaAta({ tem_ata: true, ata_estado: "rascunho" }, 0), "rascunho");
+  assert.equal(R.seloDaAta({ tem_ata: true, ata_estado: "rascunho" }, null), "rascunho");
+  assert.equal(R.seloDaAta({ tem_ata: true, ata_estado: "conferida" }, null), "conferida");
+  assert.equal(R.seloDaAta({ tem_ata: true, ata_estado: null, pendencias: 2 }, null), "2 pendências");
+  assert.equal(R.seloDaAta({ tem_ata: true, ata_estado: null, pendencias: 0 }, null), null);
+});
+
+test("seloDasNotas conta os momentos", () => {
+  assert.equal(R.seloDasNotas(null), null);
+  assert.equal(R.seloDasNotas("sem tempo nenhum"), null);
+  assert.equal(R.seloDasNotas("[00:12:40] um\n[00:21:15] dois"), "2 momentos");
+  assert.equal(R.seloDasNotas("[00:12:40] um"), "1 momento");
+});

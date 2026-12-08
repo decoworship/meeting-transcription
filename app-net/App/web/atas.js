@@ -106,9 +106,12 @@ export function botoesDaAta(lerMarkdown, gravacao, depois) {
  *   nasceu do resumo da lista, lido antes de a ata nova existir.
  * @param aoMudarEstado recebe o estado da conferência ("rascunho",
  *   "conferida", ou nulo sem conferência) a cada leitura e a cada ação — o selo
- *   de rascunho da aba.
+ *   de rascunho da aba. Numa ação, recebe também a conferência inteira, para
+ *   o selo recontar o que ainda pede atenção.
+ * @param aoCarregar recebe a resposta da op `ata` (ou nulo) depois de cada
+ *   leitura: é o que o botão principal da reunião lê para saber o próximo passo.
  */
-export async function montarAta(painel, g, { aoContar, aoMudarEstado } = {}) {
+export async function montarAta(painel, g, { aoContar, aoMudarEstado, aoCarregar } = {}) {
   let tipos, doProjeto;
   try {
     // O tipo de ata padrão do projeto (Ajustes › Clientes, plano 4a). Sem
@@ -162,6 +165,7 @@ export async function montarAta(painel, g, { aoContar, aoMudarEstado } = {}) {
   let ultima = null;
   const carregar = async () => {
     ultima = await carregarAta(g, corpo, botao, { aoContar, aoMudarEstado, rotuloDoTipo, recarregar: () => carregar() });
+    aoCarregar?.(ultima);
   };
 
   botao.addEventListener("click", async () => {
@@ -239,7 +243,7 @@ async function carregarAta(g, corpo, botao, { aoContar, aoMudarEstado, rotuloDoT
     const tela = document.createElement("div");
     montarConferencia(tela, g, r, {
       recarregar,
-      aoMudar: (c) => aoMudarEstado?.(c?.estado ?? null),
+      aoMudar: (c) => aoMudarEstado?.(c?.estado ?? null, c),
     });
     corpo.replaceChildren(...(faixa ? [faixa] : []), tela);
     return r;

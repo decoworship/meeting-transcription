@@ -115,7 +115,10 @@ export function montarConferencia(corpo, g, resposta, { recarregar, aoMudar } = 
     if (c.estado !== "conferida") {
       linha.append(botao("Concluir conferência", "aa-btn-primario", concluir));
     } else {
-      linha.append(botao("Abrir no e-mail", "aa-btn-primario", abrirNoEmail));
+      const abrir = botao("Abrir no e-mail", "aa-btn-primario", abrirNoEmail);
+      // O botão principal da reunião clica neste, depois de mostrar a aba.
+      abrir.dataset.acao = "abrir-no-email";
+      linha.append(abrir);
       linha.append(botao("Marcar como enviada", "aa-btn-secundario", () => mudar(
         emailAberto ? { acao: "enviada", modo: "mailto", para: emailAberto.para } : { acao: "enviada" })));
     }

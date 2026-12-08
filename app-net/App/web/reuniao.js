@@ -15,7 +15,7 @@
 // de reunião da agenda no Gravador, com grade e borda próprias.
 
 import { telaDeRevisao, abrirPainel as abrirPainelDaRevisao } from "/revisao.js";
-import { montarAta } from "/atas.js";
+import { montarAta, copiarAta } from "/atas.js";
 import { blocoDeNotas } from "/notas.js";
 import { duracao, quando, tituloDe, acoesDaBarra, abrirProjeto, apagarGravacao } from "/app.js";
 import { tocadorDaReuniao, ouvir } from "/tocador.js";
@@ -24,6 +24,9 @@ import { pedir } from "/ponte.js";
 import { confirmar, avisar } from "/pecas.js";
 import { menuDeAcoes } from "/menu.js";
 import { editorDeVinculo, rotuloDoVinculo } from "/vinculo.js";
+import { emCurso, assinarTranscricoes } from "/transcricoes.js";
+import { pedeAtencao } from "/conferencia-regras.js";
+import { passoDaReuniao, seloDaAta, seloDasNotas } from "/reuniao-regras.js";
 
 /** Todas as abas que o endereço pode pedir; a de cada reunião sai daqui. */
 const TODAS = ["transcricao", "video", "ata", "notas"];
@@ -55,13 +58,13 @@ export function telaDaReuniao(g, dados, { cabecalho, tela, aba = "transcricao", 
   const rotulos = {
     transcricao: ["Transcrição", null],
     video: ["Vídeo", null],
-    // A ata em rascunho diz isso no selo: é o que lembra de conferir antes de
-    // mandar. Conferida, ou sem conferência, a contagem de pendências de sempre.
-    ata: ["Ata", g.ata_estado === "rascunho" ? "rascunho" : g.tem_ata ? rotuloDePendencias(g.pendencias) : null],
+    // O selo da ata e o das notas dizem o que pede atenção (seloDaAta); são
+    // repintados quando a ata é lida e quando as notas mudam.
+    ata: ["Ata", seloDaAta(g, null)],
     notas: ["Notas", null],
   };
 
-  /** id → { botao, painel, montada, rolagem } */
+  /** id → { botao, painel, montada, montagem, rolagem } */
   const abas = new Map();
   for (const id of ABAS) {
     const [rotulo, conta] = rotulos[id];
@@ -142,9 +145,46 @@ export function telaDaReuniao(g, dados, { cabecalho, tela, aba = "transcricao", 
       aoRefazer();
   };
 
+  // O botão principal é o próximo passo da ata (passoDaReuniao). É um nó só,
+  // repintado no lugar: remontar a barra a cada evento fecharia o ⋯ aberto.
+  const principal = document.createElement("button");
+  principal.type = "button";
+  principal.className = "aa-btn aa-btn-primario";
+  let passo = null;
+  let copiada = false;
+  const pintarPrincipal = () => {
+    passo = passoDaReuniao(g, emCurso(g.caminho));
+    principal.dataset.acao = passo.acao;
+    principal.textContent = copiada && passo.acao === "copiar-ata" ? "Copiada" : passo.rotulo;
+  };
+  principal.addEventListener("click", async () => {
+    const acao = passo.acao;
+    if (acao === "copiar-ata") {
+      try {
+        const r = await pedir("ata", { gravacao: g.caminho });
+        await copiarAta(r.ata);
+      } catch (e) {
+        await avisar(e.message, { titulo: "Não deu para copiar a ata" });
+        return;
+      }
+      copiada = true;
+      pintarPrincipal();
+      setTimeout(() => { copiada = false; pintarPrincipal(); }, 2000);
+      return;
+    }
+    if (acao === "gerar-ata" || acao === "abrir-no-email") {
+      // Espera a aba montar: o botão que se vai clicar nasce dentro dela.
+      await mostrar("ata", { focar: true });
+      const alvo = abas.get("ata").painel.querySelector(
+        acao === "gerar-ata" ? "[data-acao='ata']" : "[data-acao='abrir-no-email']");
+      alvo?.click();
+      return;
+    }
+    mostrar("ata", { focar: true });
+  });
+
   // A barra se remonta por peças, porque o ⋯ muda com o vínculo ("Abrir o
-  // projeto" só existe com os dois) e a próxima tarefa põe o botão principal
-  // entre Falantes e o ⋯.
+  // projeto" só existe com os dois).
   function barra() {
     const itens = [
       { rotulo: "Exportar a transcrição…", acao: () => abrirPainelDaRevisao("exportar") },
@@ -156,9 +196,39 @@ export function telaDaReuniao(g, dados, { cabecalho, tela, aba = "transcricao", 
       "-",
       { rotulo: "Apagar gravação…", perigo: true, acao: () => apagarGravacao(g) },
     ];
-    acoesDaBarra(botaoFalantes, menuDeAcoes("Mais ações da reunião", itens));
+    acoesDaBarra(botaoFalantes, principal, menuDeAcoes("Mais ações da reunião", itens));
   }
+  pintarPrincipal();
   barra();
+  // A tarefa de ata que começa ou termina muda o passo ("Acompanhar a ata").
+  const deixarDeOuvir = assinarTranscricoes(() => {
+    if (!raiz.isConnected) { deixarDeOuvir(); return; }
+    pintarPrincipal();
+  });
+
+  // Os dois selos que dependem de leitura: o da ata (quantos itens pedem
+  // atenção) e o das notas (quantos momentos). Pintados de uma vez.
+  let atencao = null;
+  const pintarSelos = () => {
+    contar(abas.get("ata").botao, seloDaAta(g, atencao));
+    contar(abas.get("notas").botao, seloDasNotas(textoDasNotas));
+    pintarPrincipal();
+  };
+  let textoDasNotas = null;
+  const contarAtencao = (c) => (c?.itens ?? []).filter(pedeAtencao).length;
+  // Ao abrir, sem esperar a aba: o selo do rascunho diz quantos itens pedem
+  // atenção antes de a pessoa entrar nela. Falhar deixa só "rascunho".
+  if (g.ata_estado === "rascunho") {
+    pedir("ata", { gravacao: g.caminho }).then((r) => {
+      atencao = contarAtencao(r.conferencia);
+      pintarSelos();
+    }).catch(() => {});
+  }
+  // As notas, idem: o selo existe sem abrir a aba. O bloco, quando montado,
+  // mantém o texto em dia pelo aoMudarTexto.
+  pedir("notas", { gravacao: g.caminho }).then((r) => {
+    if (textoDasNotas === null) { textoDasNotas = r.notas ?? ""; pintarSelos(); }
+  }).catch(() => {});
 
   const montar = {
     // A revisão recebe um cabeçalho que não faz nada: quem diz o título da
@@ -166,19 +236,28 @@ export function telaDaReuniao(g, dados, { cabecalho, tela, aba = "transcricao", 
     transcricao: (p) => telaDeRevisao(g, dados, { cabecalho: () => {}, tela: p }),
     video: (p) => { video = painelDoVideo(g, dados); p.appendChild(video.raiz); },
     ata: (p) => {
-      // Os dois chamam a cada leitura; o estado vem antes e manda quando é rascunho.
-      let estado = g.ata_estado ?? null;
-      const botao = () => abas.get("ata").botao;
+      // O estado e a contagem chegam a cada leitura e a cada ação; o selo e o
+      // botão principal saem de g, que é o que eles leem (reuniao-regras.js).
       return montarAta(p, g, {
-        aoContar: (n) => { if (estado !== "rascunho") contar(botao(), rotuloDePendencias(n)); },
-        aoMudarEstado: (e) => {
-          estado = e;
+        aoContar: (n) => { g.pendencias = n; pintarSelos(); },
+        aoMudarEstado: (e, c) => {
           g.ata_estado = e;
-          contar(botao(), e === "rascunho" ? "rascunho" : null);
+          if (c) atencao = contarAtencao(c);
+          pintarSelos();
+        },
+        aoCarregar: (r) => {
+          g.tem_ata = Boolean(r?.ata);
+          g.ata_velha = Boolean(r?.ata_velha);
+          g.ata_estado = r?.conferencia?.estado ?? null;
+          atencao = r?.conferencia ? contarAtencao(r.conferencia) : null;
+          pintarSelos();
         },
       });
     },
-    notas: (p) => p.appendChild(blocoDeNotas(g.caminho, { linhas: 12, aoTocar: (s) => ouvir(g, s).catch(() => {}) }).raiz),
+    notas: (p) => p.appendChild(blocoDeNotas(g.caminho, {
+      linhas: 12, aoTocar: (s) => ouvir(g, s).catch(() => {}),
+      aoMudarTexto: (t) => { textoDasNotas = t; contar(abas.get("notas").botao, seloDasNotas(t)); },
+    }).raiz),
   };
 
   // A página inteira rola num lugar só (.conteudo), e uma aba mais curta a
@@ -204,11 +283,14 @@ export function telaDaReuniao(g, dados, { cabecalho, tela, aba = "transcricao", 
     raiz.dataset.aba = alvo;
     if (!a.montada) {
       a.montada = true;
-      montar[alvo](a.painel);
+      a.montagem = montar[alvo](a.painel);
     }
     if (antes && antes !== a) rolador().scrollTop = a.rolagem ?? 0;
     if (alvo === "video") video?.mostrar();
     if (focar) a.botao.focus();
+    // Quem precisa de um botão que nasce dentro da aba (o principal) espera a
+    // montagem, que pode ainda estar lendo o disco.
+    return Promise.resolve(a.montagem);
   }
 
   /** O padrão de abas: setas, Home e End andam, e a aba escolhida já se mostra. */
@@ -233,11 +315,6 @@ export function telaDaReuniao(g, dados, { cabecalho, tela, aba = "transcricao", 
 
   mostrarAba = mostrar;
   mostrar(aba, { focar: aba !== "transcricao" });
-}
-
-function rotuloDePendencias(n) {
-  if (!(n > 0)) return null;
-  return n === 1 ? "1 pendência" : `${n} pendências`;
 }
 
 /** Põe, troca ou tira o selo de contagem de uma aba. */
