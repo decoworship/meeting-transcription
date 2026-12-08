@@ -249,12 +249,11 @@ async function carregarAta(g, corpo, botao, { aoContar, aoMudarEstado, recarrega
   // Recontado a cada caixinha: a pendência marcada deixa de estar aberta, aqui
   // e no selo da aba — a mesma régua do EstadoDaAta, que só conta "- [ ]".
   const contar = () => {
-    const linhas = atual.split("\n").filter((l) => l.trim().length > 0).length;
     const pendencias = (atual.match(/^- \[ \]/gm) ?? []).length;
     aoContar?.(pendencias);
     estado.textContent = pendencias > 0
-      ? `${pendencias} pendência${pendencias > 1 ? "s" : ""} · ${linhas} linhas`
-      : `${linhas} linhas`;
+      ? `${pendencias} pendência${pendencias > 1 ? "s" : ""}`
+      : "";
   };
   contar();
   cabeca.append(estado, ...botoesDaAta(() => atual, g, cabeca));

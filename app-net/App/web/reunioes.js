@@ -597,8 +597,8 @@ export async function telaDeReunioes({ cabecalho, tela }) {
       return e;
     };
     const partes = [pedaco("semana__hora", horaDe(g.nome)), pedaco("semana__titulo", tituloDe(g)),
-                    pedaco("semana__vinculo", g.cliente || g.projeto
-                      ? [g.cliente, g.projeto].filter(Boolean).join(" › ") : "sem cliente")];
+                    ...(g.cliente || g.projeto
+                      ? [pedaco("semana__vinculo", [g.cliente, g.projeto].filter(Boolean).join(" › "))] : [])];
     if (g.avisos.length > 0) partes.push(pedaco("semana__aviso", g.avisos[0]));
     b.replaceChildren(...partes, etiqueta(g));
   }
@@ -873,9 +873,9 @@ function etiqueta(g) {
 
 /** "Algar › Agentes · 31min 00s · 3 pendências". Os avisos têm linha própria. */
 function metaDe(g) {
-  const partes = [g.cliente || g.projeto
-    ? [g.cliente, g.projeto].filter(Boolean).join(" › ") : "sem cliente"];
-  partes.push(duracao(g.duracao_s));
+  // Sem vínculo a parte some: "sem cliente" era ruído em quase toda linha.
+  const partes = [[g.cliente, g.projeto].filter(Boolean).join(" › "), duracao(g.duracao_s)]
+    .filter(Boolean);
   if (g.tem_ata && g.pendencias > 0)
     partes.push(g.pendencias === 1 ? "1 pendência" : `${g.pendencias} pendências`);
   return partes.join(" · ");

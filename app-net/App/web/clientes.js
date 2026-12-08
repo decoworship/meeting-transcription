@@ -18,6 +18,7 @@ import { campoDeEtiquetas } from "/etiquetas.js";
 import { contar, rotuloDoCliente, rotuloDoProjeto, filtrarClientes, ordenar } from "/clientes-regras.js";
 import { filtrarReunioesPor } from "/reunioes.js";
 import { telaDeLista } from "/app.js";
+import { nomeDoDiarizador } from "/reuniao-regras.js";
 
 /** Os idiomas que se escolhem por nome. Um código gravado fora desta lista vira opção própria. */
 const IDIOMAS = [["", "Detectar sozinho"], ["pt", "Português"], ["en", "Inglês"], ["es", "Espanhol"]];
@@ -341,7 +342,7 @@ function linhaDeProjeto(cliente, projeto, ctx, fecharOsOutros) {
                   [["", doProjeto("model_size", (v) => v || "padrão do app")], ...asr.map((i) => [i.pacote.id, i.pacote.nome])],
                   proprias?.model_size, (v) => gravarTipo({ model_size: v })),
           seletor("Modelo de diarização", `tipo-${n}-diarizacao`,
-                  [["", doProjeto("diar_model", (v) => v || "padrão do app")], ...diarizadores.map((d) => [d, d])],
+                  [["", doProjeto("diar_model", (v) => v ? nomeDoDiarizador(v) : "padrão do app")], ...diarizadores.map((d) => [d, nomeDoDiarizador(d)])],
                   proprias?.diar_model, (v) => gravarTipo({ diar_model: v })),
         );
         det.appendChild(campos);
@@ -448,7 +449,7 @@ function linhaDeProjeto(cliente, projeto, ctx, fecharOsOutros) {
     // Abaixo do que a prancha mostra (D-C): o que já existia e ela não desenha.
     const mais = el("div", "clientes__mais");
     const diar = seletor("Modelo de diarização", "projeto-diarizacao",
-                         [["", "Padrão do app"], ...diarizadores.map((d) => [d, d])],
+                         [["", "Padrão do app"], ...diarizadores.map((d) => [d, nomeDoDiarizador(d)])],
                          prefs.diar_model, (v) => gravar({ diar_model: v }));
     // O mesmo texto do preparo: o teto de 224 tokens do initial_prompt morreu
     // quando a correção fonética entrou.

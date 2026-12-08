@@ -180,3 +180,19 @@ test("tempoNoVideo desconta onde o vídeo começou", () => {
   assert.equal(R.tempoNoVideo(1, 2.25), -1.25);
   assert.equal(R.tempoNoVideo(5, undefined), 5);
 });
+
+test("duracao diz minutos redondos, e horas com os minutos colados", () => {
+  assert.equal(R.duracao(3120), "52 min");
+  assert.equal(R.duracao(3149), "52 min");
+  assert.equal(R.duracao(4380), "1h 13");
+  assert.equal(R.duracao(3600), "1h 00");
+  assert.equal(R.duracao(3570), "1h 00");
+  assert.equal(R.duracao(40), "40 s");
+  assert.equal(R.duracao(0), "0 s");
+});
+
+test("nomeDoDiarizador troca o id pelo nome, e o desconhecido fica como veio", () => {
+  assert.equal(R.nomeDoDiarizador("community-1"), "Pyannote Community-1");
+  assert.equal(R.nomeDoDiarizador("nemotron-3"), "Nemotron 3");
+  assert.equal(R.nomeDoDiarizador("outro-9"), "outro-9");
+});

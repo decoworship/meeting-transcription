@@ -49,7 +49,7 @@ export function telaDaReuniao(g, dados, { cabecalho, tela, aba = "transcricao", 
   raiz.appendChild(lista);
 
   const rotulos = {
-    transcricao: ["Transcrição", String(dados.segments.length)],
+    transcricao: ["Transcrição", null],
     video: ["Vídeo", null],
     // A ata em rascunho diz isso no selo: é o que lembra de conferir antes de
     // mandar. Conferida, ou sem conferência, a contagem de pendências de sempre.

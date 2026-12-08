@@ -29,15 +29,8 @@ new ResizeObserver(([e]) => {
     "--altura-da-barra", `${e.borderBoxSize[0].blockSize}px`);
 }).observe(document.querySelector(".barra"));
 
-/** "1h 02min" ou "3min 20s" — a duração é para dar noção, não para cronometrar. */
-export function duracao(segundos) {
-  const s = Math.round(segundos);
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  if (h > 0) return `${h}h ${String(m).padStart(2, "0")}min`;
-  if (m > 0) return `${m}min ${String(s % 60).padStart(2, "0")}s`;
-  return `${s}s`;
-}
+// Mudou-se para reuniao-regras.js (testável sem DOM); quem importa daqui não muda.
+export { duracao } from "/reuniao-regras.js";
 
 /** "2026-08-10_08-08-10" -> "10/08/2026 às 08:08". */
 export function quando(nome) {

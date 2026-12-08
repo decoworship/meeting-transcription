@@ -14,6 +14,7 @@ import { assinar, pedir } from "/ponte.js";
 import { abaClientes } from "/clientes.js";
 import { abaVozes } from "/vozes.js";
 import { secaoDeModelos } from "/modelos-de-ata.js";
+import { nomeDoDiarizador } from "/reuniao-regras.js";
 import { alerta, campo, confirmar, dica, pararAudio } from "/pecas.js";
 
 /** "3,1 GB", "148 MB" — tamanho para uma pessoa decidir, não para conferir. */
@@ -1276,14 +1277,17 @@ function blocoDeFalantes(config, gravar, diarizadores) {
   const campoSep = campo("Usar por padrão", "select", { opcoes: diarizadores });
   const sel = campoSep.querySelector("select");
   sel.id = "diarizacao-padrao";
-  diarizadores.forEach((nome, n) => { sel.options[n].value = nome; });
+  diarizadores.forEach((nome, n) => {
+    sel.options[n].value = nome;
+    sel.options[n].textContent = nomeDoDiarizador(nome);
+  });
   sel.value = config.diarizacao_padrao ?? diarizadores[0];
   // Um padrão apontando para pasta que não existe mais não pode sumir em
   // silêncio: ele decide como toda reunião é transcrita.
   if (sel.selectedIndex === -1) {
     const solto = document.createElement("option");
     solto.value = config.diarizacao_padrao;
-    solto.textContent = `${config.diarizacao_padrao} (não instalado)`;
+    solto.textContent = `${nomeDoDiarizador(config.diarizacao_padrao)} (não instalado)`;
     sel.appendChild(solto);
     sel.value = config.diarizacao_padrao;
   }
@@ -1403,7 +1407,7 @@ function abaAtas(config, gravar, tipos) {
   painel.className = "painel";
 
   const OPCOES = [
-    ["classico", "De hoje"],
+    ["classico", "Clássico"],
     ["por-tema", "Por tema"],
   ];
   // A mesma regra do núcleo (FormatosDaAta.Ler): ausente é por tema, e um
@@ -1433,7 +1437,7 @@ function abaAtas(config, gravar, tipos) {
       titulo: "Formato da ata",
       linha: "Por tema: cada decisão, ação e ponto em aberto dentro do assunto dele.",
       dica: [
-        "De hoje: resumo, frentes e, no fim, as listas de decisões, pendências e "
+        "Clássico: resumo, frentes e, no fim, as listas de decisões, pendências e "
         + "pontos em aberto. Cada tema aparece um pouco em cada lista.",
         "Por tema: um bloco por assunto, com o que foi decidido, quem faz o quê e o "
         + "que ficou em aberto. As observações sobre a transcrição ficam no app e não "

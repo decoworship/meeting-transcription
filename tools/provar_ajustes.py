@@ -729,7 +729,7 @@ def prova_avancado_ligado_aparece(pagina) -> None:
 @secao("Modelos")
 def prova_modelos_falantes(pagina) -> None:
     opcoes = textos(pagina, "#diarizacao-padrao option")
-    conferir(opcoes == ["community-1", "nemotron-3"], f"Separar falantes oferece os dois ({opcoes})")
+    conferir(opcoes == ["Pyannote Community-1", "Nemotron 3"], f"Separar falantes oferece os dois ({opcoes})")
     conferir("não há o que" not in pagina.inner_text(".painel"), "sem o bloco que dizia não haver escolha")
     pagina.select_option("#diarizacao-padrao", "nemotron-3")
     pagina.wait_for_timeout(100)

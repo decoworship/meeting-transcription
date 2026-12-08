@@ -658,7 +658,6 @@ html {
 .campo > span { font-size: var(--texto-pequeno); font-weight: 600; }
 .campo__dica { color: var(--cor-texto-suave); font-size: var(--texto-pequeno); margin: 0; }
 
-select.aa-entrada { appearance: auto; }
 textarea.aa-entrada { font-family: inherit; resize: vertical; }
 
 /* O rótulo do campo de etiquetas não é o <span> filho direto de .campo que a
@@ -1696,10 +1695,7 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 .ajuste--sub .ajuste__titulo::before { content: "↳"; color: var(--cor-texto-suave); font-weight: 400; }
 .ajuste__linha { color: var(--cor-texto-suave); font-size: var(--texto-pequeno); }
 .ajuste__linha--perigo { color: var(--cor-erro); }
-/* A seta é a do design system; a do navegador (o appearance:auto global de
- * select.aa-entrada) vinha junto, como em Clientes. */
 .ajuste > select.aa-entrada { flex: 0 1 20rem; min-width: 0; }
-.ajustes select.aa-entrada { appearance: none; }
 .bloco__titulo > .dica { margin-left: var(--espaco-2); vertical-align: 0.15em; }
 .ajuste > .acoes { margin: 0; }
 
@@ -2703,9 +2699,6 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
   .clientes__lista { max-height: 14rem; overflow: auto; }
 }
 
-/* Uma seta só nos seletores de Clientes: o DS já desenha a dele, e o
- * appearance:auto global (select.aa-entrada) punha a do navegador junto. */
-.clientes select.aa-entrada { appearance: none; }
 
 /* A marca e a versão no pé do menu de Ajustes. */
 .abas__versao {

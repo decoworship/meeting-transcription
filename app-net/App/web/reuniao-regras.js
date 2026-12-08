@@ -3,6 +3,28 @@
 // docs/superpowers/plans/2026-09-25-ui-02b-reuniao-resto.md.
 
 /**
+ * "40 s", "52 min", "1h 13": a duração é para dar noção, não para cronometrar,
+ * então o minuto é redondo e a hora traz os minutos colados.
+ */
+export function duracao(segundos) {
+  const s = Math.round(segundos);
+  if (s < 60) return `${s} s`;
+  const min = Math.round(s / 60);
+  if (min < 60) return `${min} min`;
+  return `${Math.floor(min / 60)}h ${String(min % 60).padStart(2, "0")}`;
+}
+
+const NOMES_DE_DIARIZADOR = {
+  "community-1": "Pyannote Community-1",
+  "nemotron-3": "Nemotron 3",
+};
+
+/** O id da pasta do modelo vira o nome que a pessoa lê; o desconhecido fica como veio. */
+export function nomeDoDiarizador(id) {
+  return NOMES_DE_DIARIZADOR[id] ?? id;
+}
+
+/**
  * O vocabulário gravado, em termos.
  *
  * O `initial_prompt` do projeto sempre foi texto livre separado por vírgula,
