@@ -237,6 +237,7 @@ html {
    * encolhe com reticência; o resto e o chip têm o tamanho que têm. */
   display: flex;
   align-items: center;
+  gap: var(--espaco-2);
   min-width: 0;
   white-space: nowrap;
 }
@@ -247,7 +248,7 @@ html {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.barra__sub .popover__ancora { flex: none; }
+.barra__sub .popover__ancora { flex: 0 1 auto; min-width: 0; }
 
 .barra__acoes {
   grid-area: acoes;
@@ -3223,4 +3224,5 @@ textarea.modelos-ata__texto {
 /* O popover do menu não tem o recheio dos de formulário. */
 .popover:has(> .menu-acoes) { padding: 0; }
 /* O chip no subtítulo acompanha a linha de texto em volta. */
-.barra__sub .grav-vinculo { font-size: inherit; padding-top: 0; padding-bottom: 0; }
+.barra__sub .grav-vinculo { font-size: inherit; padding-top: 0; padding-bottom: 0; max-width: 100%; white-space: nowrap; }
+.barra__sub .grav-vinculo__texto { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

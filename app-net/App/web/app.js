@@ -111,21 +111,22 @@ function cabecalho(t, sub, comVoltar) {
   // aqui dentro) e deixaria a linha rolar quando o campo ganha foco.
   const partes = (Array.isArray(sub) ? sub : [sub]).filter(Boolean);
   subtitulo.title = partes.map((p) => (typeof p === "string" ? p : p.textContent)).join(" · ");
+  // O separador é um nó próprio, sem espaço de enfeite: um item flex com
+  // nowrap perde os espaços das pontas, e o respiro vem do gap do .barra__sub.
   const filhos = [];
   partes.forEach((p, i) => {
-    const sep = i ? " · " : "";
+    if (i) {
+      const sep = document.createElement("span");
+      sep.className = "barra__sub-sep";
+      sep.textContent = "·";
+      filhos.push(sep);
+    }
     if (typeof p === "string") {
       const span = document.createElement("span");
       span.className = "barra__sub-texto";
-      span.textContent = sep + p;
+      span.textContent = p;
       filhos.push(span);
     } else {
-      if (sep) {
-        const span = document.createElement("span");
-        span.className = "barra__sub-sep";
-        span.textContent = sep;
-        filhos.push(span);
-      }
       filhos.push(p);
     }
   });

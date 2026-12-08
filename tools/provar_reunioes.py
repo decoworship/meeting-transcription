@@ -671,6 +671,30 @@ def prova_chip_do_vinculo(pagina) -> None:
     conferir(len(q) == 1 and q[0]["cliente"] == "Algar" and q[0]["projeto"] == "Agentes 2",
              f"Usar grava pelo salvar-reuniao ({[(x.get('cliente'), x.get('projeto')) for x in q]})")
     conferir(pagina.inner_text(chip).strip() == "Algar › Agentes 2", "e o chip se repinta sem recarregar")
+    # Os separadores têm respiro (inner_text não vê): entre uma parte e a
+    # seguinte há folga, e o ponto não fica colado no texto.
+    folgas = pagina.evaluate("""() => {
+      const f = [...subtitulo.children];
+      return f.slice(1).map((n, i) => n.getBoundingClientRect().left - f[i].getBoundingClientRect().right);
+    }""")
+    conferir(len(folgas) >= 4 and all(x >= 3 for x in folgas), f"o subtítulo tem folga entre as partes ({folgas})")
+    # Um chip comprido encolhe com reticência e não passa por cima dos botões.
+    pagina.set_viewport_size({"width": 945, "height": 610})
+    pagina.click(chip)
+    pagina.fill("#grav-reuniao-cliente", "Cliente Muito Comprido e Cheio de Palavras Ltda")
+    pagina.fill("#grav-reuniao-projeto", "Projeto com um nome igualmente longo demais para caber")
+    pagina.click(".popover >> text=Usar")
+    pagina.wait_for_timeout(100)
+    lados = pagina.evaluate("""() => ({
+      chip: subtitulo.querySelector('button').getBoundingClientRect().right,
+      falantes: document.querySelector("[data-acao='falantes']").getBoundingClientRect().left })""")
+    conferir(lados["chip"] <= lados["falantes"], f"o chip comprido não passa dos botões da barra, a 945 ({lados})")
+    pagina.set_viewport_size({"width": 1280, "height": 800})
+    pagina.click(chip)
+    pagina.fill("#grav-reuniao-cliente", "Algar")
+    pagina.fill("#grav-reuniao-projeto", "Agentes 2")
+    pagina.click(".popover >> text=Usar")
+    pagina.wait_for_timeout(100)
     conferir(pagina.inner_text("#titulo") == "Comunicação Beegol + App", "o título segue o mesmo")
     # Mudar cliente e projeto… pelo ⋯ abre o mesmo popover.
     pagina.click(MENU_DA_REUNIAO)
