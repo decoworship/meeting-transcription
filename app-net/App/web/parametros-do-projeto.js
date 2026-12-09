@@ -84,7 +84,7 @@ export function editorDeParametros(cliente, projeto, ctx) {
     box.appendChild(el("h3", "clientes__tipos-titulo", "Tipos de reunião"));
     if (nomes.length === 0) {
       box.appendChild(el("p", "campo__dica", "Nenhuma reunião deste projeto tem tipo ainda. O tipo se põe ao "
-        + "preparar a reunião, ou em Projetos › este projeto › Reuniões e tipos."));
+        + "preparar a reunião, ou na aba Reuniões do projeto, em “Reuniões e tipos”."));
       return box;
     }
     box.appendChild(el("p", "campo__dica", "Cada tipo usa o que o projeto usa, menos o que for escolhido aqui. "

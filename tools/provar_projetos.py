@@ -106,6 +106,11 @@ PONTE_FALSA = r"""
     },
   } };
   window.__pedidos = [];
+  window.__gravacoes = gravacoes;
+  // Eventos empurrados pelo núcleo (id 0), como o "janela" quando o foco volta.
+  window.__emitir = (ev) => {
+    for (const f of window.chrome.webview._ouvintes) f({ data: JSON.stringify(Object.assign({ id: 0 }, ev)) });
+  };
 })();
 """
 
@@ -414,11 +419,53 @@ def prova_nota_da_agenda_acima_da_tabela(pagina) -> None:
 
 prova_nota_da_agenda_acima_da_tabela.antes = prova_sem_agenda.antes
 
+def prova_janela_nao_redesenha_a_pagina_velha(pagina) -> None:
+    # A → ← → B em Parâmetros, e a janela volta a ter foco: B continua B, com os parâmetros.
+    abrir_o_projeto(pagina, "Data Lake")
+    pagina.click("#voltar")
+    pagina.wait_for_selector(".projetos__linha", timeout=5000)
+    abrir_o_projeto(pagina, "Roteirização")
+    pagina.click(".barra [data-aba=parametros]")
+    pagina.wait_for_selector("#projeto-idioma", timeout=5000)
+    pagina.evaluate("() => window.__emitir({ tipo: 'janela' })")
+    pagina.wait_for_timeout(400)
+    conferir(pagina.inner_text("#titulo") == "Ponte Logística › Roteirização",
+             f"o evento da janela não troca o projeto ({pagina.inner_text('#titulo')!r})")
+    conferir(aba_selecionada(pagina) == "parametros" and pagina.locator("#projeto-idioma").count() == 1,
+             "e B continua em Parâmetros, com o editor")
+
+
+def prova_janela_atualiza_as_reunioes(pagina) -> None:
+    abrir_o_projeto(pagina, "Data Lake")
+    pagina.click(".barra [data-aba=reunioes]")
+    pagina.wait_for_selector(".projeto .reuniao-linha", timeout=5000)
+    pagina.evaluate("""() => { window.__gravacoes.push(Object.assign({}, window.__gravacoes[2],
+      { nome: window.__gravacoes[2].nome.slice(0, 11) + '20-00-00', caminho: 'C:\\\\Rec\\\\nova', titulo: 'Chegou agora' })); }""")
+    pagina.evaluate("() => window.__emitir({ tipo: 'janela' })")
+    pagina.wait_for_function("() => document.querySelectorAll('.projeto .reuniao-linha').length === 4", timeout=5000)
+    conferir(True, "a reunião que chegou com a janela de lado entra na aba Reuniões")
+
+
+def prova_linha_no_projeto(pagina) -> None:
+    abrir_o_projeto(pagina, "Data Lake")
+    pagina.click(".barra [data-aba=reunioes]")
+    pagina.wait_for_selector(".projeto .reuniao-linha", timeout=5000)
+    metas = pagina.eval_on_selector_all(".projeto .reuniao-linha__meta", "els => els.map((e) => e.textContent)")
+    conferir(all("›" not in m and m.endswith("min") for m in metas), f"dentro do projeto a linha não repete cliente › projeto ({metas})")
+    pagina.evaluate("() => { window.__pedidos.length = 0; }")
+    pagina.dblclick(".projeto .reuniao-linha >> nth=0")
+    pagina.wait_for_selector(".reuniao-aberta", timeout=5000)
+    pagina.wait_for_timeout(300)
+    n = pagina.evaluate("() => window.__pedidos.filter((q) => q.op === 'transcricao').length")
+    conferir(n == 1, f"duplo clique abre a reunião uma vez só ({n} pedidos de transcrição)")
+
+
 PROVAS = [prova_grupos_e_linhas, prova_cabe_em_945, prova_clicar_abre_o_projeto, prova_teclado_abre_o_projeto,
           prova_sem_agenda, prova_agenda_lenta, prova_agenda_falhou, prova_nota_da_agenda_acima_da_tabela,
           prova_tres_abas_na_barra, prova_reunioes_do_projeto, prova_parametros, prova_parametros_em_duas_colunas,
           prova_sem_reuniao_abre_em_parametros, prova_aba_pedida_pelo_endereco, prova_preparar_o_briefing,
-          prova_conferir_agora, prova_pendentes_e_marcos_continuam]
+          prova_conferir_agora, prova_pendentes_e_marcos_continuam, prova_janela_nao_redesenha_a_pagina_velha,
+          prova_janela_atualiza_as_reunioes, prova_linha_no_projeto]
 
 
 def main() -> int:

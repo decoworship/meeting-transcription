@@ -369,8 +369,10 @@ export function abrirProjetos() {
 export function abrirProjeto(cliente, projeto, { briefing = null, aba = null } = {}) {
   navegar();
   destino("ir-projetos");
+  const minha = navegacao;
   return telaDoProjeto(cliente, projeto, {
     cabecalho, tela, briefing, aba, abasDaBarra, acoesDaBarra,
+    ativa: () => minha === navegacao,
     voltarAosProjetos: () => abrirProjetos(),
     abrirGravacao: (g, opcoes) => abrirGravacao(g, opcoes),
   });

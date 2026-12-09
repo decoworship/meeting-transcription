@@ -879,16 +879,18 @@ function cartaoDoBriefingDe(b, dispensar) {
  * clique faz, o teclado e a parada de Tab —, porque a lista tem uma escolhida e
  * o painel dela, e a página do projeto abre a reunião direto.
  */
-export function linhaDaReuniao(g, { aoClicar, aoTeclar = null, tabIndex = 0 }) {
+export function linhaDaReuniao(g, { aoClicar, aoTeclar = null, tabIndex = 0, abreNoClique = false, semVinculo = false }) {
   const b = document.createElement("button");
   b.type = "button";
   b.className = "reuniao-linha";
   b.dataset.gravacao = g.caminho;
   b.tabIndex = tabIndex;
-  preencherLinha(b, g);
+  preencherLinha(b, g, semVinculo);
   b.setAttribute("aria-pressed", "false");
   b.addEventListener("click", aoClicar);
-  b.addEventListener("dblclick", () => abrirGravacao(g));
+  // Quem já abre no clique não precisa do duplo clique: ele abriria a reunião
+  // mais duas vezes (clique, clique, duplo clique).
+  if (!abreNoClique) b.addEventListener("dblclick", () => abrirGravacao(g));
   if (aoTeclar) b.addEventListener("keydown", aoTeclar);
   return b;
 }
@@ -897,7 +899,7 @@ export function linhaDaReuniao(g, { aoClicar, aoTeclar = null, tabIndex = 0 }) {
  * O conteúdo da linha, à parte do botão: o fim de uma tarefa repinta a linha
  * sem trocar o botão — e quem estava com o foco nele continua.
  */
-function preencherLinha(b, g) {
+function preencherLinha(b, g, semVinculo = false) {
   b.title = g.avisos.join("\n");
 
   const hora = document.createElement("span");
@@ -911,7 +913,7 @@ function preencherLinha(b, g) {
   titulo.textContent = tituloDe(g);
   const meta = document.createElement("span");
   meta.className = "reuniao-linha__meta";
-  meta.textContent = metaDe(g);
+  meta.textContent = metaDe(g, semVinculo);
   textos.append(titulo, meta);
 
   // O aviso escrito na linha, e não só no title: sem o painel (janela
@@ -938,9 +940,10 @@ function etiqueta(g) {
 }
 
 /** "Algar › Agentes · 31 min · 3 itens na ata". Os avisos têm linha própria. */
-function metaDe(g) {
-  // Sem vínculo a parte some: "sem cliente" era ruído em quase toda linha.
-  const partes = [[g.cliente, g.projeto].filter(Boolean).join(" › "), duracao(g.duracao_s)]
+function metaDe(g, semVinculo = false) {
+  // Sem vínculo a parte some: "sem cliente" era ruído em quase toda linha. Dentro
+  // da página do projeto ela some também: seria o mesmo texto em toda linha.
+  const partes = [semVinculo ? "" : [g.cliente, g.projeto].filter(Boolean).join(" › "), duracao(g.duracao_s)]
     .filter(Boolean);
   if (g.tem_ata && g.pendencias > 0) partes.push(itensNaAta(g.pendencias));
   return partes.join(" · ");

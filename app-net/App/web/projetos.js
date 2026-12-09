@@ -149,7 +149,7 @@ const chaveDoNome = (t) => (t || "").normalize("NFD").replace(/[\u0300-\u036f]/g
  *   tem reunião abre em Parâmetros — é o que há para fazer nele —, e o resto, na Visão geral.
  */
 export async function telaDoProjeto(cliente, projeto, { cabecalho, tela, voltarAosProjetos, abrirGravacao,
-  abasDaBarra, acoesDaBarra, briefing: aviso = null, aba: abaPedida = null }) {
+  abasDaBarra, acoesDaBarra, briefing: aviso = null, aba: abaPedida = null, ativa = () => true }) {
   // O voltar mora na barra, como o da reunião: um jeito só, com o rótulo dizendo
   // para onde leva.
   const voltarDaBarra = { rotulo: "← Projetos", ir: voltarAosProjetos };
@@ -161,10 +161,13 @@ export async function telaDoProjeto(cliente, projeto, { cabecalho, tela, voltarA
       pedir("gravacoes"),
     ]);
   } catch (e) {
-    tela.replaceChildren(alerta(e.message, "erro"));
+    if (ativa()) tela.replaceChildren(alerta(e.message, "erro"));
     return;
   }
-  const porNome = new Map(gravacoes.map((g) => [g.nome, g]));
+  // Saiu da página enquanto o núcleo respondia: desenhar agora cobriria a tela
+  // para onde a pessoa já foi (barra, abas e conteúdo).
+  if (!ativa()) return;
+  let porNome = new Map(gravacoes.map((g) => [g.nome, g]));
   const reunioesDoProjeto = () => gravacoes
     .filter((g) => chaveDoNome(g.cliente) === chaveDoNome(cliente) && chaveDoNome(g.projeto) === chaveDoNome(projeto))
     .sort((a, b) => b.nome.localeCompare(a.nome));
@@ -181,16 +184,23 @@ export async function telaDoProjeto(cliente, projeto, { cabecalho, tela, voltarA
 
   // A proposta do Claude chega pelo disco, escrita por outro processo: a página
   // a procura quando a janela volta a ter foco, como a aba Ata.
+  // `ativa()` é do app.js: a página é a tela atual enquanto ninguém navegou. O
+  // `#tela` é um só, então olhar o que há nele não distingue esta página de outra
+  // do mesmo tipo — e a assinatura da anterior redesenharia por cima da nova.
   const sair = assinar("janela", async () => {
-    if (!tela.isConnected || !tela.querySelector(".projeto")) { sair(); return; }
-    // Os parâmetros não leem o painel, e redesenhá-los jogaria fora o que está sendo digitado.
-    if (form || ocupado || aba === "parametros") return;
+    if (!ativa() || !tela.isConnected) { sair(); return; }
+    if (form || ocupado) return;
     try {
-      const r = await pedir("projeto", { cliente, projeto });
+      const [r, g] = await Promise.all([pedir("projeto", { cliente, projeto }), pedir("gravacoes")]);
+      if (!ativa()) return;
+      // As reuniões também: uma transcrita enquanto a janela estava de lado entra na aba Reuniões.
+      gravacoes = g.gravacoes;
+      porNome = new Map(gravacoes.map((x) => [x.nome, x]));
       const nova = JSON.stringify(r.estado_proposto) !== JSON.stringify(proposto);
       painel = r.painel;
       if (nova) { proposto = r.estado_proposto; marcados = new Set((proposto?.itens || []).map((_, k) => k)); }
-      desenhar();
+      // Os parâmetros não leem o painel, e redesenhá-los jogaria fora o que está sendo digitado.
+      if (aba !== "parametros") desenhar();
     } catch { /* fica o que estava */ }
   });
 
@@ -627,7 +637,7 @@ export async function telaDoProjeto(cliente, projeto, { cabecalho, tela, voltarA
     const det = el("details", "projeto__reunioes");
     det.appendChild(el("summary", null, `Reuniões e tipos (${doProjeto.length})`));
     det.appendChild(el("p", "projeto__vazio",
-      "O tipo separa as reuniões dentro do projeto (diária, semanal…) e vira o filtro de série acima. "
+      "O tipo separa as reuniões dentro do projeto (diária, semanal…) e vira o filtro de série da Visão geral. "
       + "Sem tipo, a série sai da agenda."));
     const lista = el("datalist");
     lista.id = "tipos-do-projeto";
@@ -687,7 +697,7 @@ export async function telaDoProjeto(cliente, projeto, { cabecalho, tela, voltarA
       const lista = el("div", "reunioes__lista");
       for (const grupo of agruparPorDia(doProjeto, hojeLocal())) {
         lista.appendChild(el("h3", "reunioes__dia", grupo.rotulo));
-        for (const g of grupo.itens) lista.appendChild(linhaDaReuniao(g, { aoClicar: () => abrirGravacao(g), tabIndex: 0 }));
+        for (const g of grupo.itens) lista.appendChild(linhaDaReuniao(g, { aoClicar: () => abrirGravacao(g), abreNoClique: true, semVinculo: true, tabIndex: 0 }));
       }
       s.appendChild(lista);
     }
