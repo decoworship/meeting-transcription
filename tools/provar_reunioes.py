@@ -1272,6 +1272,59 @@ def prova_conferencia_em_sequencia(pagina) -> None:
     conferir(len(mudancas(pagina)) == antes, "fora da sequência, T não faz nada")
 
 
+def prova_conferencia_geracao_no_meio(pagina) -> None:
+    # Achado da revisão: Refazer um rascunho não pergunta nada, e a conferência
+    # velha continua com "Conferir a ata". Entrar na sequência durante a geração
+    # e a geração terminar não pode deixar a barra presa no modo sequência.
+    abrir_reuniao(pagina, "Revisão do orçamento")
+    abas = pagina.locator(".barra [role='tab']").count()
+    pagina.click(".barra [data-aba='ata']")
+    pagina.wait_for_selector("#painel-ata [data-acao='conferir']", timeout=5000)
+    caminho = pagina.evaluate("() => document.querySelector('#painel-ata .ata').dataset.gravacao")
+    pagina.click("#painel-ata [data-acao='ata']")
+    pagina.wait_for_selector("#painel-ata .aa-progresso", timeout=5000)
+    pagina.click("#painel-ata [data-acao='conferir']")
+    pagina.wait_for_selector(".conferencia-seq", timeout=5000)
+    conferir(pagina.is_visible("#painel-ata .aa-progresso"),
+             "na sequência, a geração em curso continua à vista (o andamento e o Parar)")
+    pagina.evaluate(FIM_DE_TAREFA, [caminho, "ata"])
+    pagina.wait_for_function("() => !document.querySelector('.conferencia-seq')", timeout=5000)
+    pagina.wait_for_selector("#painel-ata [data-acao='conferir']", timeout=5000)
+    titulo = pagina.text_content("#titulo")
+    conferir(titulo == "Revisão do orçamento", f"a ata nova volta à aba com o título da reunião ({titulo!r})")
+    conferir("item" not in pagina.text_content("#subtitulo"), "e o subtítulo dela")
+    conferir(pagina.locator(".barra [role='tab']").count() == abas, "as abas voltam")
+    barra = pagina.eval_on_selector_all("#acoes-da-barra button", "els => els.map((e) => e.textContent)")
+    conferir("Sair da sequência" not in barra and "Falantes" in barra, f"e a barra também ({barra})")
+
+
+def prova_conferencia_tudo_visto_abre_no_fim(pagina) -> None:
+    abrir_reuniao(pagina, "Revisão do orçamento")
+    pagina.click("#acoes-da-barra [data-acao='conferir-ata']")
+    pagina.wait_for_selector(".conferencia-seq", timeout=5000)
+    # Ver tudo: Enter na abertura, r1, r2, p1 e p3 (o p2 já saiu), e T no a confirmar.
+    for id_ in ["abertura", "r1", "r2", "p1", "p3"]:
+        esperar_cartao(pagina, id_)
+        pagina.keyboard.press("Enter")
+    esperar_cartao(pagina, "a1")
+    pagina.keyboard.press("t")
+    esperar_cartao(pagina, "fim")
+    pagina.click("#acoes-da-barra [data-acao='sair-da-sequencia']")
+    pagina.wait_for_selector("#painel-ata [data-acao='conferir']", timeout=5000)
+    pagina.click("#painel-ata [data-acao='conferir']")
+    pagina.wait_for_selector(".conferencia-seq", timeout=5000)
+    conferir(pagina.evaluate(CARTAO_ATUAL) == "fim", "com tudo visto, 'Conferir a ata' abre no fim, a um clique de concluir")
+    pagina.click(".conferencia-seq__mapa >> text=O fornecedor novo")
+    esperar_cartao(pagina, "r2")
+    caixa = pagina.locator(".conferencia-seq__mapa >> text=Concluir e abrir no e-mail").bounding_box()
+    conferir(caixa["y"] + caixa["height"] <= 550, f"a entrada de concluir está à vista em 945x610, sem rolar ({caixa})")
+    pagina.click(".conferencia-seq__mapa >> text=Concluir e abrir no e-mail")
+    esperar_cartao(pagina, "fim")
+    conferir(True, "de um item do meio, o pé do mapa leva ao fim num clique")
+    atual = pagina.eval_on_selector_all(".conferencia-seq__mapa [aria-current='step']", "els => els.map((e) => e.textContent)")
+    conferir(atual == ["Concluir e abrir no e-mail"], f"e o mapa marca o fim como o passo atual ({atual})")
+
+
 def prova_conferencia_conferida_abre_o_email(pagina) -> None:
     pagina.evaluate("() => { navigator.clipboard.write = async () => {}; navigator.clipboard.writeText = async () => {}; }")
     abrir_reuniao(pagina, "Ata conferida")
@@ -1319,6 +1372,10 @@ prova_principal_nao_refaz_ata_de_fora.extras = True
 prova_conferencia_em_sequencia.extras = True
 prova_conferencia_em_sequencia.janela = (945, 610)
 prova_conferencia_conferida_abre_o_email.extras = True
+prova_conferencia_geracao_no_meio.extras = True
+prova_conferencia_geracao_no_meio.janela = (945, 610)
+prova_conferencia_tudo_visto_abre_no_fim.extras = True
+prova_conferencia_tudo_visto_abre_no_fim.janela = (945, 610)
 prova_conferencia_conferida_abre_o_email.janela = (945, 610)
 
 
@@ -2033,7 +2090,8 @@ prova_semana_nao_cobre_os_filtros.janela = (945, 610)
 
 
 PROVAS = [prova_reuniao_cabe_em_945, prova_proximo_passo_na_reuniao, prova_conferencia_em_sequencia,
-          prova_conferencia_conferida_abre_o_email, prova_principal_nao_refaz_ata_de_fora, prova_selo_das_notas, prova_projeto_volta_pela_barra, prova_grupos, prova_busca, prova_filtros, prova_filtro_de_data, prova_calendario, prova_calendario_cabe_na_janela,
+          prova_conferencia_conferida_abre_o_email, prova_conferencia_geracao_no_meio,
+          prova_conferencia_tudo_visto_abre_no_fim, prova_principal_nao_refaz_ata_de_fora, prova_selo_das_notas, prova_projeto_volta_pela_barra, prova_grupos, prova_busca, prova_filtros, prova_filtro_de_data, prova_calendario, prova_calendario_cabe_na_janela,
           prova_calendario_atravessa_o_mes, prova_calendario_sobrevive_a_tarefa,
           prova_sem_resultado, prova_criterios_sobrevivem,
           prova_painel, prova_transcricao_em_curso, prova_janela_estreita, prova_ata_na_reuniao_pedida,

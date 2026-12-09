@@ -166,9 +166,16 @@ export async function montarAta(painel, g, { aoContar, aoMudarEstado, aoCarregar
   // A última resposta lida: é por ela que Refazer sabe se joga fora uma
   // conferência concluída.
   let ultima = null;
+  // A conferência montada, para sair da sequência antes de trocá-la: a ata que
+  // uma geração acabou de escrever chega com a sequência aberta, e trocar a
+  // tela sem sair deixava a reunião com o cabeçalho e a barra da sequência.
+  let conferencia = null;
   const carregar = async () => {
+    conferencia?.sair();
+    conferencia = null;
     ultima = await carregarAta(g, corpo, botao,
-      { aoContar, aoMudarEstado, rotuloDoTipo, recarregar: () => carregar(), sequencia });
+      { aoContar, aoMudarEstado, rotuloDoTipo, recarregar: () => carregar(), sequencia,
+        aoMontarConferencia: (c) => { conferencia = c; } });
     aoCarregar?.(ultima);
   };
 
@@ -219,7 +226,8 @@ export async function montarAta(painel, g, { aoContar, aoMudarEstado, aoCarregar
  * (conferencia.js); a proposta do Claude, quando há, vira rascunho sozinha numa
  * reunião sem ata, e pede um gesto numa que já tem.
  */
-async function carregarAta(g, corpo, botao, { aoContar, aoMudarEstado, rotuloDoTipo, recarregar, sequencia } = {}) {
+async function carregarAta(g, corpo, botao,
+  { aoContar, aoMudarEstado, rotuloDoTipo, recarregar, sequencia, aoMontarConferencia } = {}) {
   let r;
   try {
     r = await pedir("ata", { gravacao: g.caminho });
@@ -249,11 +257,11 @@ async function carregarAta(g, corpo, botao, { aoContar, aoMudarEstado, rotuloDoT
     // Na página antes de montar: a conferência confere `isConnected` antes de
     // tocar áudio e de ouvir o teclado.
     corpo.replaceChildren(...(faixa ? [faixa] : []), tela);
-    montarConferencia(tela, g, r, {
+    aoMontarConferencia?.(montarConferencia(tela, g, r, {
       recarregar,
       aoMudar: (c) => aoMudarEstado?.(c?.estado ?? null, c),
       ...sequencia,
-    });
+    }));
     return r;
   }
 

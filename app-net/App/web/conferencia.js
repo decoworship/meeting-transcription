@@ -68,6 +68,8 @@ const EM_CAMPO = "input, textarea, select, [contenteditable]:not([contenteditabl
  * @param aoMudarNaSequencia recebe `{ item, total, vistos }` a cada desenho da
  *   sequência — `item` nulo no fim —, para o título e o subtítulo.
  * @param aoSairDaSequencia a reunião devolve a barra e as abas.
+ * @returns `{ sair }`: quem troca esta conferência por outra (atas.js, ao
+ *   reler a ata) sai da sequência antes, para a barra voltar.
  */
 export function montarConferencia(corpo, g, resposta,
   { recarregar, aoMudar, aoEntrarNaSequencia, aoMudarNaSequencia, aoSairDaSequencia } = {}) {
@@ -213,7 +215,9 @@ export function montarConferencia(corpo, g, resposta,
     naSequencia = true;
     aoEntrarNaSequencia?.({ sair });
     document.addEventListener("keydown", teclar);
-    ir(primeiroAVer(r.conferencia) ?? "fim");
+    // Tudo visto, abre no fim: quem volta só para concluir não anda item a item.
+    const { vistos, total } = andamentoDaSequencia(r.conferencia);
+    ir(vistos === total ? "fim" : primeiroAVer(r.conferencia) ?? "fim");
   }
 
   function sair() {
@@ -440,6 +444,14 @@ export function montarConferencia(corpo, g, resposta,
       for (const i of grupo.itens) aside.appendChild(passo(i.id, i.texto, { ...i, atencao: pedeAtencao(doId(i.id)) }));
     }
     const pe = el("div", "conferencia-seq__pe");
+    // Concluir alcançável de qualquer item, como hoje se conclui a um clique:
+    // leva ao fim, onde estão os bloqueios e os itens que a ata não citou. Antes
+    // dos "Acrescentar", para caber à vista em 945×610.
+    const concluirB = el("button", "conferencia-seq__passo conferencia-seq__concluir", "Concluir e abrir no e-mail");
+    concluirB.type = "button";
+    if (atual === "fim") concluirB.setAttribute("aria-current", "step");
+    concluirB.addEventListener("click", () => ir("fim"));
+    pe.appendChild(concluirB);
     for (const [tipo, rotulo] of [["resolvido", "+ Acrescentar resolvido"], ["pendente", "+ Acrescentar pendente"]]) {
       const mais = el("button", "conferencia__mais", rotulo);
       mais.type = "button";
@@ -848,4 +860,5 @@ export function montarConferencia(corpo, g, resposta,
   }
 
   desenhar();
+  return { sair };
 }

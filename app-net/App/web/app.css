@@ -2674,10 +2674,12 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 
 /* ───── A conferência um item por vez (3B): o cartão e o mapa ao lado ─────
  * Enquanto ela dura, a aba é só ela: o tipo de ata, o Refazer e a proposta do
- * Claude somem, e a coluna de leitura (68ch) dá lugar à largura toda. */
+ * Claude somem, e a coluna de leitura (68ch) dá lugar à largura toda. O
+ * andamento de uma geração (.ata__painel) fica: é onde estão o "Escrevendo…",
+ * o Parar e o erro, e a ata nova vai trocar a que se está conferindo. */
 .ata__corpo:has(.conferencia-seq) { max-width: none; }
 .ata:has(.conferencia-seq) > .ata__topo,
-.ata:has(.conferencia-seq) > .ata__painel,
+.ata:has(.conferencia-seq) > .ata__painel:empty,
 .ata__corpo:has(.conferencia-seq) > .conferencia__proposta { display: none; }
 
 .conferencia-seq {
@@ -2741,6 +2743,7 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 .conferencia-seq__passo--atencao .conferencia-seq__marca { background: var(--cor-atencao-bg); border-color: var(--cor-atencao); }
 .conferencia-seq__pe { display: grid; gap: var(--espaco-1); margin-top: var(--espaco-2); padding-top: var(--espaco-2); border-top: 1px solid var(--cor-borda); }
 .conferencia-seq__pe .conferencia__mais { box-sizing: border-box; }
+.conferencia-seq__concluir { justify-content: center; font-weight: 600; color: var(--cor-acao); }
 
 /* Abaixo de 720 px o mapa desce para baixo do cartão. */
 @media (max-width: 720px) {
