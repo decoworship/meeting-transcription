@@ -152,3 +152,47 @@ export function dataPorExtenso(iso) {
   const dia = new Date(Date.UTC(a, m - 1, d)).getUTCDay();
   return `${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")} (${SEMANA[dia]})`;
 }
+
+// ---- A conferência um item por vez ------------------------------------------
+
+/**
+ * Os ids na ordem do mapa lateral: a abertura primeiro (se tem texto), depois
+ * os grupos na ordem dos GRUPOS e, dentro de cada um, a ordem de `c.itens`.
+ * O retirado fica no lugar dele — a tela é que decide pulá-lo.
+ */
+export function sequencia(c) {
+  const ids = [];
+  if ((c.abertura || "").trim()) ids.push("abertura");
+  for (const [tipo] of GRUPOS)
+    for (const i of c.itens || []) if (i.tipo === tipo) ids.push(i.id);
+  return ids;
+}
+
+const NO_MAPA = 60;
+const cortar = (t) => (t.length > NO_MAPA ? t.slice(0, NO_MAPA) + "…" : t);
+
+/** Um grupo por tipo, na ordem dos GRUPOS; o vazio não aparece. O retirado conta como visto. */
+export function mapaDaConferencia(c) {
+  return GRUPOS.map(([tipo, titulo]) => {
+    const itens = (c.itens || []).filter((i) => i.tipo === tipo);
+    return {
+      tipo, titulo, total: itens.length, vistos: itens.filter(visto).length,
+      itens: itens.map((i) => ({ id: i.id, texto: cortar(i.texto || ""), visto: visto(i), fora: fora(i) })),
+    };
+  }).filter((g) => g.total > 0);
+}
+
+/** Onde a pessoa abre a conferência: o primeiro não visto; tudo visto, o começo. */
+export function primeiroAVer(c) {
+  const ids = sequencia(c);
+  const porId = new Map((c.itens || []).map((i) => [i.id, i]));
+  const naoVisto = (id) => (id === "abertura" ? aberturaPedeAtencao(c) : !visto(porId.get(id)));
+  return ids.find(naoVisto) ?? ids[0] ?? null;
+}
+
+/** O id `passo` posições adiante (+1) ou atrás (-1) na sequência; null fora dela. */
+export function vizinho(c, id, passo) {
+  const ids = sequencia(c);
+  const k = ids.indexOf(id);
+  return k < 0 ? null : ids[k + passo] ?? null;
+}

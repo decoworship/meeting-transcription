@@ -102,3 +102,55 @@ test("a ligação diz o que parece fazer, e depois de confirmada diz o que faz",
 test("a data do prazo sai com o dia da semana", () => {
   assert.equal(R.dataPorExtenso("2026-10-23"), "23/10 (sexta)");
 });
+
+// A conferência um item por vez: a ordem é a do mapa, e o retirado fica no lugar dele.
+const SEQ = {
+  abertura: "Reunião sobre o corte de volume.", abertura_revisao: "aprovado",
+  itens: [
+    item("p1", "pendente"),
+    item("r1", "resolvido", { revisao: "aprovado" }),
+    item("p2", "pendente", { revisao: "retirado" }),
+    item("a1", "a_confirmar"),
+    item("r2", "resolvido"),
+    item("p3", "pendente", { revisao: "editado" }),
+  ],
+};
+
+test("a sequência põe a abertura primeiro e agrupa na ordem do mapa", () => {
+  assert.deepEqual(R.sequencia(SEQ), ["abertura", "r1", "r2", "p1", "p2", "p3", "a1"]);
+  assert.deepEqual(R.sequencia({ ...SEQ, abertura: "  " }), ["r1", "r2", "p1", "p2", "p3", "a1"]);
+});
+
+test("o mapa conta vistos e total por grupo, e só mostra a confirmar quando há item", () => {
+  const mapa = R.mapaDaConferencia(SEQ);
+  assert.deepEqual(mapa.map((g) => [g.tipo, g.titulo, g.vistos, g.total]),
+    [["resolvido", "Resolvidos", 1, 2], ["pendente", "Pendentes", 2, 3], ["a_confirmar", "A confirmar", 0, 1]]);
+  assert.deepEqual(mapa[1].itens.map((i) => [i.id, i.visto, i.fora]),
+    [["p1", false, false], ["p2", true, true], ["p3", true, false]]);
+  const sem = R.mapaDaConferencia({ ...SEQ, itens: SEQ.itens.filter((i) => i.tipo !== "a_confirmar") });
+  assert.deepEqual(sem.map((g) => g.tipo), ["resolvido", "pendente"]);
+});
+
+test("o mapa corta o texto em 60 caracteres com reticências", () => {
+  const longo = "x".repeat(70);
+  const g = R.mapaDaConferencia({ itens: [item("l", "pendente", { texto: longo }), item("c", "pendente")] })[0];
+  assert.equal(g.itens[0].texto, "x".repeat(60) + "…");
+  assert.equal(g.itens[1].texto, "texto c");
+});
+
+test("primeiroAVer pula a abertura aprovada e o retirado, e volta ao começo se tudo foi visto", () => {
+  assert.equal(R.primeiroAVer(SEQ), "r2");
+  assert.equal(R.primeiroAVer({ ...SEQ, abertura_revisao: "a_conferir" }), "abertura");
+  const tudo = { ...SEQ, itens: SEQ.itens.map((i) => ({ ...i, revisao: "aprovado" })) };
+  assert.equal(R.primeiroAVer(tudo), "abertura");
+  assert.equal(R.primeiroAVer({ ...tudo, abertura: "" }), "r1");
+  assert.equal(R.primeiroAVer({ itens: [], abertura: "" }), null);
+});
+
+test("vizinho anda pela sequência e devolve null fora dela", () => {
+  assert.equal(R.vizinho(SEQ, "r1", +1), "r2");
+  assert.equal(R.vizinho(SEQ, "r1", -1), "abertura");
+  assert.equal(R.vizinho(SEQ, "abertura", -1), null);
+  assert.equal(R.vizinho(SEQ, "a1", +1), null);
+  assert.equal(R.vizinho(SEQ, "nenhum", +1), null);
+});
