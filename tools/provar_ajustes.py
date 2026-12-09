@@ -755,6 +755,20 @@ def prova_geral_nome_do_dono(pagina) -> None:
     conferir("ajustes__estado" in primeiro, f"o 'salvo' fica no topo do painel ({primeiro})")
 
 
+@secao("Geral", R.VERSAO_NOVA)
+def prova_geral_versao_nova(pagina) -> None:
+    # Prancha 4A: a versão nova saiu da lista de Reuniões e virou um ponto no
+    # Ajustes do trilho (provar_reunioes.py, prova_versao_nova_vira_ponto); o
+    # aviso inteiro é este, e vê-lo apaga o ponto.
+    sobre = pagina.inner_text(".painel > .bloco:has-text('Sobre')")
+    conferir("Saiu a versão 0.16.0" in sobre, f"Ajustes › Geral mostra a versão nova ({sobre[-160:]!r})")
+    conferir(pagina.get_attribute("#ir-config", "data-novidade") != "true", "e abrir Ajustes › Geral apaga o ponto")
+    conferir(pagina.get_attribute("#ir-config", "aria-label") is None, "e o rótulo volta a ser só 'Ajustes'")
+    pagina.click("#ir-reunioes")
+    pagina.wait_for_selector(".reuniao-linha", timeout=5000)
+    conferir(pagina.get_attribute("#ir-config", "data-novidade") != "true", "voltando à lista, o ponto segue apagado")
+
+
 @secao("Gravador")
 def prova_ajustes_estreita(pagina) -> None:
     for aba in ["Geral", "Gravador", "Modelos", "Transcrição"]:
@@ -767,7 +781,7 @@ prova_ajustes_estreita.janela = (1000, 700)
 PROVAS += [prova_gravador_dispositivos, prova_gravador_travado_gravando,
            prova_gravador_durante_a_reuniao, prova_dica, prova_transcricao_enxuta,
            prova_avancado_ligado_aparece, prova_modelos_falantes, prova_geral_nome_do_dono,
-           prova_ajustes_estreita]
+           prova_geral_versao_nova, prova_ajustes_estreita]
 
 
 def main() -> int:

@@ -16,6 +16,7 @@ import { abaVozes } from "/vozes.js";
 import { secaoDeModelos } from "/modelos-de-ata.js";
 import { nomeDoDiarizador } from "/reuniao-regras.js";
 import { alerta, campo, confirmar, dica, pararAudio } from "/pecas.js";
+import { apagarNovidade } from "/trilho.js";
 
 /** "3,1 GB", "148 MB" — tamanho para uma pessoa decidir, não para conferir. */
 function tamanho(bytes) {
@@ -636,9 +637,19 @@ function blocoDeAtualizacao() {
     caixa.appendChild(como);
   }
 
-  pedir("atualizacao").then(desenhar).catch(() => {
+  // A resposta da ponte é `{ atualizacao }`, e não o estado direto: até a
+  // revisão de 08/12/2026 o `desenhar` recebia a resposta inteira, não achava
+  // `nova` nela, e dizia "a versão mais recente" mesmo com versão nova.
+  pedir("atualizacao").then((r) => {
+    if (r.atualizacao) desenhar(r.atualizacao);
+    else caixa.replaceChildren();
+  }).catch(() => {
     caixa.replaceChildren();
   });
+
+  // O aviso inteiro está à vista: o ponto do Ajustes no trilho já disse o que
+  // tinha a dizer (trilho.js).
+  apagarNovidade();
 
   return caixa;
 }

@@ -184,6 +184,14 @@ html {
   animation: pulsar 1.6s ease-in-out infinite;
 }
 
+/* O ponto do Ajustes: saiu versão nova (trilho.js, pintarNovidade). Parado, e
+ * não pulsando: o pulso quer dizer "trabalhando", e uma versão nova não está
+ * fazendo nada — só esperando ser vista. */
+.trilho__item[data-novidade="true"] .trilho__ponto {
+  opacity: 1;
+  transform: none;
+}
+
 @keyframes pulsar {
   50% { opacity: .25; }
 }
@@ -306,8 +314,13 @@ html {
   gap: var(--espaco-2);
   align-items: center;
 }
-.reunioes__busca { flex: 1 1 18rem; }
-.reunioes__filtro { flex: 0 0 auto; width: auto; min-width: 11rem; }
+/* Numa linha só a 945 px (prancha 4A): a busca cede largura, e os filtros
+ * ficam do tamanho do que dizem. Com 11rem cada um e a busca pedindo 18rem, o
+ * Estado caía sozinho na segunda linha. O teto de cada filtro é o que segura a
+ * linha quando o cliente escolhido tem nome comprido. Mais estreita, a barra
+ * ainda quebra: melhor que espremer a busca até não caber uma palavra. */
+.reunioes__busca { flex: 1 1 12rem; min-width: 10rem; }
+.reunioes__filtro { flex: 0 1 auto; width: auto; min-width: 0; max-width: 11rem; }
 
 /* O filtro de data é um botão, e parece com os seletores ao lado — a seta
  * inclusive, que o <select> ganha do sistema e o botão desenha aqui. Ligado,
@@ -333,6 +346,51 @@ html {
 }
 .reunioes__data--ligada { border-color: var(--cor-acao); color: var(--cor-acao); }
 .reunioes__limpar-data { padding-inline: var(--espaco-2); }
+
+/* O briefing da véspera, entre os filtros e a lista (prancha 4A, reunioes.js,
+ * cartaoDoBriefingDe). Da cor de informação, com o filete de ação à esquerda:
+ * é a única coisa da tela que fala do que vem, e não do que já foi. */
+.reunioes__briefing {
+  display: flex;
+  align-items: center;
+  gap: var(--espaco-4);
+  padding: var(--espaco-3) var(--espaco-3) var(--espaco-3) var(--espaco-4);
+  background: var(--cor-info-bg);
+  border: 1px solid var(--cor-acao);
+  border-radius: var(--raio-grande);
+  box-shadow: inset var(--espaco-1) 0 0 var(--cor-acao);
+  color: var(--cor-texto-forte);
+}
+.reunioes__briefing-textos { flex: 1; min-width: 0; display: grid; gap: var(--espaco-1); }
+.reunioes__briefing-rotulo {
+  margin: 0;
+  font: 700 var(--texto-rotulo) / 1.2 var(--fonte-ui);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cor-info);
+}
+.reunioes__briefing-titulo {
+  margin: 0;
+  font-family: var(--fonte-display);
+  font-size: var(--texto-titulo-m);
+  font-weight: 600;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.reunioes__briefing-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espaco-2);
+  font-size: var(--texto-rotulo);
+}
+/* Os chips do que está aberto na cor da superfície, para se lerem sobre o
+ * azul do cartão; a vencida leva a etiqueta de erro do design system. */
+.reunioes__briefing-chip { background: var(--cor-superficie); color: var(--cor-texto); }
+.reunioes__briefing-data { color: var(--cor-info); }
+.reunioes__briefing-fechar { align-self: flex-start; padding-inline: var(--espaco-2); }
 
 /* ─────────────────────────────────────────── a semana
  *
@@ -3330,13 +3388,6 @@ textarea.modelos-ata__texto {
   background: var(--cor-superficie);
 }
 
-/* A faixa do lembrete do briefing, no topo da lista de reuniões. */
-.reunioes__briefing {
-  display: flex; flex-wrap: wrap; align-items: center; gap: var(--espaco-2) var(--espaco-3);
-  padding: var(--espaco-3) var(--espaco-4); margin-bottom: var(--espaco-3);
-  border: 1px solid var(--cor-acao); border-radius: var(--raio-medio); background: var(--cor-info-bg);
-}
-.reunioes__briefing p { margin: 0; flex: 1; min-width: 14rem; }
 
 /* ---- o ⋯ e o chip do vínculo na barra da reunião */
 .menu-acoes { display: grid; min-width: calc(var(--espaco-8) * 3.5); padding: var(--espaco-1) 0; }

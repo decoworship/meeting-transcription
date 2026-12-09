@@ -4,6 +4,7 @@
 //
 //   Gravador  — gravando
 //   Reuniões  — transcrevendo, separando falantes, escrevendo a ata
+//   Ajustes   — saiu versão nova (parada, e não piscando: não é trabalho)
 //
 // A ata acendia a bolinha de Atas até 24/09/2026, quando Atas deixou de ser
 // destino e virou uma aba da reunião. O rótulo da bolinha diz qual das três
@@ -71,6 +72,39 @@ function pintarGravador(g) {
 }
 
 /**
+ * Saiu versão nova: o ponto no item Ajustes do trilho (prancha 4A, §5.5 do
+ * desenho de 08/12/2026).
+ *
+ * **Era uma linha no topo da lista de Reuniões**, e empurrava a lista todo dia
+ * até alguém dispensar. O ponto não empurra nada, e continua à vista de
+ * qualquer tela; o aviso inteiro, com o que mudou e onde baixar, mora em
+ * Ajustes › Geral, que é onde a pergunta "estou atualizado?" já tinha casa.
+ *
+ * Pedido uma vez, na subida: a conferência sai para a rede, e quem deixa o app
+ * aberto dias a fio vê o ponto na próxima vez que abrir. Com o aviso desligado
+ * em Ajustes o núcleo nem procura, e responde `desligado` sem `nova`.
+ */
+let novidadeVista = false;
+
+function pintarNovidade(ligado) {
+  const botao = document.getElementById("ir-config");
+  if (!botao) return;
+  botao.dataset.novidade = String(ligado);
+  if (ligado) botao.setAttribute("aria-label", "Ajustes — saiu versão nova");
+  else botao.removeAttribute("aria-label");
+}
+
+/**
+ * Apaga o ponto. Quem chama é Ajustes › Geral ao mostrar o aviso inteiro
+ * (configuracoes.js, blocoDeAtualizacao): visto lá, o ponto já disse o que
+ * tinha a dizer. Até o app reabrir — e aí, se a versão continua nova, ele volta.
+ */
+export function apagarNovidade() {
+  novidadeVista = true;
+  pintarNovidade(false);
+}
+
+/**
  * Liga as bolinhas aos dois canais de evento.
  *
  * O estado do gravador é pedido uma vez na subida: ele só é empurrado quando
@@ -83,4 +117,10 @@ export function ligarBolinhas() {
 
   assinar("gravador", (evento) => pintarGravador(evento.gravador));
   pedir("gravador").then((r) => pintarGravador(r.gravador)).catch(() => {});
+
+  // Sem rede, sem GitHub: nenhum ponto, e ninguém fica sabendo da tentativa.
+  pedir("atualizacao").then((r) => {
+    const a = r.atualizacao;
+    if (!novidadeVista) pintarNovidade(Boolean(a?.nova) && !a.desligado);
+  }).catch(() => {});
 }

@@ -106,8 +106,13 @@
       </span>
       <span>Projetos</span>
     </button>
-    <button class="trilho__item trilho__item--fim" id="ir-config" type="button">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-config"/></svg>
+    <!-- O ponto do Ajustes é o de versão nova (trilho.js, pintarNovidade): parado,
+         sem o pulso das bolinhas de trabalho. -->
+    <button class="trilho__item trilho__item--fim" id="ir-config" type="button" data-novidade="false">
+      <span class="trilho__icone">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-config"/></svg>
+        <span class="trilho__ponto" aria-hidden="true"></span>
+      </span>
       <span>Ajustes</span>
     </button>
   </nav>

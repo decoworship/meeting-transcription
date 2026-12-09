@@ -296,3 +296,33 @@ test("ultimaGravacao pula a importada sem data e a que está gravando", () => {
   assert.equal(R.ultimaGravacao([g("so-importada")], null).nome, "so-importada");
   assert.equal(R.ultimaGravacao([], null), null);
 });
+
+// ─────────────────────────────────────────── o cartão do briefing (4A)
+
+test("chipsDoBriefing: vencidas, pendências e nossas do projeto, e a última conferida", () => {
+  assert.deepEqual(R.chipsDoBriefing({ cliente_nome: "Ponte", contagens: {
+    vencidas_cliente: 1, abertas_cliente: 2, abertas_nossas: 2, ultima_conferida: "30/11" } }),
+  ["1 vencida da Ponte", "2 pendências da Ponte", "2 nossas", "última conferida em 30/11"]);
+  assert.deepEqual(R.chipsDoBriefing({ cliente_nome: "Ponte", contagens: {
+    vencidas_cliente: 2, abertas_cliente: 1, abertas_nossas: 1, ultima_conferida: "" } }),
+  ["2 vencidas da Ponte", "1 pendência da Ponte", "1 nossa"]);
+});
+
+test("chipsDoBriefing: contagem zero some, e sem contagens não há chip", () => {
+  assert.deepEqual(R.chipsDoBriefing({ cliente_nome: "Ponte", contagens: {
+    vencidas_cliente: 0, abertas_cliente: 3, abertas_nossas: 0, ultima_conferida: "" } }),
+  ["3 pendências da Ponte"]);
+  assert.deepEqual(R.chipsDoBriefing({ cliente_nome: "Ponte", contagens: null }), []);
+  assert.deepEqual(R.chipsDoBriefing({ cliente_nome: "Ponte" }), []);
+  assert.deepEqual(R.chipsDoBriefing(null), []);
+});
+
+test("quandoDoBriefing: hoje, amanhã, ou o dia da semana com a data", () => {
+  const agora = new Date(2026, 11, 9, 15, 0);   // quarta, 9 de dezembro
+  assert.equal(R.quandoDoBriefing("2026-12-09T10:00:00", agora), "hoje, 10:00");
+  assert.equal(R.quandoDoBriefing("2026-12-10T10:00:00", agora), "amanhã, 10:00");
+  assert.equal(R.quandoDoBriefing("2026-12-17T10:00:00", agora), "qui, 17/12, 10:00");
+  assert.equal(R.quandoDoBriefing("2027-01-01T09:05:00", agora), "sex, 01/01, 09:05");
+  assert.equal(R.quandoDoBriefing("", agora), "");
+  assert.equal(R.quandoDoBriefing("não é data", agora), "");
+});

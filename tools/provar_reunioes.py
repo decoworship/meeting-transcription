@@ -139,7 +139,15 @@ PONTE_FALSA = r"""
       case "transcricoes": return { transcricoes: { atual: null, ultimo: null } };
       case "catalogo": return { catalogo: [{ pacote: { id: "large-v3", nome: "Large v3", familia: "asr" },
                                              estado: "instalado", em_uso: true }], diarizadores: [] };
-      case "atualizacao": return { atualizacao: { nova: null, versao_instalada: "0.7.1" } };
+      // Com `window.__atualizacao` (a prova pede com `.antes`), saiu versão nova.
+      // Como o núcleo (Atualizacao.ProcurarAsync): com o aviso desligado na
+      // config, ele nem procura, e diz `desligado`.
+      case "atualizacao": return { atualizacao: (window.__config ?? {}).avisar_de_atualizacao === false
+        ? { desligado: true, versao_instalada: "0.7.1" }
+        : (window.__atualizacao ?? { nova: null, versao_instalada: "0.7.1" }) };
+      // O aviso da véspera (Ponte.cs, BriefingPendente): só quando a prova o
+      // pede com `window.__briefing`; senão, nenhum, como num dia sem reunião.
+      case "briefing-pendente": return window.__briefing ? { briefing_pendente: window.__briefing } : {};
       case "config": return { config: window.__config ?? {} };
       case "transcricao": return { transcricao: window.__transcricao ?? transcricao };
       case "reuniao": return window.__vinculo ?? { cliente: "", projeto: "" };
@@ -240,7 +248,7 @@ def conferir(condicao: bool, o_que: str) -> None:
 
 
 def abrir(navegador, porta: int, largura: int = 1280, altura: int = 800, tema: str | None = None,
-          relogio: str | None = None, extras: bool = False):
+          relogio: str | None = None, extras: bool = False, antes: str | None = None):
     pagina = navegador.new_page(viewport={"width": largura, "height": altura})
     erros: list[str] = []
     pagina.on("pageerror", lambda e: erros.append(str(e)))
@@ -250,6 +258,10 @@ def abrir(navegador, porta: int, largura: int = 1280, altura: int = 800, tema: s
         pagina.clock.install(time=relogio)
     if extras:
         pagina.add_init_script("window.__extras = true;")
+    # O que a página tem de achar já na subida — o briefing, a versão nova:
+    # os dois são pedidos ao montar, e uma prova que os pusesse depois chegaria tarde.
+    if antes:
+        pagina.add_init_script(antes)
     pagina.add_init_script(PONTE_FALSA)
     # Antes da primeira pintura, como o núcleo faz ao servir a página. Trocar
     # depois fotografa os botões no meio da transição de cor do design system.
@@ -1614,7 +1626,7 @@ def prova_fim_rele_o_nucleo(pagina) -> None:
     conferir(pagina.evaluate("() => window.__linha.lastElementChild.textContent") == "Ata pronta",
              "a ata terminou, e a linha diz 'Ata pronta'")
     meta = pagina.evaluate("() => window.__linha.querySelector('.reuniao-linha__meta').textContent")
-    conferir("2 pendências" in meta, f"e a linha conta as pendências da ata nova ({meta!r})")
+    conferir("2 itens na ata" in meta, f"e a linha conta os itens da ata nova ({meta!r})")
     conferir("plantão de sábado" in (pagina.text_content(".reunioes__painel") or ""),
              "e o painel mostra o resumo da ata nova")
 
@@ -2089,6 +2101,153 @@ def prova_semana_nao_cobre_os_filtros(pagina) -> None:
 prova_semana_nao_cobre_os_filtros.janela = (945, 610)
 
 
+# ─────────────────────────────────────── a lista acertada (prancha 4A, §5.5)
+
+# Um briefing para amanhã às 10:00, nascido do relógio da página: com data fixa
+# o "amanhã" do rótulo quebraria no dia seguinte.
+BRIEFING = """(() => {
+  const a = new Date(); const d = new Date(a.getFullYear(), a.getMonth(), a.getDate() + 1, 10, 0);
+  const p = (n) => String(n).padStart(2, "0");
+  window.__briefing = { cliente: "Ponte Logística", projeto: "Roteirização", cliente_nome: "Ponte",
+    titulo: "Roteirização — semanal", serie: "s1", texto: "Amanhã: Roteirização — semanal.",
+    inicio: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T10:00:00`,
+    contagens: { vencidas_cliente: 1, abertas_cliente: 2, abertas_nossas: 2, ultima_conferida: "30/11" } };
+})();"""
+
+VERSAO_NOVA = """window.__atualizacao = { versao_instalada: "0.15.2",
+  nova: { versao: "0.16.0", notas: "A lista acertada.", publicada: "2026-12-08", onde: null } };"""
+
+
+def prova_cartao_do_briefing(pagina) -> None:
+    pagina.wait_for_selector(".reunioes__briefing", timeout=3000)
+    c = pagina.evaluate("""() => {
+      const b = document.querySelector('.reunioes__briefing');
+      const t = (s) => b.querySelector(s)?.textContent.trim() ?? null;
+      return { rotulo: t('.reunioes__briefing-rotulo'), titulo: t('.reunioes__briefing-titulo'),
+        chips: [...b.querySelectorAll('.reunioes__briefing-chips > *')].map((e) => e.textContent.trim()),
+        botao: t('.aa-btn-primario'),
+        dispensar: Boolean(b.querySelector('[aria-label="Dispensar o briefing"]')),
+        baixo: b.getBoundingClientRect().bottom,
+        lista: document.querySelector('.reunioes__lista').getBoundingClientRect().top,
+        filtros: document.querySelector('.reunioes__ferramentas').getBoundingClientRect().bottom,
+        topo: b.getBoundingClientRect().top };
+    }""")
+    conferir(c["rotulo"] == "Briefing pronto · amanhã, 10:00", f"o rótulo diz quando ({c['rotulo']!r})")
+    conferir(c["titulo"] == "Roteirização — semanal", f"o cartão diz o título da reunião ({c['titulo']!r})")
+    conferir(c["chips"] == ["1 vencida da Ponte", "2 pendências da Ponte", "2 nossas", "última conferida em 30/11"],
+             f"os quatro chips do projeto ({c['chips']})")
+    conferir(c["botao"] == "Abrir o briefing", f"o botão principal é 'Abrir o briefing' ({c['botao']!r})")
+    conferir(c["dispensar"], "e há um ✕ para dispensar")
+    conferir(c["topo"] >= c["filtros"] and c["baixo"] <= c["lista"],
+             f"o cartão fica entre os filtros e a lista ({c})")
+    conferir(not pagina.evaluate("() => [...document.querySelectorAll('#tela .aa-alerta')]"
+                                 ".some((e) => e.textContent.includes('versão'))"),
+             "nenhum aviso de versão na lista")
+    # Empurrado de novo (o evento "briefing"), o cartão é trocado, e não somado.
+    pagina.evaluate("() => window.__emitir({ tipo: 'briefing', briefing_pendente: window.__briefing })")
+    pagina.wait_for_timeout(50)
+    conferir(pagina.locator(".reunioes__briefing").count() == 1, "o evento empurrado troca o cartão, sem duplicar")
+    pagina.click("[aria-label='Dispensar o briefing']")
+    pagina.wait_for_timeout(50)
+    vistos = pedidos(pagina, "briefing-visto")
+    conferir(len(vistos) == 1 and vistos[0].get("cliente") == "Ponte Logística"
+             and vistos[0].get("projeto") == "Roteirização", f"o ✕ pede briefing-visto do projeto ({vistos})")
+    conferir(pagina.locator(".reunioes__briefing").count() == 0, "e tira o cartão")
+
+
+prova_cartao_do_briefing.janela = (945, 610)
+prova_cartao_do_briefing.antes = BRIEFING
+
+
+def prova_cartao_abre_o_briefing(pagina) -> None:
+    pagina.wait_for_selector(".reunioes__briefing", timeout=3000)
+    pagina.click(".reunioes__briefing >> text=Abrir o briefing")
+    pagina.wait_for_timeout(100)
+    vistos = pedidos(pagina, "briefing-visto")
+    conferir(len(vistos) == 1, f"abrir também dá o briefing por visto ({vistos})")
+    projeto = pedidos(pagina, "projeto")
+    conferir(any(q.get("projeto") == "Roteirização" for q in projeto), f"e abre o projeto dele ({projeto})")
+
+
+prova_cartao_abre_o_briefing.antes = BRIEFING
+
+
+def prova_cartao_sem_contagens(pagina) -> None:
+    # Um núcleo antigo, ou um projeto que não se leu: sem contagens, sem chips —
+    # e o cartão continua de pé, com o título e o botão.
+    pagina.wait_for_selector(".reunioes__briefing", timeout=3000)
+    chips = pagina.locator(".reunioes__briefing-chips > *").count()
+    conferir(chips == 0, f"sem contagens, nenhum chip ({chips})")
+    conferir(pagina.text_content(".reunioes__briefing-titulo") == "Roteirização — semanal",
+             "e o título continua")
+
+
+prova_cartao_sem_contagens.antes = BRIEFING + "delete window.__briefing.contagens;"
+
+
+def prova_versao_nova_vira_ponto(pagina) -> None:
+    pagina.wait_for_selector("#ir-config[data-novidade='true']", timeout=3000)
+    conferir(True, "saiu versão nova: o item Ajustes do trilho fica com o ponto aceso")
+    conferir(pagina.get_attribute("#ir-config", "aria-label") == "Ajustes — saiu versão nova",
+             f"e o leitor de tela ouve por quê ({pagina.get_attribute('#ir-config', 'aria-label')!r})")
+    pagina.wait_for_timeout(400)   # a transição de entrada do ponto
+    ponto = pagina.eval_on_selector("#ir-config .trilho__ponto", """e => {
+      const s = getComputedStyle(e); return { opacidade: s.opacity, pulso: s.animationName }; }""")
+    conferir(ponto["opacidade"] == "1", f"o ponto se vê ({ponto})")
+    conferir(ponto["pulso"] == "none", f"e fica parado: pulsar é das bolinhas de trabalho ({ponto})")
+    conferir(not pagina.evaluate("() => [...document.querySelectorAll('#tela .aa-alerta')]"
+                                 ".some((e) => e.textContent.includes('versão'))"),
+             "e a lista de Reuniões não tem mais o aviso de versão")
+    # Abrir Ajustes › Geral mostra o aviso e apaga o ponto: tools/provar_ajustes.py,
+    # prova_geral_versao_nova — esta ponte falsa não responde o que Ajustes lê.
+
+
+prova_versao_nova_vira_ponto.janela = (945, 610)
+prova_versao_nova_vira_ponto.antes = VERSAO_NOVA
+
+
+def prova_versao_nova_com_aviso_desligado(pagina) -> None:
+    pagina.wait_for_timeout(200)
+    conferir(len(pedidos(pagina, "atualizacao")) >= 1, "o trilho pergunta pela versão")
+    conferir(pagina.get_attribute("#ir-config", "data-novidade") != "true",
+             "com o aviso desligado em Ajustes, o ponto não acende")
+
+
+prova_versao_nova_com_aviso_desligado.antes = VERSAO_NOVA + "window.__config = { avisar_de_atualizacao: false };"
+
+
+def prova_filtros_numa_linha(pagina) -> None:
+    for largura, altura in [(945, 610), (1280, 800)]:
+        pagina.set_viewport_size({"width": largura, "height": altura})
+        pagina.wait_for_timeout(100)
+        topos = pagina.evaluate("""() => ['#busca-reunioes', '#filtro-cliente', '#filtro-data', '#filtro-estado']
+          .map((s) => Math.round(document.querySelector(s).getBoundingClientRect().top))""")
+        conferir(max(topos) - min(topos) <= 4, f"a {largura} a busca e os três filtros ficam numa linha ({topos})")
+        conferir(pagina.evaluate(SEM_ROLAGEM_LATERAL), f"e cabem a {largura}, sem rolagem lateral")
+    pagina.set_viewport_size({"width": 945, "height": 610})
+    pagina.select_option("#filtro-cliente", "Coca-Cola — CCIL")
+    pagina.wait_for_timeout(50)
+    topos = pagina.evaluate("""() => ['#busca-reunioes', '#filtro-estado']
+      .map((s) => Math.round(document.querySelector(s).getBoundingClientRect().top))""")
+    conferir(max(topos) - min(topos) <= 4, f"com um cliente de nome comprido escolhido, continua numa linha ({topos})")
+
+
+prova_filtros_numa_linha.janela = (945, 610)
+
+
+def prova_meta_conta_itens_na_ata(pagina) -> None:
+    linha_por_titulo(pagina, "Comunicação")
+    meta = pagina.evaluate("() => window.__linha.querySelector('.reuniao-linha__meta').textContent")
+    conferir("3 itens na ata" in meta, f"a linha conta os itens da ata ({meta!r})")
+    metas = pagina.eval_on_selector_all(".reuniao-linha__meta", "els => els.map((e) => e.textContent)")
+    conferir(not any("pendência" in m for m in metas), f"e nenhuma linha fala em pendência ({metas})")
+    pagina.evaluate("() => window.__linha.click()")
+    pagina.wait_for_timeout(50)
+    rotulos = pagina.eval_on_selector_all(".reunioes__painel .reunioes__rotulo", "els => els.map((e) => e.textContent)")
+    conferir("3 itens na ata" in rotulos and not any("pendência" in r for r in rotulos),
+             f"o painel também diz 'itens na ata' ({rotulos})")
+
+
 PROVAS = [prova_reuniao_cabe_em_945, prova_proximo_passo_na_reuniao, prova_conferencia_em_sequencia,
           prova_conferencia_conferida_abre_o_email, prova_conferencia_geracao_no_meio,
           prova_conferencia_tudo_visto_abre_no_fim, prova_principal_nao_refaz_ata_de_fora, prova_selo_das_notas, prova_projeto_volta_pela_barra, prova_grupos, prova_busca, prova_filtros, prova_filtro_de_data, prova_calendario, prova_calendario_cabe_na_janela,
@@ -2114,7 +2273,10 @@ PROVAS = [prova_reuniao_cabe_em_945, prova_proximo_passo_na_reuniao, prova_confe
           prova_semana_fim_de_semana_numa_linha, prova_semana_filtro_esconde,
           prova_popover_fecha_com_shift_tab, prova_semana_clique_mostra_o_resumo,
           prova_semana_resumo_na_janela_estreita, prova_painel_rola_sozinho,
-          prova_painel_sem_abrir_repetido, prova_semana_nao_cobre_os_filtros]
+          prova_painel_sem_abrir_repetido, prova_semana_nao_cobre_os_filtros,
+          prova_cartao_do_briefing, prova_cartao_abre_o_briefing, prova_cartao_sem_contagens,
+          prova_versao_nova_vira_ponto, prova_versao_nova_com_aviso_desligado,
+          prova_filtros_numa_linha, prova_meta_conta_itens_na_ata]
 
 
 
@@ -2177,7 +2339,8 @@ def main() -> int:
                 largura, altura = getattr(prova, "janela", (1280, 800))
                 relogio = getattr(prova, "relogio", lambda: None)()
                 pagina, erros = abrir(navegador, porta, largura, altura, relogio=relogio,
-                                      extras=getattr(prova, "extras", False))
+                                      extras=getattr(prova, "extras", False),
+                                      antes=getattr(prova, "antes", None))
                 # Uma prova que estoura (um seletor que nunca aparece) conta como
                 # falha, e as outras continuam: parar na primeira esconderia o
                 # resto do que quebrou.
@@ -2195,6 +2358,14 @@ def main() -> int:
                         pagina, _ = abrir(navegador, porta, largura, altura, tema)
                         pagina.screenshot(path=str(args.fotos / f"reunioes-{tema}-{largura}.png"))
                         pagina.close()
+                # A lista da prancha 4A: o cartão do briefing, e o ponto da versão
+                # nova no Ajustes do trilho.
+                for tema in ["escuro", "claro"]:
+                    pagina, _ = abrir(navegador, porta, 945, 610, tema, antes=BRIEFING + VERSAO_NOVA)
+                    pagina.wait_for_selector(".reunioes__briefing", timeout=3000)
+                    pagina.wait_for_selector("#ir-config[data-novidade='true']", timeout=3000)
+                    pagina.screenshot(path=str(args.fotos / f"reunioes-briefing-{tema}-945.png"))
+                    pagina.close()
                 fotografar_conferencia(navegador, porta, args.fotos)
             navegador.close()
         srv.shutdown()

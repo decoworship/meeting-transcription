@@ -414,3 +414,55 @@ export function clientesDe(gravacoes) {
     .sort((a, b) => a[0].localeCompare(b[0], "pt-BR"))
     .map(([nome, n]) => ({ nome, n }));
 }
+
+// ─────────────────────────────────────────── o cartão do briefing (4A)
+
+const SEMANA_CURTA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+
+/**
+ * Os chips do cartão do briefing: "1 vencida da Ponte", "2 pendências da
+ * Ponte", "2 nossas", "última conferida em 30/11".
+ *
+ * Os números vêm do núcleo (ContagensDoBriefing.cs) — "vencida" é regra de
+ * produto, e a página só põe em palavras. Contagem zero não vira chip: "0
+ * nossas" ocupa lugar para dizer que não há nada. Sem `contagens` (um núcleo
+ * antigo, ou um projeto que não se leu), nenhum chip, e o cartão fica com o
+ * título.
+ *
+ * **"da", sempre**: o núcleo dá o nome do cliente e não o gênero dele, e o
+ * desenho (§5.5) escreve "da Ponte".
+ */
+export function chipsDoBriefing(b) {
+  const c = b?.contagens;
+  if (!c) return [];
+  const quem = b.cliente_nome || b.cliente || "cliente";
+  const chips = [];
+  const n = (x) => Number(x) || 0;
+  if (n(c.vencidas_cliente) > 0)
+    chips.push(`${c.vencidas_cliente} ${n(c.vencidas_cliente) === 1 ? "vencida" : "vencidas"} da ${quem}`);
+  if (n(c.abertas_cliente) > 0)
+    chips.push(`${c.abertas_cliente} ${n(c.abertas_cliente) === 1 ? "pendência" : "pendências"} da ${quem}`);
+  if (n(c.abertas_nossas) > 0)
+    chips.push(`${c.abertas_nossas} ${n(c.abertas_nossas) === 1 ? "nossa" : "nossas"}`);
+  if (c.ultima_conferida) chips.push(`última conferida em ${c.ultima_conferida}`);
+  return chips;
+}
+
+/**
+ * Quando é a reunião do briefing, no rótulo do cartão: "hoje, 10:00",
+ * "amanhã, 10:00", e fora disso "qui, 17/12, 10:00".
+ *
+ * No fuso da máquina, como o resto da lista. `agora` é um Date (o da página,
+ * ou o da prova). Início vazio ou ilegível dá "" — o cartão diz só "Briefing
+ * pronto".
+ */
+export function quandoDoBriefing(inicioIso, agora = new Date()) {
+  const d = inicioIso ? new Date(inicioIso) : null;
+  if (!d || Number.isNaN(d.getTime())) return "";
+  const p = (x) => String(x).padStart(2, "0");
+  const hora = `${p(d.getHours())}:${p(d.getMinutes())}`;
+  const distancia = diasEntre(hojeLocal(agora), hojeLocal(d));
+  if (distancia === 0) return `hoje, ${hora}`;
+  if (distancia === 1) return `amanhã, ${hora}`;
+  return `${SEMANA_CURTA[d.getDay()]}, ${p(d.getDate())}/${p(d.getMonth() + 1)}, ${hora}`;
+}
