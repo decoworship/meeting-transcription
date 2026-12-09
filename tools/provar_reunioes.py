@@ -1330,13 +1330,13 @@ def prova_conferencia_tudo_visto_abre_no_fim(pagina) -> None:
     conferir(pagina.evaluate(CARTAO_ATUAL) == "fim", "com tudo visto, 'Conferir a ata' abre no fim, a um clique de concluir")
     pagina.click(".conferencia-seq__mapa >> text=O fornecedor novo")
     esperar_cartao(pagina, "r2")
-    caixa = pagina.locator(".conferencia-seq__mapa >> text=Concluir e abrir no e-mail").bounding_box()
+    caixa = pagina.locator(".conferencia-seq__mapa >> text=Ir para o fim ›").bounding_box()
     conferir(caixa["y"] + caixa["height"] <= 550, f"a entrada de concluir está à vista em 945x610, sem rolar ({caixa})")
-    pagina.click(".conferencia-seq__mapa >> text=Concluir e abrir no e-mail")
+    pagina.click(".conferencia-seq__mapa >> text=Ir para o fim ›")
     esperar_cartao(pagina, "fim")
     conferir(True, "de um item do meio, o pé do mapa leva ao fim num clique")
     atual = pagina.eval_on_selector_all(".conferencia-seq__mapa [aria-current='step']", "els => els.map((e) => e.textContent)")
-    conferir(atual == ["Concluir e abrir no e-mail"], f"e o mapa marca o fim como o passo atual ({atual})")
+    conferir(atual == ["Ir para o fim ›"], f"e o mapa marca o fim como o passo atual ({atual})")
 
 
 def prova_conferencia_conferida_abre_o_email(pagina) -> None:

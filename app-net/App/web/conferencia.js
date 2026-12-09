@@ -452,8 +452,9 @@ export function montarConferencia(corpo, g, resposta,
     const pe = el("div", "conferencia-seq__pe");
     // Concluir alcançável de qualquer item, como hoje se conclui a um clique:
     // leva ao fim, onde estão os bloqueios e os itens que a ata não citou. Antes
-    // dos "Acrescentar", para caber à vista em 945×610.
-    const concluirB = el("button", "conferencia-seq__passo conferencia-seq__concluir", "Concluir e abrir no e-mail");
+    // dos "Acrescentar", para caber à vista em 945×610. O rótulo não é o do
+    // botão que conclui: este só leva até ele.
+    const concluirB = el("button", "conferencia-seq__passo conferencia-seq__concluir", "Ir para o fim ›");
     concluirB.type = "button";
     if (atual === "fim") concluirB.setAttribute("aria-current", "step");
     concluirB.addEventListener("click", () => ir("fim"));
