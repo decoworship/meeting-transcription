@@ -2908,6 +2908,9 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
   gap: var(--espaco-4);
   padding: var(--espaco-3) var(--espaco-5) var(--espaco-5);
 }
+/* O editor de parâmetros (parametros-do-projeto.js): a mesma pilha que o corpo do projeto
+   já era, para que montá-lo noutra tela não mude o espaçamento. */
+.clientes__parametros { display: grid; gap: var(--espaco-4); }
 .clientes__campos {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
