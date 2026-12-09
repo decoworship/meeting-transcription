@@ -297,8 +297,9 @@ async function abrirResultado(g) {
  *
  * @param aba qual aba da reunião abrir — "transcricao" (o padrão), "ata" ou
  *   "notas". O painel de Reuniões pede "ata" para o próximo passo da ata.
+ * @param acao o passo a dar ao abrir ("conferir-ata"), ver telaDaReuniao.
  */
-export async function abrirGravacao(g, { aba = "transcricao" } = {}) {
+export async function abrirGravacao(g, { aba = "transcricao", acao = null } = {}) {
   navegar();
   const minha = navegacao;
   if (!g.transcrita) return telaDePreparo(g);
@@ -314,7 +315,7 @@ export async function abrirGravacao(g, { aba = "transcricao" } = {}) {
       cabecalho(tituloDe(g), "carregando…", true);
       tela.replaceChildren();
       telaDaReuniao(g, JSON.parse(r.transcricao), {
-        cabecalho, tela, aba,
+        cabecalho, tela, aba, acao,
         aoRefazer: () => { g.transcrita = false; telaDePreparo(g); },
       });
       return;
@@ -330,7 +331,7 @@ export async function abrirGravacao(g, { aba = "transcricao" } = {}) {
     return;
   }
   telaDaReuniao(g, JSON.parse(r.transcricao), {
-    cabecalho, tela, aba,
+    cabecalho, tela, aba, acao,
   });
 }
 

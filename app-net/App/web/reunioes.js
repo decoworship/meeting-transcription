@@ -997,10 +997,11 @@ function textoDaAta(g, rodando) {
 
 /**
  * O botão do próximo passo leva aonde o passo se dá: transcrever na tela de
- * transcrever, e tudo o que é da ata na aba Ata da reunião.
+ * transcrever, e tudo o que é da ata na aba Ata da reunião. "Conferir a ata"
+ * chega já na conferência, como o mesmo botão dentro da reunião.
  */
 function seguir(g, acao) {
   if (acao === "transcrever" || acao === "acompanhar-transcricao") return abrirGravacao(g);
-  return abrirGravacao(g, { aba: "ata" });
+  return abrirGravacao(g, { aba: "ata", acao: acao === "conferir-ata" ? acao : null });
 }
 

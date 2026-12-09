@@ -41,8 +41,11 @@ let mostrarAba = null;
  * @param aba qual abrir: "transcricao" (o padrão), "ata" ou "notas". Pedida de
  *   fora — o painel de Reuniões pede "ata" —, a aba recebe o foco: quem clicou
  *   em "Abrir a ata" chega na ata, e não no título.
+ * @param acao um passo do botão principal para dar ao abrir ("conferir-ata"):
+ *   o painel de Reuniões promete "Conferir a ata", e chegar só na leitura
+ *   deixaria o passo pela metade. Vai pelo mesmo caminho do principal.
  */
-export function telaDaReuniao(g, dados, { cabecalho, tela, aba = "transcricao", aoRefazer }) {
+export function telaDaReuniao(g, dados, { cabecalho, tela, aba = "transcricao", acao: acaoInicial = null, aoRefazer }) {
   const raiz = document.createElement("div");
   raiz.className = "reuniao-aberta";
 
@@ -180,22 +183,27 @@ export function telaDaReuniao(g, dados, { cabecalho, tela, aba = "transcricao", 
       setTimeout(() => { copiada = false; pintarPrincipal(); }, 2000);
       return;
     }
-    // O botão da aba que cada passo aciona. "Conferir a ata" entra direto na
-    // sequência (prancha 3B).
-    const naAba = { "gerar-ata": "ata", "abrir-no-email": "abrir-no-email", "conferir-ata": "conferir" }[acao];
-    if (naAba) {
-      // Espera a aba montar: o botão que se vai clicar nasce dentro dela.
-      await mostrar("ata", { focar: true });
-      // O g do botão pode estar velho (a ata nasceu fora desta aba): a leitura
-      // da aba o atualizou, e só se o passo continua o mesmo é que se clica.
-      // Senão, "Gerar" viraria um refazer sem pergunta.
-      pintarPrincipal();
-      if (passo.acao !== acao) return;
-      abas.get("ata").painel.querySelector(`[data-acao='${naAba}']`)?.click();
-      return;
-    }
+    if (await acionarNaAba(acao)) return;
     mostrar("ata", { focar: true });
   });
+
+  /**
+   * Dá o passo `acao` pelo botão da aba Ata que o aciona. "Conferir a ata"
+   * entra direto na sequência (prancha 3B). Devolve se o passo é um desses.
+   */
+  async function acionarNaAba(acao) {
+    const naAba = { "gerar-ata": "ata", "abrir-no-email": "abrir-no-email", "conferir-ata": "conferir" }[acao];
+    if (!naAba) return false;
+    // Espera a aba montar: o botão que se vai clicar nasce dentro dela.
+    await mostrar("ata", { focar: true });
+    // O g do botão pode estar velho (a ata nasceu fora desta aba): a leitura
+    // da aba o atualizou, e só se o passo continua o mesmo é que se clica.
+    // Senão, "Gerar" viraria um refazer sem pergunta.
+    pintarPrincipal();
+    if (passo.acao !== acao || !raiz.isConnected) return true;
+    abas.get("ata").painel.querySelector(`[data-acao='${naAba}']`)?.click();
+    return true;
+  }
 
   // A barra se remonta por peças, porque o ⋯ muda com o vínculo ("Abrir o
   // projeto" só existe com os dois).
@@ -392,6 +400,7 @@ export function telaDaReuniao(g, dados, { cabecalho, tela, aba = "transcricao", 
 
   mostrarAba = mostrar;
   mostrar(aba, { focar: aba !== "transcricao" });
+  if (acaoInicial) acionarNaAba(acaoInicial);
 }
 
 /** Põe, troca ou tira o selo de contagem de uma aba. */

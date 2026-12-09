@@ -1355,6 +1355,19 @@ def prova_conferencia_conferida_abre_o_email(pagina) -> None:
     conferir(True, "e o aviso de colar o texto no e-mail")
 
 
+def prova_conferir_pela_lista(pagina) -> None:
+    # Achado da revisão do ramo: "Conferir a ata" no painel da lista levava à
+    # leitura da ata, e não à conferência que o botão promete.
+    linha_por_titulo(pagina, "Revisão do orçamento")
+    pagina.evaluate("() => window.__linha.click()")
+    pagina.click(".reunioes__painel [data-acao='conferir-ata']")
+    pagina.wait_for_selector(".conferencia-seq", timeout=5000)
+    conferir(pagina.evaluate(CARTAO_ATUAL) == "abertura",
+             "'Conferir a ata' na lista abre a reunião já na sequência, no primeiro a ver")
+    titulo = pagina.text_content("#titulo")
+    conferir(titulo == "Conferindo a ata · Revisão do orçamento", f"com o cabeçalho da sequência ({titulo!r})")
+
+
 def prova_conferida_reve_os_itens(pagina) -> None:
     # Achado da revisão do ramo: conferida, a aba perdia o caminho para corrigir
     # um item antes de enviar — e o núcleo aceita corrigir numa conferida.
@@ -1414,6 +1427,7 @@ prova_conferencia_tudo_visto_abre_no_fim.extras = True
 prova_conferencia_tudo_visto_abre_no_fim.janela = (945, 610)
 prova_conferencia_conferida_abre_o_email.janela = (945, 610)
 prova_conferida_reve_os_itens.extras = True
+prova_conferir_pela_lista.extras = True
 prova_conferida_reve_os_itens.janela = (945, 610)
 
 
@@ -2321,7 +2335,8 @@ def prova_meta_conta_itens_na_ata(pagina) -> None:
 
 
 PROVAS = [prova_reuniao_cabe_em_945, prova_proximo_passo_na_reuniao, prova_conferencia_em_sequencia,
-          prova_conferencia_conferida_abre_o_email, prova_conferida_reve_os_itens, prova_conferencia_geracao_no_meio,
+          prova_conferencia_conferida_abre_o_email, prova_conferida_reve_os_itens,
+          prova_conferir_pela_lista, prova_conferencia_geracao_no_meio,
           prova_conferencia_tudo_visto_abre_no_fim, prova_principal_nao_refaz_ata_de_fora, prova_selo_das_notas, prova_projeto_volta_pela_barra, prova_grupos, prova_busca, prova_filtros, prova_filtro_de_data, prova_calendario, prova_calendario_cabe_na_janela,
           prova_calendario_atravessa_o_mes, prova_calendario_sobrevive_a_tarefa,
           prova_sem_resultado, prova_criterios_sobrevivem,
