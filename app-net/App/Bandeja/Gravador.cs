@@ -578,23 +578,30 @@ internal sealed class Gravador(Action<Action> naUi) : IDisposable
             // Chamado da thread da UI, a mesma que escreve _abaDaReuniao.
             var aba = _abaDaReuniao;
             IntPtr hwnd = IntPtr.Zero;
-            if (aba is not null && JanelaDaBusca.DoNavegador(aba.Titulo) is { } j
-                && JanelaDaReuniao.Aviso(JanelaDaReuniao.Decidir(aba, true, Nativo.Win32.IsIconic(j.Hwnd),
-                                                                 Nativo.JanelasDoNavegador.Titulo(j.Hwnd))) is null)
+            bool abaPronta = false;   // achada e sem aviso: dá para copiar agora
+            if (aba is not null && JanelaDaBusca.DoNavegador(aba.Titulo) is { } j)
+            {
                 hwnd = j.Hwnd;
+                abaPronta = JanelaDaReuniao.Aviso(JanelaDaReuniao.Decidir(
+                    aba, true, Nativo.Win32.IsIconic(hwnd), Nativo.JanelasDoNavegador.Titulo(hwnd))) is null;
+            }
 
             var (situacao, zoomHwnd) = JanelaDaBusca.DoZoom();
-            if (ReuniaoDoZoom.Aviso(situacao) is not null) zoomHwnd = IntPtr.Zero;
+            bool zoomPronto = zoomHwnd != IntPtr.Zero && ReuniaoDoZoom.Aviso(situacao) is null;
 
+            // A regra vê o que está ABERTO, com ou sem aviso, como o vídeo faz: uma
+            // reunião fora da frente ou minimizada continua sendo uma reunião, e se
+            // ela some da conta a agenda deixa de desempatar e o print sai da outra.
+            // O aviso só vale depois de escolher: na dúvida, o monitor.
             var escolha = FonteAutomatica.EscolherParaOPrint(
-                hwnd != IntPtr.Zero ? aba!.App ?? "meet" : null,
-                zoomHwnd != IntPtr.Zero,
+                aba is not null ? aba.App ?? "meet" : null,
+                situacao != SituacaoDoZoom.Esperando,
                 Evento?.Plataforma,
                 JanelaDaBusca.QualEstaNaFrente(hwnd, zoomHwnd));
             AlvoDoPrint? alvo = escolha switch
             {
-                EscolhaAutomatica.Navegador when hwnd != IntPtr.Zero => new AlvoDoPrint(hwnd, false),
-                EscolhaAutomatica.Zoom when zoomHwnd != IntPtr.Zero
+                EscolhaAutomatica.Navegador when abaPronta => new AlvoDoPrint(hwnd, false),
+                EscolhaAutomatica.Zoom when zoomPronto
                     => new AlvoDoPrint(zoomHwnd, DaTela: situacao != SituacaoDoZoom.Reuniao),
                 _ => null,
             };
