@@ -565,7 +565,7 @@ function blocoSobre(config, gravar) {
   // pergunta "estou atualizado?" nasce.
   const aviso = ajuste({
     titulo: "Avisar de versão nova",
-    linha: "Confere um arquivo público ao abrir os Ajustes; nada da reunião sai daqui.",
+    linha: "Confere um arquivo público ao abrir a lista de Reuniões e os Ajustes; nada da reunião sai daqui.",
     controle: chave(config.avisar_de_atualizacao !== false,
       async (v) => { await gravar({ avisar_de_atualizacao: v }); recarregar(); },
       "Avisar de versão nova"),
@@ -640,16 +640,17 @@ function blocoDeAtualizacao() {
   // A resposta da ponte é `{ atualizacao }`, e não o estado direto: até a
   // revisão de 08/12/2026 o `desenhar` recebia a resposta inteira, não achava
   // `nova` nela, e dizia "a versão mais recente" mesmo com versão nova.
+  //
+  // O aviso inteiro está à vista: o ponto do Ajustes no trilho já disse o que
+  // tinha a dizer sobre esta versão, e ela fica dispensada (trilho.js). Uma
+  // mais nova acende o ponto de novo.
   pedir("atualizacao").then((r) => {
     if (r.atualizacao) desenhar(r.atualizacao);
     else caixa.replaceChildren();
+    apagarNovidade(r.atualizacao?.nova?.versao ?? null);
   }).catch(() => {
     caixa.replaceChildren();
   });
-
-  // O aviso inteiro está à vista: o ponto do Ajustes no trilho já disse o que
-  // tinha a dizer (trilho.js).
-  apagarNovidade();
 
   return caixa;
 }

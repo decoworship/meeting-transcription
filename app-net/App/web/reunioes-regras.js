@@ -32,7 +32,9 @@ export const ESTADOS = [
   ["", "Todos os estados"],
   ["nao-transcrita", "Não transcritas"],
   ["sem-ata", "Sem ata"],
-  ["com-pendencias", "Com pendências"],
+  // A chave continua a de antes (o filtro lembrado na memória e as provas a
+  // usam); o texto é o da linha, "itens na ata" (D2 do desenho de 08/12/2026).
+  ["com-pendencias", "Com itens na ata"],
   ["ata-velha", "Ata desatualizada"],
   ["ata-a-conferir", "Ata a conferir"],
   ["ata-pronta", "Ata pronta"],
@@ -329,16 +331,27 @@ function dataCurta(nome) {
 }
 
 /**
+ * "3 itens na ata", e não "3 pendências" (D2 do desenho de 08/12/2026): a
+ * linha conta o que a ata desta reunião pede, e "pendência" fica com o item do
+ * projeto, que atravessa reuniões. Duas listas com números diferentes sob o
+ * mesmo nome fariam a pessoa perguntar qual está errada.
+ *
+ * Um texto só para a linha, o painel e a busca: se um mudasse sem os outros,
+ * a busca deixaria de achar o que a linha mostra.
+ */
+export const itensNaAta = (n) => (n === 1 ? "1 item na ata" : `${n} itens na ata`);
+
+/**
  * Tudo o que a busca olha numa gravação, normalizado.
  *
- * O estado entra pelo mesmo rótulo da etiqueta, e as pendências pela mesma
- * contagem da linha: quem digita "ata pronta" ou "pendências" está lendo a
+ * O estado entra pelo mesmo rótulo da etiqueta, e os itens da ata pela mesma
+ * contagem da linha: quem digita "ata pronta" ou "itens na ata" está lendo a
  * tela, e a busca tem de achar o que a tela mostra.
  */
 export function textoDeBusca(g, rodando = null) {
-  const pendencias = g.tem_ata && g.pendencias > 0 ? `${g.pendencias} pendências` : null;
+  const itens = g.tem_ata && g.pendencias > 0 ? itensNaAta(g.pendencias) : null;
   return normalizar([g.titulo, g.cliente, g.projeto, dataCurta(g.nome), ...(g.nomes ?? []),
-                     estadoDe(g, rodando).rotulo, pendencias]
+                     estadoDe(g, rodando).rotulo, itens]
     .filter(Boolean).join(" "));
 }
 

@@ -80,11 +80,18 @@ function pintarGravador(g) {
  * qualquer tela; o aviso inteiro, com o que mudou e onde baixar, mora em
  * Ajustes › Geral, que é onde a pergunta "estou atualizado?" já tinha casa.
  *
- * Pedido uma vez, na subida: a conferência sai para a rede, e quem deixa o app
- * aberto dias a fio vê o ponto na próxima vez que abrir. Com o aviso desligado
- * em Ajustes o núcleo nem procura, e responde `desligado` sem `nova`.
+ * Conferido na subida e a cada visita à lista de Reuniões (conferirNovidade),
+ * que é a cadência de quando o aviso morava nela. Uma vez só não bastava: o app
+ * sobe com o Windows, a janela é criada uma vez e reaberta sem recarregar, e
+ * num notebook que dorme isso é semanas. O núcleo não guarda nada e o pedido é
+ * pequeno. Com o aviso desligado em Ajustes ele nem procura, e responde
+ * `desligado` sem `nova`.
+ *
+ * **O que se dispensa é a versão, e não o ponto**: vista a 0.16.0 em Ajustes ›
+ * Geral, ela não acende mais nesta sessão — mas a 0.17.0, quando sair, acende.
  */
-let novidadeVista = false;
+let versaoDispensada = null;
+let versaoAcesa = null;
 
 function pintarNovidade(ligado) {
   const botao = document.getElementById("ir-config");
@@ -95,13 +102,31 @@ function pintarNovidade(ligado) {
 }
 
 /**
- * Apaga o ponto. Quem chama é Ajustes › Geral ao mostrar o aviso inteiro
- * (configuracoes.js, blocoDeAtualizacao): visto lá, o ponto já disse o que
- * tinha a dizer. Até o app reabrir — e aí, se a versão continua nova, ele volta.
+ * Apaga o ponto e dispensa a versão. Quem chama é Ajustes › Geral ao mostrar o
+ * aviso inteiro (configuracoes.js, blocoDeAtualizacao): visto lá, o ponto já
+ * disse o que tinha a dizer sobre ela.
+ *
+ * @param versao a que Geral mostrou; sem ela, a que o ponto acendeu.
  */
-export function apagarNovidade() {
-  novidadeVista = true;
+export function apagarNovidade(versao = null) {
+  versaoDispensada = versao ?? versaoAcesa ?? versaoDispensada;
+  versaoAcesa = null;
   pintarNovidade(false);
+}
+
+/**
+ * Pergunta ao núcleo se saiu versão nova e acende o ponto se for uma que
+ * ninguém dispensou. Sem rede, sem GitHub: o ponto fica como estava, e
+ * ninguém fica sabendo da tentativa.
+ */
+export function conferirNovidade() {
+  pedir("atualizacao").then((r) => {
+    const a = r.atualizacao;
+    if (!a) return;
+    const nova = !a.desligado && a.nova?.versao ? a.nova.versao : null;
+    versaoAcesa = nova && nova !== versaoDispensada ? nova : null;
+    pintarNovidade(Boolean(versaoAcesa));
+  }).catch(() => {});
 }
 
 /**
@@ -118,9 +143,5 @@ export function ligarBolinhas() {
   assinar("gravador", (evento) => pintarGravador(evento.gravador));
   pedir("gravador").then((r) => pintarGravador(r.gravador)).catch(() => {});
 
-  // Sem rede, sem GitHub: nenhum ponto, e ninguém fica sabendo da tentativa.
-  pedir("atualizacao").then((r) => {
-    const a = r.atualizacao;
-    if (!novidadeVista) pintarNovidade(Boolean(a?.nova) && !a.desligado);
-  }).catch(() => {});
+  conferirNovidade();
 }

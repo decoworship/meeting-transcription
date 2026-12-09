@@ -766,7 +766,14 @@ def prova_geral_versao_nova(pagina) -> None:
     conferir(pagina.get_attribute("#ir-config", "aria-label") is None, "e o rótulo volta a ser só 'Ajustes'")
     pagina.click("#ir-reunioes")
     pagina.wait_for_selector(".reuniao-linha", timeout=5000)
-    conferir(pagina.get_attribute("#ir-config", "data-novidade") != "true", "voltando à lista, o ponto segue apagado")
+    conferir(pagina.get_attribute("#ir-config", "data-novidade") != "true",
+             "voltando à lista, que confere de novo, o ponto segue apagado: a 0.16.0 foi vista")
+    # O que se dispensa é a versão, e não o ponto: a próxima acende de novo.
+    pagina.evaluate("() => { window.__atualizacao = { versao_instalada: '0.15.2', "
+                    "nova: { versao: '0.17.0', notas: '', publicada: '2026-12-20', onde: null } }; }")
+    pagina.click("#ir-reunioes")
+    pagina.wait_for_selector("#ir-config[data-novidade='true']", timeout=3000)
+    conferir(True, "saiu a 0.17.0: a próxima visita à lista acende o ponto de novo")
 
 
 @secao("Gravador")

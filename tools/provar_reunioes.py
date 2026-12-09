@@ -329,7 +329,9 @@ def prova_filtros(pagina) -> None:
              f"o filtro de cliente deixa só a Algar ({metas})")
     pagina.select_option("#filtro-cliente", "")
     pagina.select_option("#filtro-estado", "com-pendencias")
-    conferir(titulos(pagina) == ["Comunicação Beegol + App"], "'Com pendências' deixa só a que tem item aberto")
+    conferir(titulos(pagina) == ["Comunicação Beegol + App"], "'Com itens na ata' deixa só a que tem item aberto")
+    rotulo = pagina.eval_on_selector("#filtro-estado", "s => s.selectedOptions[0].textContent")
+    conferir(rotulo == "Com itens na ata", f"e o filtro diz o que a linha diz ({rotulo!r})")
     pagina.select_option("#filtro-estado", "nao-transcrita")
     conferir(titulos(pagina) == ["Semanal — Beegol · Uberlândia"], "'Não transcritas' deixa só a não transcrita")
     pagina.select_option("#filtro-estado", "")
@@ -2072,9 +2074,13 @@ def prova_painel_sem_abrir_repetido(pagina) -> None:
     conferir(len(rotulos) == 2 and rotulos[-1] == "Abrir", f"a que já tem transcrição guarda o Abrir ({rotulos})")
 
 
-def prova_semana_nao_cobre_os_filtros(pagina) -> None:
+def prova_semana_nao_cobre_os_filtros(pagina, com_briefing: bool = False) -> None:
     # Achado na revisão de 03/12/2026: a 945x610 o painel da semana, fixo no topo,
     # cobria a barra de filtros, e o cartão clicado deixava os filtros inalcançáveis.
+    # Com o cartão do briefing (revisão da Tarefa 6, 09/12/2026), o painel caía
+    # em cima de "Abrir o briefing" e do ✕: ele começa abaixo do cartão.
+    if com_briefing:
+        pagina.wait_for_selector(".reunioes__briefing", timeout=3000)
     ir_para_semana(pagina)
     alturas = pagina.evaluate("""() => ['.semana-nav [aria-label="Semana anterior"]',
         '.semana-nav [aria-label="Próxima semana"]', '.semana-nav__hoje',
@@ -2089,6 +2095,10 @@ def prova_semana_nao_cobre_os_filtros(pagina) -> None:
         janela: innerHeight })""")
     conferir(m["painel"] >= m["filtros"], f"o painel começa abaixo da barra de filtros ({m})")
     conferir(m["baixo"] <= m["janela"], f"e cabe na janela ({m})")
+    # Com o cartão, a grade desce, e o clique no cartão da semana rola a tela
+    # para alcançá-lo: a busca sai de vista por rolagem, não pelo painel.
+    pagina.evaluate("() => { document.querySelector('.conteudo').scrollTop = 0; }")
+    pagina.wait_for_timeout(100)
     conferir(pagina.evaluate(A_VISTA, "#busca-reunioes"), "a busca segue clicável com o painel aberto")
     pagina.evaluate("() => { document.querySelector('.conteudo').scrollTop = 40; }")
     pagina.wait_for_timeout(100)
@@ -2096,9 +2106,30 @@ def prova_semana_nao_cobre_os_filtros(pagina) -> None:
         filtros: document.querySelector('.reunioes__ferramentas').getBoundingClientRect().bottom,
         rolou: document.querySelector('.conteudo').scrollTop })""")
     conferir(m["painel"] >= m["filtros"], f"e continua abaixo dela depois de rolar ({m})")
+    if com_briefing:
+        pagina.evaluate("() => { document.querySelector('.conteudo').scrollTop = 0; }")
+        pagina.wait_for_timeout(100)
+        m = pagina.evaluate("""() => ({ painel: document.querySelector('.semana__detalhe').getBoundingClientRect().top,
+            cartao: document.querySelector('.reunioes__briefing').getBoundingClientRect().bottom })""")
+        conferir(m["painel"] >= m["cartao"], f"com o cartão do briefing, o painel começa abaixo dele ({m})")
+        conferir(pagina.evaluate(A_VISTA, ".reunioes__briefing .aa-btn-primario")
+                 and pagina.evaluate(A_VISTA, "[aria-label='Dispensar o briefing']"),
+                 "e 'Abrir o briefing' e o ✕ seguem clicáveis")
+        pagina.click("[aria-label='Dispensar o briefing']")
+        pagina.wait_for_timeout(100)
+        m = pagina.evaluate("""() => ({ painel: document.querySelector('.semana__detalhe').getBoundingClientRect().top,
+            filtros: document.querySelector('.reunioes__ferramentas').getBoundingClientRect().bottom })""")
+        conferir(m["painel"] - m["filtros"] < 40, f"dispensado o cartão, o painel volta a subir até os filtros ({m})")
 
 
 prova_semana_nao_cobre_os_filtros.janela = (945, 610)
+
+
+def prova_semana_nao_cobre_o_briefing(pagina) -> None:
+    prova_semana_nao_cobre_os_filtros(pagina, com_briefing=True)
+
+
+prova_semana_nao_cobre_o_briefing.janela = (945, 610)
 
 
 # ─────────────────────────────────────── a lista acertada (prancha 4A, §5.5)
@@ -2157,6 +2188,7 @@ def prova_cartao_do_briefing(pagina) -> None:
 
 prova_cartao_do_briefing.janela = (945, 610)
 prova_cartao_do_briefing.antes = BRIEFING
+prova_semana_nao_cobre_o_briefing.antes = BRIEFING
 
 
 def prova_cartao_abre_o_briefing(pagina) -> None:
@@ -2204,6 +2236,22 @@ def prova_versao_nova_vira_ponto(pagina) -> None:
 
 prova_versao_nova_vira_ponto.janela = (945, 610)
 prova_versao_nova_vira_ponto.antes = VERSAO_NOVA
+
+
+def prova_versao_nova_na_segunda_visita(pagina) -> None:
+    # Revisão da Tarefa 6: a janela vive semanas sem recarregar (o app sobe
+    # com o Windows e só se esconde), e conferir só na subida deixava de fora a
+    # versão que saísse depois. A conferência acompanha a visita à lista.
+    pagina.wait_for_timeout(200)
+    conferir(pagina.get_attribute("#ir-config", "data-novidade") != "true", "sem versão nova, o ponto fica apagado")
+    pagina.evaluate("() => { window.__atualizacao = { versao_instalada: '0.15.2', "
+                    "nova: { versao: '0.16.0', notas: '', publicada: '2026-12-08', onde: null } }; }")
+    pagina.click("#ir-reunioes")
+    pagina.wait_for_selector("#ir-config[data-novidade='true']", timeout=3000)
+    conferir(True, "saiu a 0.16.0 com o app aberto: a próxima visita à lista acende o ponto")
+
+
+prova_versao_nova_na_segunda_visita.janela = (945, 610)
 
 
 def prova_versao_nova_com_aviso_desligado(pagina) -> None:
@@ -2275,7 +2323,8 @@ PROVAS = [prova_reuniao_cabe_em_945, prova_proximo_passo_na_reuniao, prova_confe
           prova_semana_resumo_na_janela_estreita, prova_painel_rola_sozinho,
           prova_painel_sem_abrir_repetido, prova_semana_nao_cobre_os_filtros,
           prova_cartao_do_briefing, prova_cartao_abre_o_briefing, prova_cartao_sem_contagens,
-          prova_versao_nova_vira_ponto, prova_versao_nova_com_aviso_desligado,
+          prova_versao_nova_vira_ponto, prova_versao_nova_na_segunda_visita,
+          prova_versao_nova_com_aviso_desligado, prova_semana_nao_cobre_o_briefing,
           prova_filtros_numa_linha, prova_meta_conta_itens_na_ata]
 
 

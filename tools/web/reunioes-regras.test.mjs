@@ -102,15 +102,18 @@ test("a busca ignora acento, casa todas as palavras, e olha projeto, convidado e
                    ["Comunicação Beegol + App"]);
 });
 
-test("a busca também acha pelo estado que a etiqueta mostra, e pelas pendências", () => {
+test("a busca também acha pelo estado que a etiqueta mostra, e pelos itens na ata", () => {
   // Achado no percurso do dono em 24/09/2026: digitar "ata pronta" não achava
   // nada, embora a etiqueta estivesse ali na linha.
   assert.deepEqual(titulos(R.filtrar(acervo, { texto: "ata pronta" }, opcoes)),
                    ["Comunicação Beegol + App", "Kickoff"]);
   assert.deepEqual(titulos(R.filtrar(acervo, { texto: "nao transcrita" }, opcoes)),
                    ["Semanal — Uberlândia"]);
-  assert.deepEqual(titulos(R.filtrar(acervo, { texto: "pendencias" }, opcoes)),
+  // A linha diz "3 itens na ata" (D2 do desenho de 08/12/2026), e é isso que
+  // quem lê a tela digita; "pendência" é do projeto, e a busca não a acha mais.
+  assert.deepEqual(titulos(R.filtrar(acervo, { texto: "itens na ata" }, opcoes)),
                    ["Comunicação Beegol + App"]);
+  assert.deepEqual(titulos(R.filtrar(acervo, { texto: "pendencias" }, opcoes)), []);
   const rodandoDe = (c) => (c === acervo[1].caminho ? { tarefa: "transcricao", etapa: "asr" } : null);
   assert.deepEqual(titulos(R.filtrar(acervo, { texto: "transcrevendo" }, { ...opcoes, rodandoDe })),
                    ["Semanal — Uberlândia"]);
@@ -325,4 +328,14 @@ test("quandoDoBriefing: hoje, amanhã, ou o dia da semana com a data", () => {
   assert.equal(R.quandoDoBriefing("2027-01-01T09:05:00", agora), "sex, 01/01, 09:05");
   assert.equal(R.quandoDoBriefing("", agora), "");
   assert.equal(R.quandoDoBriefing("não é data", agora), "");
+});
+
+test("itensNaAta: o mesmo texto na linha, no painel e na busca", () => {
+  assert.equal(R.itensNaAta(1), "1 item na ata");
+  assert.equal(R.itensNaAta(3), "3 itens na ata");
+});
+
+test("o filtro de estado chama os itens da ata pelo nome da linha", () => {
+  assert.deepEqual(R.ESTADOS.find(([v]) => v === "com-pendencias"), ["com-pendencias", "Com itens na ata"]);
+  assert.ok(!R.ESTADOS.some(([, t]) => /pend/i.test(t)));
 });

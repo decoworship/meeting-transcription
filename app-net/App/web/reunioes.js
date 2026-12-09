@@ -14,10 +14,11 @@ import { assinarTranscricoes, emCurso, ultimoResultado } from "/transcricoes.js"
 import { duracao, quando, tituloDe, abrirGravacao, abrirGravador, acoesDaBarra, abrirProjeto } from "/app.js";
 import { abrirRepete, agruparPorDia, clientesDe, colunasDaSemana, diaDe, diasComGravacao, estadoDe, filtrar, horaDe,
          hojeLocal, intervaloDoPeriodo, proximoPasso, rotuloDaSemana, rotuloDoFiltroDeData,
-         rotuloLongoDoDia, segundaDe, somarDias, chipsDoBriefing, quandoDoBriefing,
+         rotuloLongoDoDia, segundaDe, somarDias, chipsDoBriefing, quandoDoBriefing, itensNaAta,
          ESTADOS, PERIODOS, SEM_CLIENTE } from "/reunioes-regras.js";
 import { popover } from "/popover.js";
 import { calendario } from "/calendario.js";
+import { conferirNovidade } from "/trilho.js";
 
 
 /**
@@ -92,6 +93,9 @@ export async function telaDeReunioes({ cabecalho, tela }) {
   }
   tela.setAttribute("aria-busy", "false");
   tela.replaceChildren();
+  // A versão nova é conferida a cada visita à lista, como quando o aviso morava
+  // nela: a janela vive semanas sem recarregar, e só a subida não bastaria.
+  conferirNovidade();
 
   if (gravacoes.length === 0) {
     cabecalho("Reuniões", "Nenhuma gravação encontrada", false);
@@ -292,9 +296,11 @@ export async function telaDeReunioes({ cabecalho, tela }) {
   function desenharBriefing(b) {
     if (cartaoDoBriefing) {
       medirPainel.unobserve(cartaoDoBriefing);
+      medirAoMudar.unobserve(cartaoDoBriefing);
       cartaoDoBriefing.remove();
       cartaoDoBriefing = null;
       medirOTopoDoPainel();
+      if (!detalhe.hidden) medirDetalhe();
     }
     if (!b) return;
     cartaoDoBriefing = cartaoDoBriefingDe(b, () => {
@@ -304,8 +310,11 @@ export async function telaDeReunioes({ cabecalho, tela }) {
       desenharBriefing(null);
     });
     ferramentas.after(cartaoDoBriefing);
-    // Ele empurra a lista para baixo: o teto do painel ao lado tem de saber.
+    // Ele empurra a lista para baixo: o teto do painel ao lado tem de saber, e
+    // o painel da semana, que começa abaixo dele (medirDetalhe), também.
+    // Só chamado de respostas e eventos, já com a tela inteira montada.
     medirPainel.observe(cartaoDoBriefing);
+    medirAoMudar.observe(cartaoDoBriefing);
   }
   pedir("briefing-pendente").then((r) => {
     if (raiz.isConnected) desenharBriefing(r.briefing_pendente);
@@ -524,8 +533,10 @@ export async function telaDeReunioes({ cabecalho, tela }) {
   // O painel é fixo na janela, e a barra de filtros não: ele começa abaixo do pé
   // dela, medido, porque ela quebra em duas linhas conforme a largura. Se a
   // lista rolar e a barra subir, o painel sobe junto até o pé da barra do topo.
+  // **Com o cartão do briefing, abaixo do pé dele**: medido dos filtros, o
+  // painel de 24rem caía em cima de "Abrir o briefing" e do ✕.
   function medirDetalhe() {
-    const pe = ferramentas.getBoundingClientRect().bottom;
+    const pe = (cartaoDoBriefing ?? ferramentas).getBoundingClientRect().bottom;
     const barra = document.querySelector(".barra")?.getBoundingClientRect().bottom ?? 0;
     raiz.style.setProperty("--topo-do-detalhe", `${Math.round(Math.max(pe, barra))}px`);
   }
@@ -920,13 +931,6 @@ function metaDe(g) {
   return partes.join(" · ");
 }
 
-/**
- * "3 itens na ata", e não "3 pendências" (D2 do desenho de 08/12/2026): a
- * linha conta o que a ata desta reunião pede, e "pendência" fica com o item do
- * projeto, que atravessa reuniões. Duas listas com números diferentes sob o
- * mesmo nome fariam a pessoa perguntar qual está errada.
- */
-const itensNaAta = (n) => (n === 1 ? "1 item na ata" : `${n} itens na ata`);
 
 /** Um seletor sem rótulo visível: o texto de cada opção diz o critério inteiro. */
 function seletor(rotulo, id, opcoes, valor) {
