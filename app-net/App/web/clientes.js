@@ -226,17 +226,19 @@ function linhaDeProjeto(cliente, projeto, ctx) {
   const { contagem, tipos, recarregar } = ctx;
   const raiz = el("div", "clientes__projeto");
 
+  // Tudo do projeto embaixo do nome — a contagem e o tipo de ata, e o resumo
+  // numa linha própria —, e as ações ao lado: com o resumo à direita, a 945 as
+  // ações quebravam para a linha de baixo e cada projeto gastava o dobro da altura.
   const esquerda = el("span", "clientes__projeto-nome");
-  esquerda.append(el("span", "clientes__nome", projeto),
-                  el("span", "clientes__sub", rotuloDoProjeto(contagem.projeto(cliente, projeto))));
-  const direita = el("span", "clientes__tipo");
-  const tipo = el("span", "", "");
+  const tipo = el("span", "clientes__tipo", "");
   const resumo = el("span", "clientes__resumo", "");
-  direita.append(tipo, resumo);
+  const meta = el("span", "clientes__projeto-meta");
+  meta.append(el("span", "clientes__sub", rotuloDoProjeto(contagem.projeto(cliente, projeto))), tipo);
+  esquerda.append(el("span", "clientes__nome", projeto), meta, resumo);
 
   const nomeDoTipo = (id) => (id ? tipos.find((t) => t.id === id)?.nome ?? `${id} (não existe mais)` : "Tipo padrão do app");
 
-  /** O que dá para saber sem abrir: o tipo de ata, e o modelo e o idioma embaixo (só leitura). */
+  /** O que dá para saber sem abrir: o tipo de ata, o modelo e o idioma (só leitura). */
   function resumir(prefs) {
     tipo.textContent = nomeDoTipo(prefs.tipo_de_ata);
     resumo.textContent = [
@@ -246,7 +248,7 @@ function linhaDeProjeto(cliente, projeto, ctx) {
     ].join(" · ");
   }
 
-  const abrir = botao("Abrir o projeto ›", "aa-btn-secundario clientes__abrir",
+  const abrir = botao("Abrir o projeto ›", "aa-btn-secundario aa-btn--pequeno clientes__abrir",
                       () => abrirProjeto(cliente, projeto, { aba: "parametros" }));
 
   const mais = menuDeAcoes(`Mais ações de ${projeto}`, [
@@ -302,7 +304,7 @@ function linhaDeProjeto(cliente, projeto, ctx) {
 
   const acoes = el("span", "clientes__projeto-acoes");
   acoes.append(abrir, mais);
-  raiz.append(esquerda, direita, acoes);
+  raiz.append(esquerda, acoes);
 
   // As preferências vêm já: é o que responde "qual tipo de ata este projeto
   // usa?" sem abrir a página dele.

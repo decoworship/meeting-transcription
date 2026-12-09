@@ -2865,7 +2865,7 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 .clientes__cabeca .bloco__texto { margin-top: var(--espaco-1); }
 .clientes > .campo__dica { padding: var(--espaco-5); }
 
-.clientes__corpo { display: grid; grid-template-columns: minmax(12rem, 16rem) 1fr; min-height: 30rem; }
+.clientes__corpo { display: grid; grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr); min-height: 30rem; }
 .clientes__mestre { border-right: 1px solid var(--cor-borda); min-width: 0; }
 .clientes__busca { display: block; width: calc(100% - 2 * var(--espaco-3)); margin: var(--espaco-3); }
 .clientes__nada { padding: var(--espaco-3) var(--espaco-4); }
@@ -2906,27 +2906,30 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 .clientes__menu .aa-btn { justify-content: flex-start; }
 .clientes__vazio { padding: var(--espaco-4) var(--espaco-5); }
 
+/* Uma linha por projeto: o nome e a linha de baixo à esquerda, as ações à
+   direita. Em grade, e não em flex com quebra: a 945 a quebra mandava as ações
+   para baixo e cada projeto gastava o dobro da altura. */
 .clientes__projeto {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  flex-wrap: wrap;
   gap: var(--espaco-3);
   padding: var(--espaco-3) var(--espaco-5);
   border-bottom: 1px solid var(--cor-borda);
 }
 .clientes__projeto:hover { background: var(--cor-superficie-2); }
-.clientes__projeto-nome { display: grid; gap: var(--espaco-1); min-width: 0; flex: 1 1 10rem; }
-.clientes__projeto-acoes { display: flex; align-items: center; gap: var(--espaco-2); margin-left: auto; }
-.clientes__projeto-acoes .popover { left: auto; right: 0; }
-.clientes__tipo {
-  display: grid;
-  justify-items: end;
-  gap: var(--espaco-1);
+.clientes__projeto-nome { display: grid; gap: var(--espaco-1); min-width: 0; }
+.clientes__projeto-meta {
+  display: flex;
+  flex-wrap: wrap;
   color: var(--cor-texto-suave);
   font-size: var(--texto-rotulo);
-  text-align: right;
 }
-.clientes__resumo { opacity: .8; }
+/* O separador só entre o que tem texto: o tipo chega depois, com as preferências. */
+.clientes__projeto-meta > :not(:first-child):not(:empty)::before { content: "\00a0·\00a0"; }
+.clientes__projeto-acoes { display: flex; align-items: center; gap: var(--espaco-2); }
+.clientes__projeto-acoes .popover { left: auto; right: 0; }
+.clientes__resumo { color: var(--cor-texto-suave); font-size: var(--texto-rotulo); opacity: .8; }
 
 /* O editor de parâmetros (parametros-do-projeto.js): a mesma pilha que o corpo do projeto
    já era, para que montá-lo noutra tela não mude o espaçamento. */
@@ -3001,7 +3004,7 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 .vozes { padding: 0; gap: 0; overflow: hidden; }
 .vozes__cabeca { padding: var(--espaco-5); border-bottom: 1px solid var(--cor-borda); }
 .vozes__cabeca .bloco__texto { margin-top: var(--espaco-1); }
-.vozes__corpo { display: grid; grid-template-columns: minmax(14rem, 17rem) 1fr; min-height: 34rem; }
+.vozes__corpo { display: grid; grid-template-columns: minmax(14rem, 17rem) minmax(0, 1fr); min-height: 34rem; }
 .vozes__mestre {
   display: flex;
   flex-direction: column;

@@ -231,7 +231,7 @@ def prova_projeto_na_lista(pagina) -> None:
     sub = linha.locator(".clientes__sub").inner_text()
     conferir(sub.startswith("1 reunião · última em"), f"o projeto diz reuniões e a última ({sub!r})")
     conferir("Reunião com cliente" in linha.locator(".clientes__tipo").inner_text(),
-             "e o tipo de ata à direita, só para ler")
+             "e o tipo de ata embaixo do nome, só para ler")
     for nome in ["Agentes", "Agente de Crédito"]:
         conferir(linha_do_projeto(pagina, nome).get_by_text("Abrir o projeto ›").count() == 1,
                  f"{nome} tem o 'Abrir o projeto ›'")
@@ -434,6 +434,19 @@ def prova_sem_rolagem_lateral_em_945(pagina) -> None:
     for nome in ["Agentes", "Agente de Crédito"]:
         conferir(linha_do_projeto(pagina, nome).get_by_text("Abrir o projeto ›").is_visible(),
                  f"o 'Abrir o projeto ›' de {nome} aparece a 945")
+    # Uma linha por projeto: as ações ao lado do nome, e não quebradas para baixo.
+    escolher_cliente(pagina, "Vivo")
+    for nome in ["Sherlock", "Portabilidade", "URA", "Ofertas"]:
+        linha = linha_do_projeto(pagina, nome)
+        caixa = linha.locator(".clientes__projeto-nome").bounding_box()
+        abrir = linha.get_by_text("Abrir o projeto ›").bounding_box()
+        conferir(caixa["y"] - 4 <= abrir["y"] <= caixa["y"] + caixa["height"],
+                 f"a 945 o 'Abrir o projeto ›' de {nome} fica na linha do nome "
+                 f"(botão {abrir['y']:.0f}, nome {caixa['y']:.0f}–{caixa['y'] + caixa['height']:.0f})")
+    alturas = pagina.eval_on_selector_all(".clientes__projeto", "els => els.map((e) => e.getBoundingClientRect().height)")
+    conferir(max(alturas) < 100, f"e nenhum projeto gasta a altura das ações quebradas, 126 px ({[round(a) for a in alturas]})")
+    conferir(pagina.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth"),
+             "e Vivo, com quatro projetos, também não rola de lado")
 
 
 prova_sem_rolagem_lateral_em_945.janela = (945, 610)
