@@ -2853,8 +2853,7 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 }
 .clientes__cliente:hover { background: var(--cor-superficie-2); }
 .clientes__cliente[aria-current="true"] { background: var(--cor-acao-suave); }
-.clientes__cliente:focus-visible,
-.clientes__projeto-topo:focus-visible { outline: none; box-shadow: inset var(--anel-foco); }
+.clientes__cliente:focus-visible { outline: none; box-shadow: inset var(--anel-foco); }
 
 .clientes__nome { font-weight: 600; font-size: var(--texto-pequeno); overflow-wrap: anywhere; }
 .clientes__sub { color: var(--cor-texto-suave); font-size: var(--texto-rotulo); margin: 0; }
@@ -2875,24 +2874,18 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 .clientes__menu .aa-btn { justify-content: flex-start; }
 .clientes__vazio { padding: var(--espaco-4) var(--espaco-5); }
 
-.clientes__projeto { border-bottom: 1px solid var(--cor-borda); }
-.clientes__projeto-topo {
+.clientes__projeto {
   display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
+  flex-wrap: wrap;
   gap: var(--espaco-3);
-  width: 100%;
-  padding: var(--espaco-4) var(--espaco-5);
-  border: 0;
-  background: transparent;
-  color: var(--cor-texto);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
+  padding: var(--espaco-3) var(--espaco-5);
+  border-bottom: 1px solid var(--cor-borda);
 }
-.clientes__projeto-topo:hover { background: var(--cor-superficie-2); }
-.clientes__projeto--aberto > .clientes__projeto-topo { background: var(--cor-acao-suave); }
-.clientes__projeto-nome { display: grid; gap: var(--espaco-1); min-width: 0; }
+.clientes__projeto:hover { background: var(--cor-superficie-2); }
+.clientes__projeto-nome { display: grid; gap: var(--espaco-1); min-width: 0; flex: 1 1 10rem; }
+.clientes__projeto-acoes { display: flex; align-items: center; gap: var(--espaco-2); margin-left: auto; }
+.clientes__projeto-acoes .popover { left: auto; right: 0; }
 .clientes__tipo {
   display: grid;
   justify-items: end;
@@ -2903,11 +2896,6 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 }
 .clientes__resumo { opacity: .8; }
 
-.clientes__projeto-corpo {
-  display: grid;
-  gap: var(--espaco-4);
-  padding: var(--espaco-3) var(--espaco-5) var(--espaco-5);
-}
 /* O editor de parâmetros (parametros-do-projeto.js): a mesma pilha que o corpo do projeto
    já era, para que montá-lo noutra tela não mude o espaçamento. */
 .clientes__parametros { display: grid; gap: var(--espaco-4); }
@@ -2917,8 +2905,6 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
   gap: var(--espaco-3);
 }
 .clientes__campos .aa-entrada { min-width: 0; width: 100%; }
-.clientes__acoes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--espaco-2); }
-.clientes__ver { margin-right: auto; padding-left: 0; text-decoration: underline; }
 .clientes__perigo { color: var(--cor-erro); }
 .clientes__mais {
   display: grid;

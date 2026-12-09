@@ -280,6 +280,15 @@ qual, e encerrá-los é seguro — só leem —, mas o Claude precisa ser reaber
 o app mostra), filtrar por pessoa, paginação dos recursos se o acervo crescer, e
 a extensão `.mcpb` no lugar do botão.
 
+### UI-15 · O mini-gravador flutuante por cima da chamada — `feature` · `espera`
+
+É a opção 1C do canvas da revisão de dezembro: uma janelinha sempre por cima,
+com o estado da gravação e o parar, para quem está na chamada e não tem o app
+à frente. Hoje o Gravador é uma tela da janela principal, e a bandeja é o único
+controle que sobra quando o app está escondido.
+
+**Gatilho:** quando o Gravador na janela principal não bastar durante a chamada.
+
 ## 2. Ata: formato e saída
 
 **Qualidade da ata não está aqui** — omissão, cobertura e escolha de modelo

@@ -188,11 +188,22 @@ def escolher_cliente(pagina, nome: str) -> None:
     pagina.wait_for_timeout(100)
 
 
-def abrir_projeto(pagina, nome: str) -> None:
-    topo = pagina.locator(".clientes__projeto-topo", has=pagina.locator(f"text='{nome}'"))
-    if topo.get_attribute("aria-expanded") != "true":
-        topo.click()
-    pagina.wait_for_selector(".clientes__projeto--aberto .clientes__campos", timeout=3000)
+def linha_do_projeto(pagina, nome: str):
+    return pagina.locator(".clientes__projeto", has=pagina.locator(f".clientes__nome:text-is('{nome}')"))
+
+
+def ir_aos_parametros(pagina, nome: str) -> None:
+    """Pelo "Abrir o projeto ›" da linha: é como os parâmetros se alcançam desde Ajustes (D1)."""
+    linha_do_projeto(pagina, nome).get_by_text("Abrir o projeto ›").click()
+    pagina.wait_for_selector("#projeto-idioma", timeout=5000)
+
+
+def abrir_menu(pagina, nome: str) -> None:
+    linha_do_projeto(pagina, nome).locator(".menu-acoes__gatilho").click()
+
+
+def item_do_menu(pagina, rotulo: str) -> None:
+    pagina.click(f".popover .menu-acoes__item:text-is('{rotulo}')")
 
 
 # ─────────────────────────────────────────────────────────────── as provas
@@ -215,29 +226,53 @@ def prova_mestre(pagina) -> None:
     conferir(len(textos(pagina, ".clientes__projeto")) == 4, "escolher outro cliente mostra os projetos dele")
 
 
-def prova_projeto_aberto(pagina) -> None:
-    abrir_projeto(pagina, "Agentes")
-    aberto = ".clientes__projeto--aberto"
-    sub = pagina.inner_text(f"{aberto} .clientes__sub")
+def prova_projeto_na_lista(pagina) -> None:
+    linha = linha_do_projeto(pagina, "Agentes")
+    sub = linha.locator(".clientes__sub").inner_text()
     conferir(sub.startswith("1 reunião · última em"), f"o projeto diz reuniões e a última ({sub!r})")
-    conferir("Reunião com cliente" in pagina.inner_text(f"{aberto} .clientes__tipo"),
-             "e o tipo de ata à direita")
-    termos = textos(pagina, f"{aberto} .etiquetas__termo")
-    conferir(len(termos) == 7 and termos[0].startswith("Agentes"), f"o vocabulário em etiquetas ({termos})")
-    rotulos = textos(pagina, f"{aberto} .clientes__campos .campo > span")
-    conferir(rotulos == ["Idioma", "Modelo", "Falantes", "Tipo de ata", "Briefing"], f"os cinco campos na ordem ({rotulos})")
+    conferir("Reunião com cliente" in linha.locator(".clientes__tipo").inner_text(),
+             "e o tipo de ata à direita, só para ler")
+    for nome in ["Agentes", "Agente de Crédito"]:
+        conferir(linha_do_projeto(pagina, nome).get_by_text("Abrir o projeto ›").count() == 1,
+                 f"{nome} tem o 'Abrir o projeto ›'")
+    conferir(pagina.locator("text=Ver as reuniões").count() == 0,
+             "o 'Ver as reuniões' saiu: a página do projeto tem a aba Reuniões")
+    abrir_menu(pagina, "Agentes")
+    itens = textos(pagina, ".popover .menu-acoes > *")
+    conferir(itens == ["Renomear…", "Juntar com outro projeto…", "", "Apagar projeto…"],
+             f"o ⋯ do projeto: renomear, juntar, filete, apagar ({itens})")
+    conferir(pagina.locator(".popover .menu-acoes__filete").count() == 1
+             and pagina.locator(".popover .menu-acoes__perigo").inner_text() == "Apagar projeto…",
+             "o filete separa o apagar, que é o perigoso")
+    pagina.keyboard.press("Escape")
+
+
+def prova_sem_parametros_em_ajustes(pagina) -> None:
+    # D1: nenhum parâmetro do projeto se edita em Ajustes. (O que sumir daqui tem
+    # de estar na página do projeto: prova_parametros_na_pagina_do_projeto.)
+    conferir(pagina.locator("[id^='projeto-']").count() == 0, "nenhum #projeto-* em Ajustes")
+    conferir(pagina.locator(".clientes select, .clientes .etiquetas, .clientes .campo").count() == 0,
+             "nem seletor, nem vocabulário, nem campo de parâmetro")
+    texto = pagina.inner_text(".clientes")
+    conferir("guarda o vocabulário" not in texto, "o texto do bloco não diz mais que o projeto guarda isso aqui")
+
+
+def prova_parametros_na_pagina_do_projeto(pagina) -> None:
+    ir_aos_parametros(pagina, "Agentes")
+    conferir(pagina.locator("#projeto-painel").count() == 1, "'Abrir o projeto ›' leva à aba Parâmetros do projeto")
+    conferir(pagina.evaluate("() => document.querySelector('.barra [data-aba=parametros]').getAttribute('aria-selected')") == "true",
+             "com a aba Parâmetros selecionada")
+    rotulos = textos(pagina, ".projeto__parametros .campo > span")
+    esperados = {"Idioma", "Modelo", "Falantes", "Tipo de ata", "Briefing", "Modelo de diarização", "Painel de pendências"}
+    conferir(esperados <= set(rotulos), f"todos os campos que eram de Ajustes estão lá ({rotulos})")
+    termos = textos(pagina, ".projeto__parametros .etiquetas__termo")
+    conferir(len(termos) == 7 and termos[0].startswith("Agentes"), f"e o vocabulário em etiquetas ({termos})")
     valores = pagina.eval_on_selector_all(
-        f"{aberto} .clientes__campos select", "els => els.map((s) => s.selectedOptions[0].textContent)")
-    conferir(valores == ["Português", "Large v3", "Separar", "Reunião com cliente", "Sem lembrete"], f"com os valores do projeto ({valores})")
-    botoes = textos(pagina, f"{aberto} .clientes__acoes button")
-    conferir(botoes == ["Ver as reuniões deste projeto", "Renomear", "Juntar com outro projeto", "Apagar projeto"], f"e as quatro ações ({botoes})")
-    # D-C: o que a prancha não mostra vem depois do que ela mostra.
-    depois = pagina.evaluate(f"""() => {{
-      const a = document.querySelector('{aberto} .clientes__acoes');
-      const d = document.querySelector('{aberto} .clientes__mais');
-      return Boolean(d) && Boolean(a.compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING);
-    }}""")
-    conferir(depois, "o modelo de diarização e a dica ficam abaixo das ações")
+        ".projeto__parametros .clientes__campos select", "els => els.map((s) => s.selectedOptions[0].textContent)")
+    conferir(valores == ["Português", "Large v3", "Separar", "Reunião com cliente", "Sem lembrete"],
+             f"com os valores do projeto ({valores})")
+    ap = pagina.eval_on_selector("#projeto-idioma", "s => getComputedStyle(s).appearance")
+    conferir(ap == "none", f"os seletores têm uma seta só ({ap})")
 
 
 def prova_busca(pagina) -> None:
@@ -250,23 +285,22 @@ def prova_busca(pagina) -> None:
 
 
 def prova_gravar(pagina) -> None:
-    abrir_projeto(pagina, "Agentes")
-    aberto = ".clientes__projeto--aberto"
-    pagina.fill(f"{aberto} .etiquetas__novo", "NOC")
+    # Era a prova do editor dentro de Ajustes; o editor mora agora na página do projeto.
+    ir_aos_parametros(pagina, "Agentes")
+    pagina.fill(".projeto__parametros .etiquetas__novo", "NOC")
     pagina.keyboard.press("Enter")
     ultimo = lambda: pedidos(pagina, "salvar-projeto")[-1]  # noqa: E731
     pagina.wait_for_timeout(100)
     conferir(ultimo()["prefs"]["initial_prompt"].endswith(", NOC"), "pôr etiqueta salva o vocabulário")
     conferir(pagina.evaluate("() => document.activeElement.classList.contains('etiquetas__novo')"),
              "e o cursor continua no campo de termo")
-    pagina.select_option(f"{aberto} #projeto-tipo", "")
+    pagina.select_option("#projeto-tipo", "")
     pagina.wait_for_timeout(100)
     conferir(ultimo()["prefs"]["tipo_de_ata"] == "", "voltar o tipo ao padrão grava vazio, e não nulo")
-    conferir("padrão" in pagina.inner_text(f"{aberto} .clientes__tipo"), "e a linha passa a dizer o padrão")
-    pagina.select_option(f"{aberto} #projeto-falantes", "nao")
+    pagina.select_option("#projeto-falantes", "nao")
     pagina.wait_for_timeout(100)
     conferir(ultimo()["prefs"]["diarization"] is False, "Falantes: Não separar")
-    pagina.select_option(f"{aberto} #projeto-idioma", "en")
+    pagina.select_option("#projeto-idioma", "en")
     pagina.wait_for_timeout(100)
     p = ultimo()
     conferir(p["cliente"] == "Algar" and p["projeto"] == "Agentes" and p["prefs"]["language"] == "en",
@@ -277,9 +311,9 @@ def prova_criar(pagina) -> None:
     pagina.click(".clientes__detalhe >> text=+ Projeto")
     pagina.fill("dialog[open] input", "Cobrança")
     pagina.keyboard.press("Enter")
-    pagina.wait_for_selector(".clientes__projeto--aberto >> text=Cobrança", timeout=3000)
+    pagina.wait_for_selector(".clientes__projeto >> text=Cobrança", timeout=3000)
     p = pedidos(pagina, "salvar-projeto")[-1]
-    conferir(p["cliente"] == "Algar" and p["projeto"] == "Cobrança", "'+ Projeto' cria no cliente escolhido, e o abre")
+    conferir(p["cliente"] == "Algar" and p["projeto"] == "Cobrança", "'+ Projeto' cria no cliente escolhido, e o põe na lista")
     pagina.click(".clientes__cabeca >> text=+ Cliente")
     pagina.fill("dialog[open] input", "TIM")
     pagina.keyboard.press("Enter")
@@ -293,17 +327,22 @@ def prova_criar(pagina) -> None:
 
 def prova_renomear_e_apagar(pagina) -> None:
     escolher_cliente(pagina, "Vivo")
-    abrir_projeto(pagina, "URA")
-    pagina.click(".clientes__projeto--aberto >> text=Renomear")
+    abrir_menu(pagina, "URA")
+    item_do_menu(pagina, "Renomear…")
     pagina.fill("dialog[open] input", "URA nova")
     pagina.keyboard.press("Enter")
-    pagina.wait_for_selector(".clientes__projeto--aberto >> text=URA nova", timeout=3000)
+    pagina.wait_for_selector(".clientes__projeto >> text=URA nova", timeout=3000)
+    r = pedidos(pagina, "renomear-projeto")
+    conferir(len(r) == 1 and r[0]["cliente"] == "Vivo" and r[0]["projeto"] == "URA" and r[0]["nome"] == "URA nova",
+             f"Renomear pelo ⋯ pede renomear-projeto como sempre ({r})")
     conferir(pagina.locator(".clientes__cliente[aria-current='true']").inner_text().startswith("Vivo"),
-             "renomear o projeto mantém o cliente e o projeto escolhidos")
-    pagina.click(".clientes__projeto--aberto >> text=Apagar projeto")
+             "renomear o projeto mantém o cliente escolhido")
+    abrir_menu(pagina, "URA nova")
+    item_do_menu(pagina, "Apagar projeto…")
     pagina.click("dialog[open] button.aa-btn-primario")
     pagina.wait_for_timeout(200)
     conferir("URA nova" not in textos(pagina, ".clientes__projeto .clientes__nome"), "apagar o projeto o tira da lista")
+    conferir(len(pedidos(pagina, "apagar-projeto")) == 1, "e pede apagar-projeto")
     pagina.click(".clientes__mais-cliente")
     conferir(pagina.is_visible(".popover >> text=Renomear cliente") and pagina.is_visible(".popover >> text=Apagar cliente"),
              "o ⋯ do cliente guarda renomear e apagar o cliente")
@@ -312,14 +351,13 @@ def prova_renomear_e_apagar(pagina) -> None:
 def prova_limpar(pagina) -> None:
     # I-1: limpar manda "" (o núcleo tira a chave), e nunca nulo, que o
     # WhenWritingNull descarta e deixava o valor antigo no disco.
-    abrir_projeto(pagina, "Agentes")
-    aberto = ".clientes__projeto--aberto"
+    ir_aos_parametros(pagina, "Agentes")
     for _ in range(7):
-        pagina.click(f"{aberto} .etiquetas__novo")
+        pagina.click(".projeto__parametros .etiquetas__novo")
         pagina.keyboard.press("Backspace")
     pagina.wait_for_timeout(100)
-    pagina.select_option(f"{aberto} #projeto-idioma", "")
-    pagina.select_option(f"{aberto} #projeto-modelo", "")
+    pagina.select_option("#projeto-idioma", "")
+    pagina.select_option("#projeto-modelo", "")
     pagina.wait_for_timeout(150)
     p = pedidos(pagina, "salvar-projeto")[-1]["prefs"]
     conferir(p["initial_prompt"] == "" and p["language"] == "" and p["model_size"] == "",
@@ -328,8 +366,8 @@ def prova_limpar(pagina) -> None:
 
 
 def prova_renomear_para_nome_existente(pagina) -> None:
-    abrir_projeto(pagina, "Agentes")
-    pagina.click(".clientes__projeto--aberto >> text=Renomear")
+    abrir_menu(pagina, "Agentes")
+    item_do_menu(pagina, "Renomear…")
     dica = pagina.inner_text("dialog[open]")
     conferir("reuniões já feitas" in dica, f"o pedido de nome avisa que as reuniões guardam o nome antigo ({dica!r})")
     pagina.fill("dialog[open] input", "Agente de Crédito")
@@ -339,8 +377,7 @@ def prova_renomear_para_nome_existente(pagina) -> None:
     pagina.click("dialog[open] button")
     pagina.wait_for_timeout(100)
     conferir(pedidos(pagina, "renomear-projeto") == [], "e não pede a renomeação")
-    conferir("Agentes" in pagina.inner_text(".clientes__projeto--aberto .clientes__nome"),
-             "e continua no projeto em que estava")
+    conferir("Agentes" in textos(pagina, ".clientes__projeto .clientes__nome"), "e o projeto segue na lista")
     pagina.click(".clientes__mais-cliente")
     pagina.click(".popover >> text=Renomear cliente")
     pagina.fill("dialog[open] input", "Vivo")
@@ -362,23 +399,42 @@ def prova_cliente_existente(pagina) -> None:
 
 
 def prova_acabamento(pagina) -> None:
-    ap = pagina.eval_on_selector(".clientes select.aa-entrada", "s => getComputedStyle(s).appearance")
-    conferir(ap == "none", f"os seletores de Clientes têm uma seta só ({ap})")
     pe = pagina.inner_text(".abas__versao") if pagina.locator(".abas__versao").count() else ""
     conferir(pe == "PulseMeet 0.7.1", f"o pé do menu de Ajustes diz a marca e a versão ({pe!r})")
 
 
-def prova_ver_reunioes(pagina) -> None:
-    abrir_projeto(pagina, "Agentes")
-    pagina.click("text=Ver as reuniões deste projeto")
-    pagina.wait_for_selector(".reuniao-linha", timeout=5000)
-    titulos = R.titulos(pagina)
-    conferir(titulos == ["Comunicação Beegol + App"], f"leva a Reuniões só com as do projeto ({titulos})")
-    conferir(pagina.input_value("#filtro-cliente") == "Algar", "com o cliente no filtro")
+def prova_juntar_pelo_menu(pagina) -> None:
+    escolher_cliente(pagina, "Vivo")
+    abrir_menu(pagina, "URA")
+    item_do_menu(pagina, "Juntar com outro projeto…")
+    pagina.wait_for_selector("dialog[open]", timeout=3000)
+    conferir("Juntar" in pagina.inner_text("dialog[open]"), "Juntar pelo ⋯ abre o mesmo diálogo de antes")
+    pagina.keyboard.press("Escape")
+    pagina.wait_for_timeout(100)
+    conferir(pedidos(pagina, "juntar-projetos") == [], "e cancelar não junta nada")
+
+
+def prova_lado_a_lado(pagina) -> None:
+    # A 945 a lista vai para cima do detalhe (<= 1100 px): lado a lado em 945 é
+    # da Tarefa 6, quando as abas do topo liberam a largura. Aqui, 1280.
+    lista = pagina.eval_on_selector(".clientes__mestre", "e => e.getBoundingClientRect().right")
+    detalhe = pagina.eval_on_selector(".clientes__detalhe", "e => e.getBoundingClientRect().left")
+    conferir(detalhe >= lista, f"a 1280 a lista e o detalhe ficam lado a lado ({lista:.0f} <= {detalhe:.0f})")
+
+
+def prova_sem_rolagem_lateral_em_945(pagina) -> None:
+    conferir(pagina.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth"),
+             "a 945 a aba Clientes não rola de lado")
+    conferir(pagina.locator("[id^='projeto-']").count() == 0, "e a 945 também não tem parâmetro em Ajustes")
+    for nome in ["Agentes", "Agente de Crédito"]:
+        conferir(linha_do_projeto(pagina, nome).get_by_text("Abrir o projeto ›").is_visible(),
+                 f"o 'Abrir o projeto ›' de {nome} aparece a 945")
+
+
+prova_sem_rolagem_lateral_em_945.janela = (945, 610)
 
 
 def prova_estreita(pagina) -> None:
-    abrir_projeto(pagina, "Agentes")
     conferir(pagina.evaluate(R.SEM_ROLAGEM_LATERAL), "a 1000 px não rola de lado")
 
 
@@ -609,9 +665,10 @@ def prova_vozes_estreita(pagina) -> None:
 
 prova_vozes_estreita.janela = (1000, 700)
 
-PROVAS = [prova_mestre, prova_projeto_aberto, prova_busca, prova_gravar, prova_criar,
+PROVAS = [prova_mestre, prova_projeto_na_lista, prova_sem_parametros_em_ajustes,
+          prova_parametros_na_pagina_do_projeto, prova_lado_a_lado, prova_juntar_pelo_menu, prova_busca, prova_gravar, prova_criar,
           prova_renomear_e_apagar, prova_limpar, prova_renomear_para_nome_existente,
-          prova_cliente_existente, prova_acabamento, prova_ver_reunioes, prova_estreita,
+          prova_cliente_existente, prova_acabamento, prova_sem_rolagem_lateral_em_945, prova_estreita,
           prova_vozes_mestre, prova_vozes_fila, prova_vozes_tocar, prova_vozes_respostas,
           prova_vozes_sugestao, prova_vozes_juntar_sugerido, prova_vozes_perfil, prova_vozes_renomear,
           prova_vozes_abaixo, prova_vozes_carimbo, prova_vozes_estreita]
@@ -834,7 +891,6 @@ def main() -> int:
                 for tema in ["escuro", "claro"]:
                     for largura, altura in [(1280, 800), (1000, 700)]:
                         pagina, _ = abrir(navegador, porta, largura, altura, tema)
-                        abrir_projeto(pagina, "Agentes")
                         pagina.mouse.move(0, 0)
                         pagina.evaluate("() => document.querySelector('.conteudo').scrollTo(0, 0)")
                         pagina.wait_for_timeout(300)

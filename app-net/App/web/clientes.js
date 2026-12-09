@@ -6,18 +6,18 @@
 // aqui é um cliente — por isso a busca à esquerda, e os projetos só do
 // escolhido à direita.
 //
-// Pela D-C, o que a tela tinha e a prancha não mostra (o modelo de diarização,
-// a dica do vocabulário, o "salvo", o texto de como cliente e projeto nascem)
-// fica abaixo do que a prancha mostra. Nada saiu.
+// Desde a D1 da revisão de dezembro (spec 2026-12-08-revisao-ui-design.md §5.6)
+// os parâmetros do projeto não são mais editados aqui: moram na aba Parâmetros
+// da página do projeto, e esta tela ficou com a lista e a administração
+// (renomear, juntar, apagar). A D-C, que os queria aqui, foi revogada.
 
 import { pedir } from "/ponte.js";
 import { confirmar, avisar, perguntarTexto, perguntarEscolha } from "/pecas.js";
 import { tipoSugeridoNaJuncao } from "/projeto-regras.js";
 import { popover } from "/popover.js";
-import { editorDeParametros } from "/parametros-do-projeto.js";
+import { menuDeAcoes } from "/menu.js";
 import { contar, rotuloDoCliente, rotuloDoProjeto, filtrarClientes, ordenar } from "/clientes-regras.js";
-import { filtrarReunioesPor } from "/reunioes.js";
-import { telaDeLista } from "/app.js";
+import { abrirProjeto } from "/app.js";
 
 // Limpar um valor manda "" e não nulo: o núcleo tira a chave com vazio, e
 // nulo ele ignora — o valor antigo ficaria no disco (Projetos.Salvar).
@@ -34,7 +34,7 @@ const AVISO_DO_NOME = "As reuniões já feitas continuam com o nome antigo: reno
 
 // A escolha mora no módulo: criar, renomear ou apagar recarrega a tela, e
 // quem estava num projeto tem de continuar nele.
-const escolha = { cliente: null, projeto: null, busca: "" };
+const escolha = { cliente: null, busca: "" };
 
 const el = (tag, classe, texto) => {
   const e = document.createElement(tag);
@@ -79,7 +79,7 @@ export function abaClientes({ clientes, gravacoes, catalogo, diarizadores, tipos
   const textos = el("div");
   textos.append(
     el("h2", "bloco__titulo", "Clientes e projetos"),
-    el("p", "bloco__texto", "Cada projeto guarda o vocabulário, o idioma e o tipo de ata das reuniões dele."));
+    el("p", "bloco__texto", "Os clientes e os projetos de cada um. Os parâmetros de um projeto — vocabulário, idioma, tipo de ata — ficam na página dele."));
   cabeca.append(textos, botao("+ Cliente", "aa-btn-secundario", async () => {
     const cliente = await perguntarTexto("Nome do cliente", "", { titulo: "Novo cliente", ok: "Continuar" });
     if (!cliente) return;
@@ -88,7 +88,7 @@ export function abaClientes({ clientes, gravacoes, catalogo, diarizadores, tipos
     const projeto = await perguntarTexto("Nome do primeiro projeto", "",
                                          { titulo: `Primeiro projeto de ${cliente}`, ok: "Criar" });
     if (!projeto) return;
-    Object.assign(escolha, { cliente, projeto, busca: "" });
+    Object.assign(escolha, { cliente, busca: "" });
     executar("Não deu para criar",
              () => pedir("salvar-projeto", { cliente, projeto, prefs: {} }), recarregar);
   }));
@@ -125,7 +125,6 @@ export function abaClientes({ clientes, gravacoes, catalogo, diarizadores, tipos
         item.addEventListener("click", () => {
           if (escolha.cliente === nome) return;
           escolha.cliente = nome;
-          escolha.projeto = null;
           for (const outro of lista.children) outro.setAttribute?.("aria-current", String(outro === item));
           desenharDetalhe();
         });
@@ -168,7 +167,6 @@ function detalheDoCliente(cliente, projetos, ctx) {
     if (!projeto) return;
     const existente = emUso(projetos, projeto);
     if (existente) { await jaExiste("o projeto", existente); return; }
-    escolha.projeto = projeto;
     executar("Não deu para criar",
              () => pedir("salvar-projeto", { cliente, projeto, prefs: {} }), recarregar);
   });
@@ -210,12 +208,8 @@ function detalheDoCliente(cliente, projetos, ctx) {
 
   const lista = el("div", "clientes__projetos");
   const ordenados = ordenar(projetos);
-  if (!ordenados.includes(escolha.projeto)) escolha.projeto = ordenados[0] ?? null;
   const ctxDoProjeto = { ...ctx, projetos };
-  const linhas = [];
-  for (const p of ordenados)
-    linhas.push(linhaDeProjeto(cliente, p, ctxDoProjeto, () => { for (const l of linhas) l.fechar(); }));
-  lista.append(...linhas.map((l) => l.raiz));
+  lista.append(...ordenados.map((p) => linhaDeProjeto(cliente, p, ctxDoProjeto)));
   if (ordenados.length === 0)
     lista.appendChild(el("p", "campo__dica clientes__vazio", "Nenhum projeto. Crie um em “+ Projeto”."));
 
@@ -223,14 +217,15 @@ function detalheDoCliente(cliente, projetos, ctx) {
   return raiz;
 }
 
-/** Um projeto: a linha com o resumo, e o corpo com as preferências quando aberto. */
-function linhaDeProjeto(cliente, projeto, ctx, fecharOsOutros) {
-  const { contagem, catalogo, diarizadores, tipos, recarregar, estado } = ctx;
+/**
+ * Um projeto: a linha com o resumo, "Abrir o projeto ›" e o ⋯ da administração.
+ * Os parâmetros (D1 da revisão de dezembro) são editados só na página do
+ * projeto; aqui ficam a lista e o que muda o projeto por inteiro.
+ */
+function linhaDeProjeto(cliente, projeto, ctx) {
+  const { contagem, tipos, recarregar } = ctx;
   const raiz = el("div", "clientes__projeto");
 
-  const topo = el("button", "clientes__projeto-topo");
-  topo.type = "button";
-  topo.setAttribute("aria-expanded", "false");
   const esquerda = el("span", "clientes__projeto-nome");
   esquerda.append(el("span", "clientes__nome", projeto),
                   el("span", "clientes__sub", rotuloDoProjeto(contagem.projeto(cliente, projeto))));
@@ -238,18 +233,11 @@ function linhaDeProjeto(cliente, projeto, ctx, fecharOsOutros) {
   const tipo = el("span", "", "");
   const resumo = el("span", "clientes__resumo", "");
   direita.append(tipo, resumo);
-  topo.append(esquerda, direita);
 
-  const corpo = el("div", "clientes__projeto-corpo");
-  corpo.hidden = true;
-  raiz.append(topo, corpo);
-
-  let prefs = null;
   const nomeDoTipo = (id) => (id ? tipos.find((t) => t.id === id)?.nome ?? `${id} (não existe mais)` : "Tipo padrão do app");
 
-  /** O que dá para saber sem abrir: o tipo de ata, e o modelo e o idioma embaixo. */
-  function resumir() {
-    if (!prefs) return;
+  /** O que dá para saber sem abrir: o tipo de ata, e o modelo e o idioma embaixo (só leitura). */
+  function resumir(prefs) {
     tipo.textContent = nomeDoTipo(prefs.tipo_de_ata);
     resumo.textContent = [
       prefs.model_size || "modelo padrão",
@@ -258,107 +246,69 @@ function linhaDeProjeto(cliente, projeto, ctx, fecharOsOutros) {
     ].join(" · ");
   }
 
-  function montar() {
-    // Os parâmetros são do editor; o que fica aqui é a administração do projeto.
-    // Ela entra antes do bloco final (diarização, dica, painel), onde sempre esteve.
-    const editor = editorDeParametros(cliente, projeto, {
-      catalogo, diarizadores, tipos, gravacoes: ctx.gravacoes, estado, prefs,
-      aoGravar: resumir,
-    });
-    const acoes = el("div", "clientes__acoes");
-    acoes.append(
-      botao("Ver as reuniões deste projeto", "aa-btn-texto clientes__ver", () => {
-        filtrarReunioesPor({ cliente, texto: projeto });
-        telaDeLista();
-      }),
-      botao("Renomear", "aa-btn-texto", async () => {
-        const para = await perguntarTexto("Novo nome do projeto", projeto,
-                                          { titulo: "Renomear projeto", texto: AVISO_DO_NOME });
-        if (!para || para === projeto) return;
-        const existente = emUso(ctx.projetos.filter((n) => n !== projeto), para);
-        if (existente) { await jaExiste("o projeto", existente); return; }
-        executar("Não deu para renomear",
-                 () => pedir("renomear-projeto", { cliente, projeto, nome: para }), recarregar,
-                 () => { escolha.projeto = para; });
-      }),
-      // Para desfazer os projetos que eram tipos de reunião disfarçados
-      // ("Faturamento B2B semanal"): as reuniões vão para o outro, com o tipo.
-      botao("Juntar com outro projeto", "aa-btn-texto", async () => {
-        const destinos = [];
-        for (const c of ordenar(Object.keys(ctx.clientes || {})))
-          for (const p of ordenar(ctx.clientes[c] || []))
-            if (!(c === cliente && p === projeto)) destinos.push([JSON.stringify([c, p]), `${c} › ${p}`]);
-        if (destinos.length === 0) { await avisar("Não há outro projeto para juntar.", { titulo: "Juntar" }); return; }
-        const doMesmo = destinos.find(([v]) => JSON.parse(v)[0] === cliente);
-        if (doMesmo) destinos.splice(destinos.indexOf(doMesmo), 1), destinos.unshift(doMesmo);
-        const escolhido = await perguntarEscolha("Juntar em", destinos, {
-          titulo: `Juntar "${projeto}" em outro projeto`,
-          texto: "As reuniões deste projeto passam para o escolhido, com um tipo de reunião que as separa lá "
-            + "dentro. As pendências e o vocabulário vão junto, e este projeto some da lista.",
-        });
-        if (!escolhido) return;
-        const [destinoCliente, destinoProjeto] = JSON.parse(escolhido);
-        const tipo = await perguntarTexto("Tipo de reunião destas reuniões", tipoSugeridoNaJuncao(projeto, destinoProjeto), {
-          titulo: "O tipo de reunião", ok: "Continuar",
-          texto: "É como elas vão se separar dentro do outro projeto (diária, semanal, interna…). As que já têm "
-            + "um tipo ficam com o delas.",
-        });
-        if (tipo === null) return;
-        const n = (ctx.gravacoes || []).filter((g) => g.cliente === cliente && g.projeto === projeto).length;
-        if (!await confirmar(`${n === 1 ? "1 reunião vai" : `${n} reuniões vão`} de "${projeto}" para `
-          + `"${destinoProjeto}", com o tipo "${tipo}".\n\nAs atas não mudam. Desfazer é mudar o vínculo de cada reunião de volta.`,
-          { titulo: "Juntar", ok: "Juntar" })) return;
-        escolha.cliente = destinoCliente;
-        escolha.projeto = destinoProjeto;
-        executar("Não deu para juntar", () => pedir("juntar-projetos", {
-          cliente, projeto, destino_cliente: destinoCliente, destino_projeto: destinoProjeto, tipo_de_reuniao: tipo,
-        }), recarregar);
-      }),
-      botao("Apagar projeto", "aa-btn-texto clientes__perigo", async () => {
-        if (!await confirmar(`Apagar o projeto "${projeto}" de ${cliente}?\n\n`
-          + "Isto esquece o vocabulário e as preferências dele. As transcrições já "
-          + "feitas continuam onde estão.", { titulo: "Apagar", ok: "Apagar" })) return;
-        escolha.projeto = null;
-        executar("Não deu para apagar", () => pedir("apagar-projeto", { cliente, projeto }), recarregar);
-      }),
-    );
+  const abrir = botao("Abrir o projeto ›", "aa-btn-secundario clientes__abrir",
+                      () => abrirProjeto(cliente, projeto, { aba: "parametros" }));
 
-    editor.querySelector(".clientes__mais").before(acoes);
-    corpo.replaceChildren(editor);
-  }
+  const mais = menuDeAcoes(`Mais ações de ${projeto}`, [
+    { rotulo: "Renomear…", acao: async () => {
+      const para = await perguntarTexto("Novo nome do projeto", projeto,
+                                        { titulo: "Renomear projeto", texto: AVISO_DO_NOME });
+      if (!para || para === projeto) return;
+      const existente = emUso(ctx.projetos.filter((n) => n !== projeto), para);
+      if (existente) { await jaExiste("o projeto", existente); return; }
+      executar("Não deu para renomear",
+               () => pedir("renomear-projeto", { cliente, projeto, nome: para }), recarregar);
+    } },
+    // Para desfazer os projetos que eram tipos de reunião disfarçados
+    // ("Faturamento B2B semanal"): as reuniões vão para o outro, com o tipo.
+    { rotulo: "Juntar com outro projeto…", acao: async () => {
+      const destinos = [];
+      for (const c of ordenar(Object.keys(ctx.clientes || {})))
+        for (const p of ordenar(ctx.clientes[c] || []))
+          if (!(c === cliente && p === projeto)) destinos.push([JSON.stringify([c, p]), `${c} › ${p}`]);
+      if (destinos.length === 0) { await avisar("Não há outro projeto para juntar.", { titulo: "Juntar" }); return; }
+      const doMesmo = destinos.find(([v]) => JSON.parse(v)[0] === cliente);
+      if (doMesmo) destinos.splice(destinos.indexOf(doMesmo), 1), destinos.unshift(doMesmo);
+      const escolhido = await perguntarEscolha("Juntar em", destinos, {
+        titulo: `Juntar "${projeto}" em outro projeto`,
+        texto: "As reuniões deste projeto passam para o escolhido, com um tipo de reunião que as separa lá "
+          + "dentro. As pendências e o vocabulário vão junto, e este projeto some da lista.",
+      });
+      if (!escolhido) return;
+      const [destinoCliente, destinoProjeto] = JSON.parse(escolhido);
+      const tipoDeReuniao = await perguntarTexto("Tipo de reunião destas reuniões", tipoSugeridoNaJuncao(projeto, destinoProjeto), {
+        titulo: "O tipo de reunião", ok: "Continuar",
+        texto: "É como elas vão se separar dentro do outro projeto (diária, semanal, interna…). As que já têm "
+          + "um tipo ficam com o delas.",
+      });
+      if (tipoDeReuniao === null) return;
+      const n = (ctx.gravacoes || []).filter((g) => g.cliente === cliente && g.projeto === projeto).length;
+      if (!await confirmar(`${n === 1 ? "1 reunião vai" : `${n} reuniões vão`} de "${projeto}" para `
+        + `"${destinoProjeto}", com o tipo "${tipoDeReuniao}".\n\nAs atas não mudam. Desfazer é mudar o vínculo de cada reunião de volta.`,
+        { titulo: "Juntar", ok: "Juntar" })) return;
+      escolha.cliente = destinoCliente;
+      executar("Não deu para juntar", () => pedir("juntar-projetos", {
+        cliente, projeto, destino_cliente: destinoCliente, destino_projeto: destinoProjeto, tipo_de_reuniao: tipoDeReuniao,
+      }), recarregar);
+    } },
+    "-",
+    { rotulo: "Apagar projeto…", perigo: true, acao: async () => {
+      if (!await confirmar(`Apagar o projeto "${projeto}" de ${cliente}?\n\n`
+        + "Isto esquece o vocabulário e as preferências dele. As transcrições já "
+        + "feitas continuam onde estão.", { titulo: "Apagar", ok: "Apagar" })) return;
+      executar("Não deu para apagar", () => pedir("apagar-projeto", { cliente, projeto }), recarregar);
+    } },
+  ]);
 
-  function abrir() {
-    fecharOsOutros();
-    escolha.projeto = projeto;
-    raiz.classList.add("clientes__projeto--aberto");
-    topo.setAttribute("aria-expanded", "true");
-    corpo.hidden = false;
-    if (prefs) montar();
-    else corpo.replaceChildren(el("p", "campo__dica", "carregando…"));
-  }
+  const acoes = el("span", "clientes__projeto-acoes");
+  acoes.append(abrir, mais);
+  raiz.append(esquerda, direita, acoes);
 
-  function fechar() {
-    raiz.classList.remove("clientes__projeto--aberto");
-    topo.setAttribute("aria-expanded", "false");
-    corpo.hidden = true;
-    corpo.replaceChildren();
-  }
-
-  topo.addEventListener("click", () => {
-    if (topo.getAttribute("aria-expanded") === "true") { fechar(); escolha.projeto = null; }
-    else abrir();
-  });
-
-  // As preferências vêm já, e não só ao abrir: é o que responde "qual tipo de
-  // ata este projeto usa?" sem um clique por projeto.
+  // As preferências vêm já: é o que responde "qual tipo de ata este projeto
+  // usa?" sem abrir a página dele.
   pedir("prefs", { cliente, projeto })
-    .then((r) => {
-      prefs = r.prefs ?? {};
-      resumir();
-      if (topo.getAttribute("aria-expanded") === "true") montar();
-    })
-    .catch(() => { prefs = {}; });
+    .then((r) => resumir(r.prefs ?? {}))
+    .catch(() => {});
 
-  if (escolha.projeto === projeto) abrir();
-  return { raiz, fechar };
+  return raiz;
 }
