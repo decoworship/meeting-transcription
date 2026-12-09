@@ -727,6 +727,20 @@ internal sealed class BriefingPendente
     [JsonPropertyName("inicio")] public string Inicio { get; init; } = "";
     [JsonPropertyName("texto")] public string Texto { get; init; } = "";
     [JsonPropertyName("serie")] public string? Serie { get; init; }
+
+    /// <summary>Como o cartão chama o lado do cliente (os chips dizem "da Ponte", não "do cliente").</summary>
+    [JsonPropertyName("cliente_nome")] public string ClienteNome { get; init; } = "";
+
+    [JsonPropertyName("contagens")] public ContagensDoBriefingJson? Contagens { get; init; }
+}
+
+/// <summary>As contagens do projeto para os chips do cartão do briefing; saem do núcleo, a página só desenha.</summary>
+internal sealed class ContagensDoBriefingJson
+{
+    [JsonPropertyName("vencidas_cliente")] public int VencidasCliente { get; init; }
+    [JsonPropertyName("abertas_cliente")] public int AbertasCliente { get; init; }
+    [JsonPropertyName("abertas_nossas")] public int AbertasNossas { get; init; }
+    [JsonPropertyName("ultima_conferida")] public string UltimaConferida { get; init; } = "";
 }
 
 /// <summary>A proposta do Claude que está na pasta, sem os itens: só para o aviso.</summary>
@@ -3624,6 +3638,7 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
             if (!Bom(deHoje) || !Bom(deAmanha)) return;
 
             var series = new Dictionary<string, string?>();
+            var contagens = new Dictionary<string, MeetingApp.Nucleo.Projeto.ContagensDoBriefing>();
             List<MeetingApp.Nucleo.Projeto.EventoDoProjeto> Ligar(MeetingRecorder.Agenda.Proximas x)
             {
                 var lista = new List<MeetingApp.Nucleo.Projeto.EventoDoProjeto>();
@@ -3637,6 +3652,7 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                     var b = MeetingApp.Nucleo.Projeto.Briefing.Montar(registro, p.Projeto, NomesDosLados.Nenhum, hoje, p.Serie);
                     if (!b.TemOQueDizer) continue;
                     series[e.Id] = p.Serie;
+                    contagens[e.Id] = MeetingApp.Nucleo.Projeto.ContagensDoBriefing.De(registro, hoje);
                     lista.Add(new MeetingApp.Nucleo.Projeto.EventoDoProjeto(e.Id, e.Titulo, inicio, p.Cliente, p.Projeto));
                 }
                 return lista;
@@ -3652,6 +3668,14 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                     Cliente = a.Cliente, Projeto = a.Projeto, Titulo = a.Titulo,
                     Inicio = a.Inicio.ToString("o", System.Globalization.CultureInfo.InvariantCulture), Texto = a.Texto,
                     Serie = series.GetValueOrDefault(a.Chave.Split('@')[0]),
+                    ClienteNome = a.Cliente,
+                    Contagens = contagens.TryGetValue(a.Chave.Split('@')[0], out var ct)
+                        ? new ContagensDoBriefingJson
+                        {
+                            VencidasCliente = ct.VencidasDoCliente, AbertasCliente = ct.AbertasDoCliente,
+                            AbertasNossas = ct.AbertasNossas, UltimaConferida = ct.UltimaConferida,
+                        }
+                        : null,
                 };
                 Responder(new Resposta { Id = 0, Tipo = "briefing", BriefingPendente = _briefingPendente });
             }

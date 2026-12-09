@@ -82,7 +82,7 @@ public sealed class Briefing
         {
             avisos.Add($"A reunião de {Dm(falta.Quando)} deste projeto ainda não foi conferida. O briefing vai até {Dm(r.VaiAte!.Value)}.");
         }
-        int vencidas = r.Itens.Count(i => i.Tipo == ItemDoProjeto.Pendencia && i.Estado == "aberta" && i.PrazoEm is { } p && p < hoje);
+        int vencidas = r.Itens.Count(i => i.Tipo == ItemDoProjeto.Pendencia && i.Estado == "aberta" && Vencida(i, hoje));
         if (vencidas == 1) avisos.Add("Há 1 pendência com prazo vencido — confira se já foi entregue antes de mandar.");
         else if (vencidas > 1) avisos.Add($"Há {vencidas} pendências com prazo vencido — confira se alguma já foi entregue antes de mandar.");
 
@@ -93,11 +93,17 @@ public sealed class Briefing
         };
     }
 
+    /// <summary>
+    /// A regra de "vencida": prazo datado e anterior a hoje. Uma só, porque o
+    /// texto do briefing, o aviso e as contagens do cartão têm de concordar.
+    /// </summary>
+    internal static bool Vencida(ItemDoProjeto i, DateOnly hoje) => i.PrazoEm is { } p && p < hoje;
+
     private static string LinhaDaPendencia(ItemDoProjeto i, DateOnly hoje)
     {
         string quem = string.Join(", ", new[] { i.Responsavel, i.Prazo }.Where(x => x.Length > 0));
         string linha = quem.Length > 0 ? $"{i.Texto}: {quem}" : i.Texto;
-        return i.PrazoEm is { } p && p < hoje ? linha + " (vencida)" : linha;
+        return Vencida(i, hoje) ? linha + " (vencida)" : linha;
     }
 
     private static string Dm(DateTime t) => t.ToString("dd/MM", CultureInfo.InvariantCulture);
