@@ -1272,7 +1272,7 @@ function blocoDeModelo(titulo, texto, ...explicacao) {
  */
 function blocoDeFalantes(config, gravar, diarizadores) {
   const b = blocoDeModelo("Separar falantes",
-    "Vem dentro do app — nada a baixar. Um projeto pode escolher outro em Clientes.",
+    "Vem dentro do app — nada a baixar. Um projeto pode escolher outro na página dele, em Parâmetros.",
     `O ${nomeDoDiarizador("community-1")} separou bem por meses. O ${nomeDoDiarizador("nemotron-3")} separou melhor nas quatro `
     + "reuniões medidas (metade dos erros), é bem mais rápido e usa menos memória "
     + "da placa; os nomes das vozes conhecidas saem iguais. Ele separa até 8 "

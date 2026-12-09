@@ -347,8 +347,8 @@ export async function telaDePreparo(g, { cabecalho, tela, navegar, acoesDaBarra,
     document.getElementById("diarizacao").value = prefs.diarization === false ? "não" : "sim";
     termos.definir(prefs.initial_prompt ?? "");
     pintarMotor();
-    // Qual pipeline separa os falantes não tem campo nesta tela — escolhe-se em
-    // Ajustes › Clientes, por projeto, e aqui ele só viaja. Guardá-lo é o que
+    // Qual pipeline separa os falantes não tem campo nesta tela — escolhe-se na
+    // aba Parâmetros da página do projeto, e aqui ele só viaja. Guardá-lo é o que
     // impede as duas gravações abaixo de o substituírem por uma constante.
     modeloDeDiarizacao = prefs.diar_model ?? null;
   }
@@ -630,8 +630,8 @@ async function transcrever(g, botao, partes, modeloDeDiarizacao = null, vocabula
           engine: "faster-whisper",
           diarization: diar === "sim",
           // Repassado como veio. Escrever uma constante aqui apagava, a cada
-          // transcrição, o que a pessoa tivesse escolhido em Ajustes › Clientes
-          // — e não se notava, porque o valor era ignorado adiante de qualquer
+          // transcrição, o que a pessoa tivesse escolhido nos Parâmetros do
+          // projeto — e não se notava, porque o valor era ignorado adiante de qualquer
           // jeito. Ver FASE6 §4.6.
           diar_model: modeloDeDiarizacao,
           condition_on_previous_text: false,

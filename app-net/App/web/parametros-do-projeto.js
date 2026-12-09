@@ -17,9 +17,6 @@ import { nomeDoDiarizador } from "/reuniao-regras.js";
 /** Os idiomas que se escolhem por nome. Um código gravado fora desta lista vira opção própria. */
 const IDIOMAS = [["", "Detectar sozinho"], ["pt", "Português"], ["en", "Inglês"], ["es", "Espanhol"]];
 
-// Limpar um valor manda "" e não nulo: o núcleo tira a chave com vazio, e
-// nulo ele ignora — o valor antigo ficaria no disco (Projetos.Salvar).
-
 const el = (tag, classe, texto) => {
   const e = document.createElement(tag);
   if (classe) e.className = classe;
@@ -31,11 +28,10 @@ const el = (tag, classe, texto) => {
  * @param ctx.catalogo, ctx.diarizadores, ctx.tipos, ctx.gravacoes o que a tela já leu do núcleo.
  * @param ctx.prefs opcional: as preferências já lidas. Sem elas o editor as pede.
  * @param ctx.aoGravar opcional: chamado depois de cada mudança nas preferências do projeto,
- *   para quem mostra um resumo delas (a linha do projeto em Ajustes).
+ *   para quem mostra um resumo delas.
  * @param ctx.estado opcional: o parágrafo "salvando… / salvo" de quem monta. Sem ele o
  *   editor mostra o seu, no fim.
- * @returns o elemento com os campos; o ".clientes__mais" é o último bloco, e quem
- *   quiser pôr algo antes dele (as ações de administração) o acha por essa classe.
+ * @returns o elemento com os campos, já montado ou montando-se quando as preferências chegarem.
  */
 export function editorDeParametros(cliente, projeto, ctx) {
   const { catalogo, diarizadores, tipos } = ctx;
@@ -44,6 +40,8 @@ export function editorDeParametros(cliente, projeto, ctx) {
   let prefs = null;
   const nomeDoTipo = (id) => (id ? tipos.find((t) => t.id === id)?.nome ?? `${id} (não existe mais)` : "Tipo padrão do app");
 
+  // Limpar um valor manda "" e não nulo: o núcleo tira a chave com vazio, e
+  // nulo ele ignora — o valor antigo ficaria no disco (Projetos.Salvar).
   async function gravar(mudanca) {
     Object.assign(prefs, mudanca);
     ctx.aoGravar?.(prefs);
@@ -170,7 +168,6 @@ export function editorDeParametros(cliente, projeto, ctx) {
               prefs.lembrar_briefing ? "sim" : "nao", (v) => gravar({ lembrar_briefing: v === "sim" })),
     );
 
-
     // Abaixo do que a prancha mostra (D-C): o que já existia e ela não desenha.
     const mais = el("div", "clientes__mais");
     const diar = seletor("Modelo de diarização", "projeto-diarizacao",
@@ -183,7 +180,6 @@ export function editorDeParametros(cliente, projeto, ctx) {
       + "depois. É este vocabulário que alimenta a correção fonética. O lembrete do briefing precisa "
       + "da agenda conectada (Ajustes › Geral) para saber quando é a próxima reunião.");
     mais.append(diar, dica, painelCompartilhado());
-
 
     raiz.replaceChildren(vocab.raiz, campos, tiposDeReuniao(asr), mais);
     if (!ctx.estado) raiz.appendChild(estado);

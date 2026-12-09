@@ -729,13 +729,6 @@ internal sealed class ProjetoDoPainel
 
     /// <summary>ISO do início da próxima reunião dos próximos 7 dias; nulo se não há ou a agenda não disse.</summary>
     [JsonPropertyName("proxima")] public string? Proxima { get; init; }
-
-/// <summary>Uma gravação como a lista precisa mostrá-la.</summary>
-/// <remarks>
-/// Os avisos vêm prontos do núcleo, e não como campos crus para a página
-/// interpretar: decidir que 3% de conteúdo útil é um problema é regra de
-/// produto, e regra de produto fica de um lado só.
-/// </remarks>
 }
 
 /// <summary>Um aviso de briefing da véspera, para a faixa da lista de reuniões e o evento empurrado.</summary>
@@ -776,6 +769,12 @@ internal sealed class NomesResumo
     [JsonPropertyName("casa")] public string? Casa { get; init; }
 }
 
+/// <summary>Uma gravação como a lista precisa mostrá-la.</summary>
+/// <remarks>
+/// Os avisos vêm prontos do núcleo, e não como campos crus para a página
+/// interpretar: decidir que 3% de conteúdo útil é um problema é regra de
+/// produto, e regra de produto fica de um lado só.
+/// </remarks>
 internal sealed class GravacaoResumo
 {
     [JsonPropertyName("nome")] public required string Nome { get; init; }

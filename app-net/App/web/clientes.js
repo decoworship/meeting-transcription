@@ -9,7 +9,8 @@
 // Desde a D1 da revisão de dezembro (spec 2026-12-08-revisao-ui-design.md §5.6)
 // os parâmetros do projeto não são mais editados aqui: moram na aba Parâmetros
 // da página do projeto, e esta tela ficou com a lista e a administração
-// (renomear, juntar, apagar). A D-C, que os queria aqui, foi revogada.
+// (renomear, juntar, apagar). O que foi revogado nesse ponto é a linha 4a do
+// redesenho de setembro, que os punha aqui; a D-C continua valendo.
 
 import { pedir } from "/ponte.js";
 import { confirmar, avisar, perguntarTexto, perguntarEscolha } from "/pecas.js";
@@ -18,9 +19,6 @@ import { popover } from "/popover.js";
 import { menuDeAcoes } from "/menu.js";
 import { contar, rotuloDoCliente, rotuloDoProjeto, filtrarClientes, ordenar } from "/clientes-regras.js";
 import { abrirProjeto } from "/app.js";
-
-// Limpar um valor manda "" e não nulo: o núcleo tira a chave com vazio, e
-// nulo ele ignora — o valor antigo ficaria no disco (Projetos.Salvar).
 
 /** Um nome já em uso, sem olhar caixa nem espaço: "vivo" e "Vivo " são o Vivo. */
 const emUso = (nomes, nome) => nomes.find((n) => n.trim().toLowerCase() === nome.trim().toLowerCase());

@@ -118,7 +118,7 @@ export function botoesDaAta(lerMarkdown, gravacao, depois) {
 export async function montarAta(painel, g, { aoContar, aoMudarEstado, aoCarregar, sequencia } = {}) {
   let tipos, doProjeto;
   try {
-    // O tipo de ata padrão do projeto (Ajustes › Clientes, plano 4a). Sem
+    // O tipo de ata padrão do projeto (a aba Parâmetros da página dele). Sem
     // projeto, ou sem preferência, fica o primeiro da lista, como sempre foi.
     [{ tipos }, doProjeto] = await Promise.all([
       pedir("modelos-de-ata"),
