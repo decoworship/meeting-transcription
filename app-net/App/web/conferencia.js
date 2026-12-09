@@ -1,9 +1,13 @@
-// A conferência da ata de formalização, item por item, na aba Ata (atas.js).
+// A conferência da ata de formalização, na aba Ata (atas.js).
 //
-// Cada item mostra a fala de onde saiu, com Ouvir; a pessoa aprova, corrige ou
-// tira, e acrescenta o que faltou. Concluir pede um a um só o que é suspeito —
-// item com aviso e item a confirmar — e aprova o resto em bloco. Ver o desenho
-// em docs/superpowers/specs/2026-11-11-ata-conferida-design.md §6.
+// Dois modos. **Na aba**, a ata para ler, com em cima o estado e o próximo
+// passo: "Conferir a ata" enquanto é rascunho, "Abrir no e-mail" depois de
+// conferida. **Na sequência** (prancha 3B, docs/superpowers/specs/
+// 2026-12-08-revisao-ui-design.md §5.4), um item por vez: o cartão com a fala
+// de onde saiu, tocando sozinha, Aprovar (Enter), Corrigir (C), Tirar (T), e o
+// mapa ao lado. No fim, os itens do projeto que a ata não citou e "Concluir e
+// abrir no e-mail". O desenho da conferência em si é o de
+// docs/superpowers/specs/2026-11-11-ata-conferida-design.md §6.
 //
 // Toda a regra mora no núcleo (Nucleo/Atas/RevisaoDaAta.cs): cada ação vai pela
 // op "conferencia" e a tela se redesenha com o que voltou. As contas da tela
@@ -15,17 +19,14 @@ import { pedir } from "/ponte.js";
 import { alerta, confirmar } from "/pecas.js";
 import { ouvir } from "/tocador.js";
 import { relogioDoTocador } from "/reuniao-regras.js";
-import { botoesDaAta, copiarAta } from "/atas.js";
+import { botoesDaAta, copiarAta, renderizar } from "/atas.js";
 import {
-  GRUPOS, visto, fora, aberturaPedeAtencao, contagens, filtrar, bloqueios, emBloco, estadoDoTopo,
-  linhaDoItem, resumoDaFala, minutosDaConferencia, fraseDaLigacao, dataPorExtenso,
+  visto, fora, pedeAtencao, aberturaPedeAtencao, bloqueios, emBloco, estadoDoTopo,
+  resumoDaFala, minutosDaConferencia, fraseDaLigacao, dataPorExtenso,
+  sequencia, mapaDaConferencia, primeiroAVer, andamentoDaSequencia, vizinhoSemRetirado,
 } from "/conferencia-regras.js";
 
-const FILTROS = [
-  ["todos", "Todos", "itens"],
-  ["atencao", "Pedem atenção", "atencao"],
-  ["faltam", "Faltam ver", "faltam"],
-];
+const TIPOS = { resolvido: "Resolvido", pendente: "Pendente", a_confirmar: "A confirmar" };
 
 function el(tag, classe, texto) {
   const e = document.createElement(tag);
@@ -41,6 +42,19 @@ function botao(texto, classe, aoClicar) {
   return b;
 }
 
+/** Um botão com a tecla que o aciona, como na prancha: "Aprovar [Enter]". */
+function botaoComTecla(texto, tecla, classe, aoClicar) {
+  const b = botao(texto, classe, aoClicar);
+  const k = el("kbd", null, tecla);
+  k.setAttribute("aria-hidden", "true");
+  b.append(" ", k);
+  b.setAttribute("aria-keyshortcuts", tecla === "Enter" ? "Enter" : tecla);
+  return b;
+}
+
+/** Com o foco num campo, as teclas da sequência são do campo. */
+const EM_CAMPO = "input, textarea, select, [contenteditable]:not([contenteditable='false'])";
+
 /**
  * Desenha a conferência em `corpo`.
  *
@@ -48,11 +62,19 @@ function botao(texto, classe, aoClicar) {
  *   copia), `conferencia`, `nomes`, `ata_velha`, `observacoes`.
  * @param recarregar relê a aba inteira — quando a ata mudou por baixo.
  * @param aoMudar recebe o registro a cada resposta do núcleo, para o selo da aba.
+ * @param aoEntrarNaSequencia recebe `{ sair }` ao entrar na sequência: a
+ *   reunião troca a barra (só "Sair da sequência") e esconde as abas. O
+ *   cabeçalho é dela, e não daqui.
+ * @param aoMudarNaSequencia recebe `{ item, total, vistos }` a cada desenho da
+ *   sequência — `item` nulo no fim —, para o título e o subtítulo.
+ * @param aoSairDaSequencia a reunião devolve a barra e as abas.
  */
-export function montarConferencia(corpo, g, resposta, { recarregar, aoMudar } = {}) {
+export function montarConferencia(corpo, g, resposta,
+  { recarregar, aoMudar, aoEntrarNaSequencia, aoMudarNaSequencia, aoSairDaSequencia } = {}) {
   let r = resposta;
-  let filtro = "todos";
-  let editando = null;          // id do item em edição, ou "novo:resolvido" / "novo:pendente"
+  let naSequencia = false;
+  let atual = null;             // o id no cartão: um item, "abertura", ou "fim"
+  let editando = null;          // id do item em edição, "abertura", ou "novo:resolvido" / "novo:pendente"
   let erro = null;              // { texto, frases? }
   let ocupado = false;
 
@@ -61,8 +83,7 @@ export function montarConferencia(corpo, g, resposta, { recarregar, aoMudar } = 
   let sugestoes = null;         // { sugestoes: [{ item, prazo_em }], abertos: [itens do projeto] }
   let escolhendo = null;        // id do item escolhendo a que ligar
   let datando = null;           // id do pendente pondo outra data
-  let naoFaladas = null;        // os abertos do projeto que esta ata não mencionou, ao concluir
-  let naoFaladasVistas = false;
+  let naoFaladas = null;        // os abertos do projeto que esta ata não mencionou, no fim da sequência
   // O degrau 1 do envio (passo 4): o que a op "abrir-no-email" devolveu, para a
   // tela dizer o que fazer e o "Marcar como enviada" seguinte saber por onde e
   // para quem foi.
@@ -74,9 +95,13 @@ export function montarConferencia(corpo, g, resposta, { recarregar, aoMudar } = 
   const nomes = () => r.nomes || {};
   const nomeDoLado = (lado) =>
     lado === "cliente" ? (nomes().cliente || "Cliente") : lado === "nosso" ? (nomes().casa || "Nosso lado") : "";
+  const doId = (id) => r.conferencia.itens.find((i) => i.id === id);
+  /** O próximo da sequência, ou o fim. */
+  const seguinte = (id) => vizinhoSemRetirado(r.conferencia, id, +1) ?? "fim";
 
+  /** Manda a mudança ao núcleo e redesenha. Devolve se deu certo. */
   async function mudar(mudanca) {
-    if (ocupado) return;
+    if (ocupado) return false;
     ocupado = true;
     try {
       r = await pedir("conferencia", { gravacao: g.caminho, mudanca });
@@ -86,68 +111,60 @@ export function montarConferencia(corpo, g, resposta, { recarregar, aoMudar } = 
     } catch (e) {
       erro = { texto: e.message };
       // A ata mudou por baixo (refeita, ou uma proposta usada): o id que a tela
-      // tem não aponta mais para nada, e o certo é reler, não adivinhar.
+      // tem não aponta mais para nada, e o certo é reler, não adivinhar. A
+      // releitura volta à aba, com o cabeçalho da reunião.
       if (e.message.includes("não existe mais")) {
         ocupado = false;
+        sair();
         recarregar?.();
-        return;
+        return false;
       }
-    } finally {
       ocupado = false;
+      desenhar();
+      return false;
     }
+    ocupado = false;
     desenhar();
+    return true;
   }
 
-  // ───────────────────────────────────────── o topo
+  /**
+   * Aprovar e Tirar andam para o próximo — mas só se a pessoa ainda está no
+   * item em que agiu: quem clicou no mapa enquanto o núcleo respondia fica onde
+   * foi.
+   */
+  async function eAvancar(id, mudanca) {
+    const depois = seguinte(id);
+    if (await mudar(mudanca) && atual === id) ir(depois);
+  }
+
+  // ───────────────────────────────────────── a aba: a ata, e o próximo passo
 
   function topo(c) {
     const raiz = el("div", "conferencia__topo");
-    const n = contagens(c);
-
     const linha = el("div", "conferencia__cabeca");
-    let frase = estadoDoTopo(c);
-    const minutos = minutosDaConferencia(c);
-    if (c.estado === "conferida" && minutos != null) {
-      frase += ` · conferida em ${minutos < 1 ? "menos de 1 min" : `${Math.round(minutos)} min`}`;
-    }
-    const estado = el("p", "conferencia__estado", frase);
-    linha.append(estado, ...botoesDaAta(() => r.ata || "", g, linha));
     if (c.estado !== "conferida") {
-      linha.append(botao("Concluir conferência", "aa-btn-primario", concluir));
+      const { vistos, total } = andamentoDaSequencia(c);
+      linha.appendChild(el("p", "conferencia__estado", `${vistos} de ${total} itens vistos`));
+      linha.append(...botoesDaAta(() => r.ata || "", g, linha));
+      const conferir = botao("Conferir a ata", "aa-btn-primario", () => entrar());
+      // O botão principal da reunião clica neste, depois de mostrar a aba.
+      conferir.dataset.acao = "conferir";
+      linha.appendChild(conferir);
     } else {
+      let frase = estadoDoTopo(c);
+      const minutos = minutosDaConferencia(c);
+      if (minutos != null) frase += ` · conferida em ${minutos < 1 ? "menos de 1 min" : `${Math.round(minutos)} min`}`;
+      linha.appendChild(el("p", "conferencia__estado", frase));
+      linha.append(...botoesDaAta(() => r.ata || "", g, linha));
       const abrir = botao("Abrir no e-mail", "aa-btn-primario", abrirNoEmail);
       // O botão principal da reunião clica neste, depois de mostrar a aba.
       abrir.dataset.acao = "abrir-no-email";
-      linha.append(abrir);
-      linha.append(botao("Marcar como enviada", "aa-btn-secundario", () => mudar(
+      linha.append(abrir, botao("Marcar como enviada", "aa-btn-secundario", () => mudar(
         emailAberto ? { acao: "enviada", modo: "mailto", para: emailAberto.para } : { acao: "enviada" })));
     }
     raiz.appendChild(linha);
     if (c.estado === "conferida" && emailAberto) raiz.appendChild(avisoDoEmail());
-
-    const barra = el("div", "conferencia__andamento");
-    barra.setAttribute("role", "progressbar");
-    barra.setAttribute("aria-label", "Itens vistos");
-    barra.setAttribute("aria-valuemin", "0");
-    barra.setAttribute("aria-valuemax", String(n.itens));
-    barra.setAttribute("aria-valuenow", String(n.vistos));
-    const cheio = el("i");
-    cheio.style.width = `${n.itens > 0 ? Math.round((n.vistos / n.itens) * 100) : 0}%`;
-    barra.appendChild(cheio);
-    raiz.appendChild(barra);
-
-    const filtros = el("div", "conferencia__filtros");
-    filtros.setAttribute("role", "group");
-    filtros.setAttribute("aria-label", "Mostrar");
-    for (const [id, rotulo, conta] of FILTROS) {
-      const b = el("button", "conferencia__filtro");
-      b.type = "button";
-      b.setAttribute("aria-pressed", String(filtro === id));
-      b.append(`${rotulo} `, el("b", null, String(n[conta])));
-      b.addEventListener("click", () => { filtro = id; desenhar(); });
-      filtros.appendChild(b);
-    }
-    raiz.appendChild(filtros);
     return raiz;
   }
 
@@ -189,95 +206,274 @@ export function montarConferencia(corpo, g, resposta, { recarregar, aoMudar } = 
     return caixa;
   }
 
-  // ───────────────────────────────────────── os grupos e os itens
+  // ───────────────────────────────────────── a sequência: um item por vez
 
-  function grupo(c, tipo, titulo) {
-    const doTipo = c.itens.filter((i) => i.tipo === tipo);
-    const itens = filtrar(doTipo, filtro);
-    if (tipo === "a_confirmar" && doTipo.length === 0) return null;
-
-    const sec = el("section", "conferencia__grupo");
-    const cab = el("div", "conferencia__grupo-cabeca");
-    cab.append(el("h3", null, titulo), el("span", null, String(doTipo.filter((i) => !fora(i)).length)));
-    sec.appendChild(cab);
-    if (tipo === "a_confirmar") {
-      sec.appendChild(el("p", "conferencia__dica",
-        "Parecem decisão e não têm a fala em que o outro lado concorda. Cada um precisa de destino."));
-    }
-
-    for (const item of itens) sec.appendChild(editando === item.id ? editor(item) : cartao(item));
-
-    if (tipo !== "a_confirmar") {
-      if (editando === `novo:${tipo}`) {
-        sec.appendChild(editor({ id: null, tipo, tema: "", texto: "", lado: "", responsavel: "", prazo: "" }));
-      } else {
-        const mais = el("button", "conferencia__mais", tipo === "resolvido" ? "Adicionar resolvido" : "Adicionar pendente");
-        mais.type = "button";
-        mais.addEventListener("click", () => { editando = `novo:${tipo}`; desenhar(); });
-        sec.appendChild(mais);
-      }
-    }
-    return sec;
+  function entrar() {
+    if (naSequencia) return;
+    naSequencia = true;
+    aoEntrarNaSequencia?.({ sair });
+    document.addEventListener("keydown", teclar);
+    ir(primeiroAVer(r.conferencia) ?? "fim");
   }
 
-  function cartao(item) {
-    const art = el("article", "conferencia__item");
-    art.dataset.id = item.id;
-    if (fora(item)) art.classList.add("conferencia__item--retirado");
-    else if (visto(item)) art.classList.add("conferencia__item--visto");
-    else if ((item.avisos || []).length > 0 || item.tipo === "a_confirmar") art.classList.add("conferencia__item--atencao");
+  function sair() {
+    if (!naSequencia) return;
+    naSequencia = false;
+    document.removeEventListener("keydown", teclar);
+    atual = editando = escolhendo = datando = null;
+    erro = null;
+    desenhar();
+    aoSairDaSequencia?.();
+  }
 
-    const marca = el("span", "conferencia__marca", visto(item) && !fora(item) ? "✓" : "");
-    marca.setAttribute("aria-hidden", "true");
+  /** Chegar num item: o cartão dele, e a primeira fala tocando. */
+  function ir(id) {
+    atual = id;
+    editando = escolhendo = datando = null;
+    erro = null;
+    desenhar();
+    corpo.closest(".conteudo")?.scrollTo({ top: 0 });
+    const f = atual !== "fim" && atual !== "abertura" ? doId(atual)?.falas?.[0] : null;
+    if (f) tocar(f);
+  }
 
-    const resto = el("div", "conferencia__resto");
-    const texto = el("p", "conferencia__texto", linhaDoItem(item, nomes()));
-    // O lado em etiqueta só quando a linha diz um nome: sem nome, a própria
-    // linha já sai com o nome do lado.
-    if (item.tipo === "pendente" && item.lado && (item.responsavel || "").trim()) {
-      texto.appendChild(el("span", `conferencia__lado conferencia__lado--${item.lado}`, nomeDoLado(item.lado)));
+  // Falhar o áudio é aviso, e não trava a conferência. O AbortError é o play
+  // cortado por quem trocou de item antes de ele começar — não é falha.
+  function tocar(f) {
+    if (!corpo.isConnected) return;
+    ouvir(g, f.inicio).catch((e) => {
+      if (e.name === "AbortError") return;
+      erro = { texto: `sem áudio: ${e.message}` };
+      desenhar();
+    });
+  }
+
+  /**
+   * As teclas da sequência, no `document` enquanto ela dura. Não agem com o
+   * foco num campo (o "t" do editor é letra), com uma caixa de diálogo aberta,
+   * nem com o editor aberto; e o Enter num botão é do botão.
+   */
+  function teclar(e) {
+    if (!naSequencia || !corpo.isConnected) { document.removeEventListener("keydown", teclar); return; }
+    if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (corpo.offsetParent === null || editando || ocupado) return;
+    if (e.target.closest?.(EM_CAMPO) || document.querySelector("dialog[open]")) return;
+    const tecla = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    const c = r.conferencia;
+    const item = atual !== "fim" && atual !== "abertura" ? doId(atual) : null;
+    const naAbertura = atual === "abertura";
+    let acao = null;
+    if (tecla === "ArrowRight" && atual !== "fim") acao = () => ir(seguinte(atual));
+    else if (tecla === "ArrowLeft") {
+      const antes = atual === "fim" ? ultimo(c) : vizinhoSemRetirado(c, atual, -1);
+      if (antes) acao = () => ir(antes);
+    } else if (tecla === "Enter" && !e.target.closest?.("button, a, summary")) {
+      if (naAbertura) acao = aberturaPedeAtencao(c) ? aprovarAbertura : () => ir(seguinte(atual));
+      else if (item && !fora(item)) {
+        if (item.tipo === "a_confirmar") acao = () => corrigir(item.id);
+        else if (item.revisao !== "aprovado") acao = () => aprovar(item);
+        else acao = () => ir(seguinte(atual));
+      }
+    } else if (tecla === "c" && (naAbertura || (item && !fora(item)))) acao = () => corrigir(atual);
+    else if (tecla === "t") {
+      if (naAbertura) acao = tirarAbertura;
+      else if (item && !fora(item)) acao = () => tirar(item);
     }
-    resto.appendChild(texto);
+    if (!acao) return;
+    e.preventDefault();
+    acao();
+  }
+
+  /** O último da sequência que se visita andando: o fim volta para ele. */
+  function ultimo(c) {
+    const ids = sequencia(c);
+    const k = ids[ids.length - 1];
+    if (!k) return null;
+    return k === "abertura" || !fora(doId(k)) ? k : vizinhoSemRetirado(c, k, -1);
+  }
+
+  const aprovar = (item) => eAvancar(item.id, { acao: "aprovar", item: item.id });
+  const tirar = (item) => eAvancar(item.id, { acao: "tirar", item: item.id });
+  const aprovarAbertura = () => eAvancar("abertura", { acao: "aprovar-abertura" });
+  // A abertura tirada sai da sequência: o próximo é calculado antes, por eAvancar.
+  const tirarAbertura = () => eAvancar("abertura", { acao: "cabecalho", abertura: "" });
+  const corrigir = (id) => { editando = id; desenhar(); };
+
+  /** O cartão do item: o tipo, o texto, quem e quando, a prova, e as ações. */
+  function cartao(item) {
+    const art = el("article", "conferencia-seq__cartao");
+    art.dataset.id = item.id;
+    if (fora(item)) art.classList.add("conferencia-seq__cartao--retirado");
+
+    art.appendChild(linhaDoTipo(TIPOS[item.tipo] ?? item.tipo, pedeAtencao(item)));
+    art.appendChild(el("h2", "conferencia-seq__texto", item.texto));
+
+    const dados = el("dl", "conferencia-seq__dados");
+    const dado = (rotulo, valor) => {
+      const d = el("div");
+      d.append(el("dt", null, rotulo), el("dd", null, valor || "—"));
+      dados.appendChild(d);
+    };
+    if (item.tipo === "resolvido") dado("Tema", item.tema);
+    if (item.tipo === "pendente") {
+      dado("Responsável", item.responsavel);
+      dado("Lado", nomeDoLado(item.lado));
+      dado("Prazo", item.prazo);
+    }
+    if (dados.children.length) art.appendChild(dados);
 
     const etiquetas = [];
     if (fora(item)) etiquetas.push("tirado da ata");
     else if (item.revisao === "corrigido") etiquetas.push("corrigido");
+    else if (item.revisao === "aprovado") etiquetas.push("aprovado");
     if (item.origem === "manual") etiquetas.push("acrescentado à mão");
-    if (etiquetas.length) resto.appendChild(el("p", "conferencia__etiqueta", etiquetas.join(" · ")));
+    if (etiquetas.length) art.appendChild(el("p", "conferencia__etiqueta", etiquetas.join(" · ")));
 
     if (item.tipo === "a_confirmar") {
-      resto.appendChild(el("p", "conferencia__motivo",
+      art.appendChild(el("p", "conferencia__motivo",
         item.motivo ? `Por quê: ${item.motivo}` : "Não há fala em que o outro lado concorda."));
     }
     if (!fora(item)) {
       const liga = ligacao(item);
-      if (liga) resto.appendChild(liga);
+      if (liga) art.appendChild(liga);
       const prazo = item.tipo === "pendente" ? dataDoPrazo(item) : null;
-      if (prazo) resto.appendChild(prazo);
+      if (prazo) art.appendChild(prazo);
     }
     if (!visto(item) || fora(item)) {
-      for (const a of item.avisos || []) resto.appendChild(el("p", "conferencia__aviso", a.texto));
+      for (const a of item.avisos || []) art.appendChild(el("p", "conferencia__aviso", a.texto));
     }
-    for (const f of item.falas || []) resto.appendChild(fala(f));
+    for (const f of item.falas || []) art.appendChild(fala(f));
 
-    const acoes = el("div", "conferencia__acoes");
+    const acoes = el("div", "conferencia-seq__acoes");
     if (fora(item)) {
-      acoes.appendChild(botao("Trazer de volta", "aa-btn-texto aa-btn--pequeno",
+      acoes.appendChild(botao("Trazer de volta", "aa-btn-secundario aa-btn--grande",
         () => mudar({ acao: "repor", item: item.id })));
     } else {
-      if (item.tipo !== "a_confirmar" && item.revisao !== "aprovado") {
-        acoes.appendChild(botao("Aprovar", "aa-btn-secundario aa-btn--pequeno",
-          () => mudar({ acao: "aprovar", item: item.id })));
+      if (item.tipo === "a_confirmar") {
+        // Sem Aprovar: o a confirmar precisa de destino, e o Enter o abre.
+        acoes.appendChild(botaoComTecla("Dar destino", "Enter", "aa-btn-primario aa-btn--grande", () => corrigir(item.id)));
+      } else {
+        if (item.revisao !== "aprovado") {
+          acoes.appendChild(botaoComTecla("Aprovar", "Enter", "aa-btn-primario aa-btn--grande", () => aprovar(item)));
+        }
+        acoes.appendChild(botaoComTecla("Corrigir", "C", "aa-btn-secundario aa-btn--grande", () => corrigir(item.id)));
       }
-      acoes.appendChild(botao(item.tipo === "a_confirmar" ? "Dar destino" : "Corrigir", "aa-btn-texto aa-btn--pequeno",
-        () => { editando = item.id; desenhar(); }));
-      acoes.appendChild(botao("Tirar", "aa-btn-texto aa-btn--pequeno",
-        () => mudar({ acao: "tirar", item: item.id })));
+      acoes.appendChild(botaoComTecla("Tirar", "T", "aa-btn-texto aa-btn--grande", () => tirar(item)));
     }
-    resto.appendChild(acoes);
-
-    art.append(marca, resto);
+    acoes.appendChild(navegacao(item.id));
+    art.appendChild(acoes);
     return art;
+  }
+
+  /** "PENDENTE  pede atenção": o tipo do cartão, e o selo quando há o que olhar. */
+  function linhaDoTipo(tipo, atencao) {
+    const linha = el("div", "conferencia-seq__tipo");
+    linha.appendChild(el("span", "conferencia-seq__tipo-nome", tipo));
+    if (atencao) linha.appendChild(el("span", "conferencia-seq__atencao", "pede atenção"));
+    return linha;
+  }
+
+  /** ‹ anterior e próximo ›, pulando o retirado. */
+  function navegacao(id) {
+    const c = r.conferencia;
+    const nav = el("span", "conferencia-seq__nav");
+    const antes = id === "fim" ? ultimo(c) : vizinhoSemRetirado(c, id, -1);
+    const voltar = botao("‹ anterior", "aa-btn-texto", () => ir(antes));
+    voltar.disabled = !antes;
+    voltar.setAttribute("aria-keyshortcuts", "ArrowLeft");
+    nav.appendChild(voltar);
+    if (id !== "fim") {
+      const ir_ = botao("próximo ›", "aa-btn-texto", () => ir(seguinte(id)));
+      ir_.setAttribute("aria-keyshortcuts", "ArrowRight");
+      nav.appendChild(ir_);
+    }
+    return nav;
+  }
+
+  /**
+   * A abertura, como um item: ela vai ao cliente e não cita fala — no caminho
+   * do Claude é texto livre, sem conferência automática.
+   */
+  function cartaoDaAbertura(c) {
+    const atencao = aberturaPedeAtencao(c);
+    const art = el("article", "conferencia-seq__cartao");
+    art.dataset.id = "abertura";
+    art.appendChild(linhaDoTipo("Abertura do e-mail", atencao));
+    art.appendChild(el("p", "conferencia-seq__abertura", c.abertura));
+    if (atencao) art.appendChild(el("p", "conferencia__aviso", "Não cita fala: confira antes de mandar."));
+    const acoes = el("div", "conferencia-seq__acoes");
+    if (atencao) acoes.appendChild(botaoComTecla("Aprovar", "Enter", "aa-btn-primario aa-btn--grande", aprovarAbertura));
+    acoes.append(
+      botaoComTecla("Corrigir", "C", "aa-btn-secundario aa-btn--grande", () => corrigir("abertura")),
+      botaoComTecla("Tirar", "T", "aa-btn-texto aa-btn--grande", tirarAbertura),
+      navegacao("abertura"));
+    art.appendChild(acoes);
+    return art;
+  }
+
+  /** O mapa à direita: a abertura, e um grupo por tipo com "N de M" vistos. */
+  function mapa(c) {
+    const aside = el("aside", "conferencia-seq__mapa");
+    aside.setAttribute("aria-label", "Mapa dos itens");
+    const passo = (id, texto, { visto: v, fora: f, atencao }) => {
+      const b = el("button", "conferencia-seq__passo");
+      b.type = "button";
+      if (v) b.classList.add("conferencia-seq__passo--visto");
+      else if (atencao) b.classList.add("conferencia-seq__passo--atencao");
+      if (f) b.classList.add("conferencia-seq__passo--fora");
+      if (id === atual) b.setAttribute("aria-current", "step");
+      const marca = el("span", "conferencia-seq__marca", v ? "✓" : "");
+      marca.setAttribute("aria-hidden", "true");
+      b.append(marca, el("span", null, texto));
+      b.addEventListener("click", () => ir(id));
+      return b;
+    };
+    // A abertura entra no mapa só quando entra na sequência: a mesma regra.
+    if (sequencia(c)[0] === "abertura") {
+      const atencao = aberturaPedeAtencao(c);
+      aside.appendChild(passo("abertura", "Abertura do e-mail", { visto: !atencao, fora: false, atencao }));
+    }
+    for (const grupo of mapaDaConferencia(c)) {
+      const cab = el("div", "conferencia__grupo-cabeca conferencia-seq__grupo");
+      cab.append(el("h3", null, grupo.titulo), el("span", null, `${grupo.vistos} de ${grupo.total}`));
+      aside.appendChild(cab);
+      for (const i of grupo.itens) aside.appendChild(passo(i.id, i.texto, { ...i, atencao: pedeAtencao(doId(i.id)) }));
+    }
+    const pe = el("div", "conferencia-seq__pe");
+    for (const [tipo, rotulo] of [["resolvido", "+ Acrescentar resolvido"], ["pendente", "+ Acrescentar pendente"]]) {
+      const mais = el("button", "conferencia__mais", rotulo);
+      mais.type = "button";
+      mais.addEventListener("click", () => { editando = `novo:${tipo}`; desenhar(); });
+      pe.appendChild(mais);
+    }
+    aside.appendChild(pe);
+    return aside;
+  }
+
+  /** O fim: o que o projeto tem aberto e a ata não citou, e concluir. */
+  function oFim(c) {
+    const box = el("section", "conferencia-seq__cartao conferencia-seq__fim");
+    box.dataset.id = "fim";
+    const { vistos, total } = andamentoDaSequencia(c);
+    box.appendChild(el("h2", "conferencia-seq__texto",
+      vistos === total ? "Tudo visto." : `${vistos} de ${total} vistos.`));
+    const n = emBloco(c);
+    if (n > 0) {
+      box.appendChild(el("p", "conferencia__estado",
+        `${n === 1 ? "1 item sem aviso ainda não foi aberto" : `${n} itens sem aviso ainda não foram abertos`}: concluir aprova em bloco.`));
+    }
+    if (naoFaladas?.length) box.appendChild(painelNaoFaladas());
+    const acoes = el("div", "conferencia-seq__acoes");
+    acoes.append(botao("Concluir e abrir no e-mail", "aa-btn-primario aa-btn--grande", concluirEAbrir), navegacao("fim"));
+    box.appendChild(acoes);
+    return box;
+  }
+
+  /** Concluir e, conferida, abrir no e-mail — na aba, onde mora o "Marcar como enviada". */
+  async function concluirEAbrir() {
+    if (!(await concluir())) return;
+    sair();
+    await abrirNoEmail();
   }
 
   /** A prova: quem falou, quando, o que disse, e Ouvir. A fala longa abre a pedido. */
@@ -297,9 +493,7 @@ export function montarConferencia(corpo, g, resposta, { recarregar, aoMudar } = 
     const ouvirB = el("button", "conferencia__ouvir", "Ouvir");
     ouvirB.type = "button";
     ouvirB.setAttribute("aria-label", `Ouvir ${f.falante} em ${relogioDoTocador(f.inicio)}`);
-    ouvirB.addEventListener("click", () => {
-      ouvir(g, f.inicio).catch((e) => { erro = { texto: `sem áudio: ${e.message}` }; desenhar(); });
-    });
+    ouvirB.addEventListener("click", () => tocar(f));
     caixa.append(dito, ouvirB);
     return caixa;
   }
@@ -362,7 +556,12 @@ export function montarConferencia(corpo, g, resposta, { recarregar, aoMudar } = 
       const mudanca = { acao: novo ? "adicionar" : "corrigir", item: item.id ?? undefined, tipo: t, texto: texto.value };
       if (t === "resolvido") mudanca.tema = tema.value;
       if (t === "pendente") Object.assign(mudanca, { lado: lado.value, responsavel: resp.value, prazo: prazo.value });
-      mudar(mudanca);
+      // Corrigido, volta ao cartão do mesmo item; acrescentado, vai ao novo.
+      const antes = new Set(r.conferencia.itens.map((i) => i.id));
+      mudar(mudanca).then((ok) => {
+        const nascido = ok && novo ? r.conferencia.itens.find((i) => !antes.has(i.id)) : null;
+        if (nascido) ir(nascido.id);
+      });
     });
     queueMicrotask(() => texto.focus());
     return form;
@@ -469,7 +668,7 @@ export function montarConferencia(corpo, g, resposta, { recarregar, aoMudar } = 
     return box;
   }
 
-  /** Ao concluir: os itens do projeto que esta ata não mencionou. Algum fechou? */
+  /** No fim da sequência: os itens do projeto que esta ata não mencionou. Algum fechou? */
   function painelNaoFaladas() {
     const box = el("section", "conferencia__nao-faladas");
     box.appendChild(el("p", "conferencia__estado",
@@ -493,90 +692,55 @@ export function montarConferencia(corpo, g, resposta, { recarregar, aoMudar } = 
       linha.appendChild(acoes);
       box.appendChild(linha);
     }
-    box.appendChild(el("div", "conferencia__acoes")).append(
-      botao("Seguir e concluir", "aa-btn-primario aa-btn--pequeno", () => { naoFaladas = null; naoFaladasVistas = true; concluir(); }),
-      botao("Voltar à ata", "aa-btn-texto aa-btn--pequeno", () => { naoFaladas = null; desenhar(); }));
     return box;
   }
 
   // ───────────────────────────────────────── concluir
 
+  /**
+   * Concluir: o bloqueio leva ao item que bloqueia, com as frases em cima do
+   * cartão; o que não pede atenção e ninguém abriu é aprovado em bloco, com
+   * pergunta. Devolve se a ata ficou conferida.
+   */
   async function concluir() {
     const c = r.conferencia;
     const frases = bloqueios(c);
     if (frases.length > 0) {
-      erro = { texto: "Antes de concluir:", frases };
-      // Mostra tudo, para o item suspeito não ficar escondido atrás de um filtro.
-      filtro = "todos";
-      desenhar();
-      const primeiro = aberturaPedeAtencao(c) ? { id: "abertura" }
+      const primeiro = aberturaPedeAtencao(c) ? "abertura"
         : c.itens.find((i) => !fora(i) && (i.tipo === "a_confirmar"
-          || (!visto(i) && (i.avisos || []).length > 0) || (i.tipo === "pendente" && !(i.lado || "").trim())));
-      corpo.querySelector(`[data-id="${primeiro?.id}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
-      return;
-    }
-    // Só pendências do projeto que esta ata não alcançou — as decisões vigentes
-    // não "fecham", e perguntar delas seria ruído.
-    const pendentesDoProjeto = (sugestoes?.abertos || []).filter((a) => a.tipo === "pendencia");
-    if (!naoFaladasVistas && pendentesDoProjeto.length > 0 && g.cliente && g.projeto) {
-      naoFaladas = pendentesDoProjeto;
+          || (!visto(i) && (i.avisos || []).length > 0) || (i.tipo === "pendente" && !(i.lado || "").trim())))?.id;
+      if (primeiro) ir(primeiro);
+      erro = { texto: "Antes de concluir:", frases };
       desenhar();
-      corpo.querySelector(".conferencia__nao-faladas")?.scrollIntoView({ block: "start", behavior: "smooth" });
-      return;
+      return false;
     }
     const n = emBloco(c);
     if (n > 0) {
       const ok = await confirmar(
         `Aprovar ${n === 1 ? "o item" : `os ${n} itens`} que você ainda não abriu e concluir?`,
         { titulo: "Concluir conferência", ok: "Concluir" });
-      if (!ok) return;
+      if (!ok) return false;
     }
-    mudar({ acao: "concluir" });
+    return (await mudar({ acao: "concluir" })) && r.conferencia.estado === "conferida";
   }
 
   // ───────────────────────────────────────── o resto da ata
 
-  /**
-   * A abertura, no topo, como um item a conferir: ela vai ao cliente e não cita
-   * fala — no caminho do Claude é texto livre, sem conferência automática.
-   * Escondida num recolhido, dava para concluir sem ninguém a ter lido.
-   */
-  function cartaoDaAbertura(c) {
-    if (editando === "abertura") {
-      const form = el("form", "conferencia__item conferencia__editor");
-      const texto = el("textarea");
-      texto.value = c.abertura || "";
-      const l = el("label", "conferencia__largo");
-      l.append("Abertura do e-mail (vazia, a ata começa direto nos resolvidos)", texto);
-      const acoes = el("div", "conferencia__acoes conferencia__largo");
-      const salvar = el("button", "aa-btn aa-btn-primario aa-btn--pequeno", "Salvar");
-      salvar.type = "submit";
-      acoes.append(salvar, botao("Cancelar", "aa-btn-texto aa-btn--pequeno", () => { editando = null; desenhar(); }));
-      form.append(l, acoes);
-      form.addEventListener("submit", (e) => { e.preventDefault(); mudar({ acao: "cabecalho", abertura: texto.value }); });
-      queueMicrotask(() => texto.focus());
-      return form;
-    }
-
-    const atencao = aberturaPedeAtencao(c);
-    const art = el("article", `conferencia__item ${atencao ? "conferencia__item--atencao" : "conferencia__item--visto"}`);
-    art.dataset.id = "abertura";
-    const marca = el("span", "conferencia__marca", atencao ? "" : "✓");
-    marca.setAttribute("aria-hidden", "true");
-    const resto = el("div", "conferencia__resto");
-    resto.appendChild(el("p", "conferencia__etiqueta", "Abertura do e-mail"));
-    resto.appendChild(el("p", "conferencia__texto", c.abertura));
-    if (atencao) resto.appendChild(el("p", "conferencia__aviso", "Não cita fala: confira antes de mandar."));
-    const acoes = el("div", "conferencia__acoes");
-    if (atencao) {
-      acoes.appendChild(botao("Aprovar", "aa-btn-secundario aa-btn--pequeno", () => mudar({ acao: "aprovar-abertura" })));
-    }
-    acoes.append(
-      botao("Corrigir", "aa-btn-texto aa-btn--pequeno", () => { editando = "abertura"; desenhar(); }),
-      botao("Tirar", "aa-btn-texto aa-btn--pequeno", () => mudar({ acao: "cabecalho", abertura: "" })));
-    resto.appendChild(acoes);
-    art.append(marca, resto);
-    return art;
+  /** Corrigir a abertura, no lugar do cartão dela. Vazia, ela sai da ata. */
+  function editorDaAbertura(c) {
+    const form = el("form", "conferencia__item conferencia__editor");
+    const texto = el("textarea");
+    texto.value = c.abertura || "";
+    const l = el("label", "conferencia__largo");
+    l.append("Abertura do e-mail (vazia, a ata começa direto nos resolvidos)", texto);
+    const acoes = el("div", "conferencia__acoes conferencia__largo");
+    const salvar = el("button", "aa-btn aa-btn-primario aa-btn--pequeno", "Salvar");
+    salvar.type = "submit";
+    acoes.append(salvar, botao("Cancelar", "aa-btn-texto aa-btn--pequeno", () => { editando = null; desenhar(); }));
+    form.append(l, acoes);
+    form.addEventListener("submit", (e) => { e.preventDefault(); mudar({ acao: "cabecalho", abertura: texto.value }); });
+    queueMicrotask(() => texto.focus());
+    return form;
   }
 
   /** O que se escreve à mão: a próxima reunião, e a abertura quando não há uma. */
@@ -620,36 +784,67 @@ export function montarConferencia(corpo, g, resposta, { recarregar, aoMudar } = 
 
   // ───────────────────────────────────────── desenhar
 
+  function alertaDoErro() {
+    const a = alerta(erro.texto, "erro");
+    if (erro.frases) {
+      const ul = el("ul", "conferencia__bloqueios");
+      for (const f of erro.frases) ul.appendChild(el("li", null, f));
+      a.appendChild(ul);
+    }
+    return a;
+  }
+
   function desenhar() {
-    const c = r.conferencia;
+    if (naSequencia) desenharSequencia(r.conferencia);
+    else desenharAba(r.conferencia);
+  }
+
+  /** A aba: o estado e o próximo passo em cima, e a ata para ler. */
+  function desenharAba(c) {
     const raiz = el("div", "conferencia");
     raiz.appendChild(topo(c));
-
-    if (erro) {
-      const a = alerta(erro.texto, "erro");
-      if (erro.frases) {
-        const ul = el("ul", "conferencia__bloqueios");
-        for (const f of erro.frases) ul.appendChild(el("li", null, f));
-        a.appendChild(ul);
-      }
-      raiz.appendChild(a);
-    }
+    if (erro) raiz.appendChild(alertaDoErro());
     if (r.ata_velha) {
       raiz.appendChild(alerta("A transcrição foi corrigida depois que esta ata foi escrita. Vale refazer.", "atencao"));
     }
-    if (naoFaladas) raiz.appendChild(painelNaoFaladas());
-
-    if ((c.abertura || "").trim() || editando === "abertura") raiz.appendChild(cartaoDaAbertura(c));
-
-    for (const [tipo, titulo] of GRUPOS) {
-      const sec = grupo(c, tipo, titulo);
-      if (sec) raiz.appendChild(sec);
-    }
-    if (c.proxima_reuniao) raiz.appendChild(el("p", "conferencia__proxima", `Próxima reunião: ${c.proxima_reuniao}`));
+    // A mesma leitura das outras atas, sem as caixinhas: a pendência da
+    // formalização se marca no projeto, e não no texto.
+    const texto = el("div", "ata__texto");
+    texto.append(...renderizar(r.ata || ""));
+    raiz.appendChild(texto);
     raiz.appendChild(cabecalhoDaAta(c));
     if (r.observacoes) raiz.appendChild(observacoes(r.observacoes));
-
     corpo.replaceChildren(raiz);
+  }
+
+  /** A sequência: o cartão (ou o editor, ou o fim) e o mapa ao lado. */
+  function desenharSequencia(c) {
+    // O item pode ter saído da sequência por baixo (a abertura esvaziada pelo
+    // editor): volta-se ao primeiro a ver.
+    if (atual !== "fim" && !sequencia(c).includes(atual)) atual = primeiroAVer(c) ?? "fim";
+    if (atual === "fim" && naoFaladas === null && sugestoes) {
+      // Só pendências do projeto — as decisões vigentes não "fecham", e
+      // perguntar delas seria ruído.
+      naoFaladas = g.cliente && g.projeto ? (sugestoes.abertos || []).filter((a) => a.tipo === "pendencia") : [];
+    }
+
+    const palco = el("section", "conferencia-seq__palco");
+    palco.setAttribute("aria-label", "Item em conferência");
+    if (erro) palco.appendChild(alertaDoErro());
+    const item = atual !== "fim" && atual !== "abertura" ? doId(atual) : null;
+    if (editando?.startsWith("novo:")) {
+      palco.appendChild(editor({ id: null, tipo: editando.slice(5), tema: "", texto: "", lado: "", responsavel: "", prazo: "" }));
+    } else if (atual === "fim") palco.appendChild(oFim(c));
+    else if (atual === "abertura") palco.appendChild(editando === "abertura" ? editorDaAbertura(c) : cartaoDaAbertura(c));
+    else palco.appendChild(editando === item.id ? editor(item) : cartao(item));
+
+    const raiz = el("div", "conferencia-seq");
+    raiz.append(palco, mapa(c));
+    corpo.replaceChildren(raiz);
+
+    const ids = sequencia(c);
+    const { vistos, total } = andamentoDaSequencia(c);
+    aoMudarNaSequencia?.({ item: atual === "fim" ? null : ids.indexOf(atual) + 1, total, vistos });
   }
 
   desenhar();

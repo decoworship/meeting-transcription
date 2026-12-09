@@ -77,7 +77,9 @@ PONTE_FALSA = r"""
     G(nome(3, 9, 15), { titulo: "Revisão do orçamento", cliente: "Vivo", projeto: "Orçamento",
                         tem_ata: true, ata_estado: "rascunho" }),
     G(nome(3, 8, 10), { titulo: "Notas marcadas", com_notas: true }),
-    G(nome(3, 7, 5), { titulo: "Ata de fora" }));
+    G(nome(3, 7, 5), { titulo: "Ata de fora" }),
+    G(nome(3, 6, 40), { titulo: "Ata conferida", cliente: "Vivo", projeto: "Orçamento",
+                        tem_ata: true, ata_estado: "conferida" }));
 
   const transcricao = JSON.stringify({ language: "pt", segments: [
     { start: 0, end: 4, text: " Bom dia.", speaker: "André" },
@@ -86,14 +88,45 @@ PONTE_FALSA = r"""
   const ata = "# Ata — Comunicação Beegol + App\n\n## Resumo\n\nO tom passa a ser separado por canal.\n\n"
             + "## Pendências\n\n- [ ] Consolidar as referências — **Carol** — sexta\n";
 
-  const item = (id, tipo, texto, avisos) => ({
+  const fala = (falante, inicio, texto) => ({ falante, inicio, texto });
+  const item = (id, tipo, texto, avisos, extra) => Object.assign({
     id, tipo, tema: "Geral", texto, lado: "", responsavel: "", prazo: "", revisao: "a_conferir",
-    avisos: avisos.map((t) => ({ texto: t })), falas: [] });
-  const CONFERENCIA = { estado: "rascunho", escrita_por: "modelo", abertura: "", itens: [
-    item("i1", "resolvido", "O orçamento fecha em março.", []),
-    item("i2", "pendente", "Revisar o teto de gastos.", ["Não há fala que cite o teto."]),
-    item("i3", "pendente", "Marcar a validação.", ["O prazo não aparece na fala."]),
+    avisos: avisos.map((t) => ({ texto: t })), falas: [] }, extra);
+  // Os sete da prancha 3B: a abertura, dois resolvidos, três pendentes (um já
+  // retirado, no meio), e um a confirmar. Pedem atenção a abertura, os dois
+  // pendentes com aviso e o a confirmar.
+  const CONFERENCIA = { estado: "rascunho", escrita_por: "modelo",
+    abertura: "Segue o que combinamos na revisão do orçamento.", itens: [
+    item("r1", "resolvido", "O orçamento fecha em março.", [],
+         { falas: [fala("André", 12, "Então o orçamento fecha em março.")] }),
+    item("r2", "resolvido", "O fornecedor novo entra em abril.", [],
+         { falas: [fala("Carol", 40, "Abril, com o fornecedor novo.")] }),
+    item("p1", "pendente", "Revisar o teto de gastos.", ["Não há fala que cite o teto."],
+         { lado: "nosso", responsavel: "André", falas: [fala("André", 75, "Eu reviso isso.")] }),
+    item("p2", "pendente", "Mandar a planilha antiga.", [], { revisao: "retirado" }),
+    item("p3", "pendente", "Marcar a validação.", ["O prazo não aparece na fala."],
+         { lado: "cliente", prazo: "sexta", falas: [fala("Carol", 98, "A gente marca a validação.")] }),
+    item("a1", "a_confirmar", "Cortar 10% do marketing.", [], { motivo: "Ninguém do cliente concordou." }),
   ] };
+  const CONFERIDA = { estado: "conferida", escrita_por: "modelo", abertura: "", concluida_em: "2026-12-01T10:00:00-03:00",
+    itens: [item("c1", "resolvido", "O piloto segue em Campinas.", [], { revisao: "aprovado" })] };
+  // A op "conferencia" do núcleo, no mínimo que a tela usa: muda o registro e
+  // devolve a resposta inteira, como RevisaoDaAta faz.
+  const mudarConferencia = (c, m) => {
+    const i = c.itens.find((x) => x.id === m.item);
+    switch (m.acao) {
+      case "aprovar": i.revisao = "aprovado"; break;
+      case "tirar": i.revisao = "retirado"; break;
+      case "repor": i.revisao = "a_conferir"; break;
+      case "aprovar-abertura": c.abertura_revisao = "aprovado"; break;
+      case "corrigir": Object.assign(i, { tipo: m.tipo, texto: m.texto, revisao: "corrigido" }); break;
+      case "adicionar": c.itens.push(item(`n${c.itens.length + 1}`, m.tipo, m.texto, [],
+                                          { origem: "manual", revisao: "aprovado" })); break;
+      case "cabecalho": if ("abertura" in m) c.abertura = m.abertura; break;
+      case "concluir": c.estado = "conferida"; c.concluida_em = new Date().toISOString(); break;
+    }
+    return { ata, ata_velha: false, conferencia: c };
+  };
   window.__notasPorGravacao = { ["C:\\Rec\\" + nome(3, 8, 10)]: "abertura\n[00:12:40] primeiro\n[00:21:15] segundo" };
 
   const responder = (q) => {
@@ -125,8 +158,18 @@ PONTE_FALSA = r"""
         ?? window.__notas ?? "" };
       case "modelos-de-ata": return { tipos: [{ id: "geral", nome: "Reunião geral" }] };
       case "ata": if (q.gravacao.includes("Rec\\" + nome(3, 9, 15))) return { ata, ata_velha: false, conferencia: CONFERENCIA };
+        if (q.gravacao.includes("Rec\\" + nome(3, 6, 40))) return { ata, ata_velha: false, conferencia: CONFERIDA };
         return window.__atas[q.gravacao] ? { ata: window.__atas[q.gravacao], ata_velha: false }
         : q.gravacao.includes("13-59") ? { ata, ata_velha: false } : { ata: null };
+      case "conferencia": return mudarConferencia(
+        q.gravacao.includes("Rec\\" + nome(3, 6, 40)) ? CONFERIDA : CONFERENCIA, q.mudanca);
+      case "abrir-no-email": return { para: ["ana@vivo.com.br"], fora: [] };
+      // Uma pendência do projeto que a ata não citou: é o que o fim da
+      // sequência mostra antes de concluir.
+      case "sugestoes-da-conferencia": return q.gravacao.includes("Rec\\" + nome(3, 9, 15))
+        ? { sugestoes_da_conferencia: { sugestoes: [], abertos: [{ ref: "2026-11-20_09-00-00#p9", tipo: "pendencia",
+            texto: "Enviar a base de novembro", lado: "cliente", nasceu_em: "2026-11-20" }] } }
+        : {};
       default: return {};
     }
   };
@@ -1107,13 +1150,142 @@ def prova_proximo_passo_na_reuniao(pagina) -> None:
     pagina.wait_for_selector(".reuniao-linha", timeout=5000)
     abrir_reuniao(pagina, "Revisão do orçamento")
     pagina.wait_for_function("() => document.querySelector('#aba-ata .reuniao-aberta__conta')"
-                             "?.textContent === 'rascunho · 2 pedem atenção'", timeout=5000)
+                             "?.textContent === 'rascunho · 4 pedem atenção'", timeout=5000)
     conferir(pagina.evaluate("() => document.querySelector('#aba-ata').firstChild.textContent") == "Ata",
              "a aba diz 'Ata'")
     conferir(pagina.text_content("#acoes-da-barra [data-acao='conferir-ata']") == "Conferir a ata",
              "e o principal é 'Conferir a ata'")
     pagina.click("#acoes-da-barra [data-acao='conferir-ata']")
-    conferir(pagina.evaluate(ABA_ESCOLHIDA) == "ata", "que leva à aba Ata")
+    pagina.wait_for_selector("#painel-ata .conferencia-seq", timeout=5000)
+    conferir(pagina.is_visible("#painel-ata .conferencia-seq"), "que entra na conferência, na aba Ata")
+
+
+CARTAO_ATUAL = "() => document.querySelector('.conferencia-seq__palco [data-id]')?.dataset.id ?? null"
+
+
+def esperar_cartao(pagina, id_: str) -> None:
+    pagina.wait_for_function(f"() => ({CARTAO_ATUAL})() === {id_!r}", timeout=5000)
+
+
+def mudancas(pagina) -> list:
+    return pagina.evaluate("() => window.__pedidos.filter((q) => q.op === 'conferencia')"
+                           ".map((q) => [q.mudanca.acao, q.mudanca.item ?? null])")
+
+
+def prova_conferencia_em_sequencia(pagina) -> None:
+    abrir_reuniao(pagina, "Revisão do orçamento")
+    principal = "#acoes-da-barra [data-acao='conferir-ata']"
+    pagina.wait_for_selector(principal, timeout=5000)
+    abas = pagina.locator(".barra [role='tab']").count()
+    pagina.click(principal)
+    pagina.wait_for_selector(".conferencia-seq", timeout=5000)
+
+    titulo = pagina.text_content("#titulo")
+    conferir(titulo == "Conferindo a ata · Revisão do orçamento", f"o botão principal entra direto na sequência ({titulo!r})")
+    sub = pagina.text_content("#subtitulo")
+    conferir(sub == "item 1 de 7 · 1 visto", f"o subtítulo diz onde se está ({sub!r})")
+    barra = pagina.eval_on_selector_all("#acoes-da-barra button", "els => els.map((e) => e.textContent)")
+    conferir(barra == ["Sair da sequência"], f"e a barra só tem 'Sair da sequência' ({barra})")
+    conferir(pagina.locator(".barra [role='tab']").count() == 0, "as abas somem enquanto a sequência dura")
+    conferir(pagina.locator("#painel-ata .ata__topo").is_hidden(), "e o Refazer da aba também")
+    lados = pagina.evaluate("""() => {
+      const c = document.querySelector('.conferencia-seq__palco').getBoundingClientRect();
+      const m = document.querySelector('.conferencia-seq__mapa').getBoundingClientRect();
+      return { cartao: [Math.round(c.left), Math.round(c.right)], mapa: [Math.round(m.left), Math.round(m.right)] };
+    }""")
+    conferir(lados["mapa"][0] >= lados["cartao"][1] and lados["mapa"][1] <= 945,
+             f"a 945 o cartão e o mapa ficam lado a lado ({lados})")
+    vaza = pagina.evaluate("""() => {
+      const m = document.querySelector('.conferencia-seq__mapa').getBoundingClientRect();
+      return [...document.querySelectorAll('.conferencia-seq__mapa button')]
+        .filter((b) => b.getBoundingClientRect().right > m.right).map((b) => b.textContent);
+    }""")
+    conferir(vaza == [], f"e nada do mapa passa da borda dele: o texto longo corta com reticência ({vaza})")
+    conferir(pagina.evaluate(CARTAO_ATUAL) == "abertura", "começa pela abertura, que ninguém viu")
+    atual = pagina.eval_on_selector_all(".conferencia-seq__mapa [aria-current='step']", "els => els.map((e) => e.textContent)")
+    conferir(len(atual) == 1 and "Abertura do e-mail" in atual[0], f"e o mapa marca onde se está ({atual})")
+
+    # Daqui em diante, só o teclado.
+    pagina.keyboard.press("Enter")
+    esperar_cartao(pagina, "r1")
+    tocou = pagina.evaluate("() => window.__tocou")
+    conferir(bool(tocou) and tocou["t"] == 12 and "mix.wav" in (tocou["src"] or ""),
+             f"ao chegar no item, a fala dele toca sozinha ({tocou})")
+    pagina.keyboard.press("Enter")
+    esperar_cartao(pagina, "r2")
+    conferir(pagina.evaluate("() => window.__tocou.t") == 40, "e no seguinte, a dele")
+    pagina.keyboard.press("Enter")
+    esperar_cartao(pagina, "p1")
+    grupos = pagina.eval_on_selector_all(".conferencia-seq__grupo",
+                                         "els => els.map((e) => [e.querySelector('h3').textContent, e.querySelector('span').textContent])")
+    conferir(["Resolvidos", "2 de 2"] in grupos, f"o mapa mostra 'Resolvidos 2 de 2' ({grupos})")
+    pagina.keyboard.press("t")
+    esperar_cartao(pagina, "p3")
+    conferir(True, "T tira e pula o retirado que estava no caminho")
+    riscado = pagina.eval_on_selector_all(".conferencia-seq__passo--fora", "els => els.map((e) => e.textContent)")
+    conferir(any("Revisar o teto" in t for t in riscado), f"o tirado aparece riscado no mapa ({riscado})")
+    pagina.keyboard.press("ArrowRight")
+    esperar_cartao(pagina, "a1")
+    conferir(pagina.locator(".conferencia-seq__palco >> text=Aprovar").count() == 0,
+             "o a confirmar não tem Aprovar: tem 'Dar destino'")
+
+    pagina.keyboard.press("c")
+    pagina.wait_for_selector(".conferencia-seq__palco .conferencia__editor textarea", timeout=5000)
+    foco = pagina.evaluate("() => document.activeElement.tagName")
+    conferir(foco == "TEXTAREA", f"C abre o editor no lugar do cartão, com o foco no texto ({foco})")
+    pagina.keyboard.type("t")
+    pagina.keyboard.press("Enter")
+    pagina.keyboard.press("ArrowRight")
+    valor = pagina.eval_on_selector(".conferencia-seq__palco .conferencia__editor textarea", "e => e.value")
+    conferir(valor.startswith("Cortar 10% do marketing.t"), f"com o foco no campo, 't' escreve ({valor!r})")
+    conferir(mudancas(pagina).count(["tirar", "a1"]) == 0, "e não tira o item")
+    pagina.click(".conferencia-seq__palco .conferencia__editor >> text=Cancelar")
+    esperar_cartao(pagina, "a1")
+
+    pagina.keyboard.press("ArrowRight")
+    pagina.wait_for_selector(".conferencia-seq__fim", timeout=5000)
+    conferir(pagina.locator(".conferencia-seq__fim .conferencia__nao-faladas").count() == 1,
+             "no fim, os itens do projeto que a ata não citou")
+    conferir(mudancas(pagina) == [["aprovar-abertura", None], ["aprovar", "r1"], ["aprovar", "r2"], ["tirar", "p1"]],
+             f"o núcleo recebeu as mudanças certas, na ordem ({mudancas(pagina)})")
+    pagina.click(".conferencia-seq__fim >> text=Concluir e abrir no e-mail")
+    esperar_cartao(pagina, "p3")
+    alerta_ = pagina.text_content(".conferencia-seq__palco .aa-alerta")
+    conferir("«Marcar a validação.» tem aviso" in alerta_, f"o bloqueio leva ao item que bloqueia, com a frase ({alerta_!r})")
+    conferir(not any(m[0] == "concluir" for m in mudancas(pagina)), "e não conclui")
+
+    pagina.click("#acoes-da-barra [data-acao='sair-da-sequencia']")
+    pagina.wait_for_selector("#painel-ata [data-acao='conferir']", timeout=5000)
+    conferir(pagina.is_visible("#painel-ata [data-acao='conferir']")
+             and pagina.text_content("#painel-ata [data-acao='conferir']") == "Conferir a ata",
+             "'Sair da sequência' volta à aba Ata, com 'Conferir a ata'")
+    conferir(pagina.text_content("#titulo") == "Revisão do orçamento", "o título volta a ser o da reunião")
+    conferir(pagina.locator(".barra [role='tab']").count() == abas > 0, f"as abas voltam ({abas})")
+    conferir(pagina.locator("#acoes-da-barra [data-acao='conferir-ata']").count() == 1, "e o botão principal também")
+    estado = pagina.text_content("#painel-ata .conferencia__estado")
+    conferir(estado == "5 de 7 itens vistos", f"a aba diz quanto já se viu ({estado!r})")
+    conferir("tom passa a ser separado" in pagina.text_content("#painel-ata .ata__texto"), "e mostra a ata, para ler")
+    # A sequência acabou: as teclas não agem mais.
+    antes = len(mudancas(pagina))
+    pagina.keyboard.press("t")
+    pagina.wait_for_timeout(100)
+    conferir(len(mudancas(pagina)) == antes, "fora da sequência, T não faz nada")
+
+
+def prova_conferencia_conferida_abre_o_email(pagina) -> None:
+    pagina.evaluate("() => { navigator.clipboard.write = async () => {}; navigator.clipboard.writeText = async () => {}; }")
+    abrir_reuniao(pagina, "Ata conferida")
+    principal = "#acoes-da-barra [data-acao='abrir-no-email']"
+    pagina.wait_for_selector(principal, timeout=5000)
+    conferir(pagina.text_content(principal) == "Abrir no e-mail", "a ata conferida tem 'Abrir no e-mail' como próximo passo")
+    pagina.click(principal)
+    pagina.wait_for_function("() => window.__pedidos.some((q) => q.op === 'abrir-no-email')", timeout=5000)
+    conferir(pagina.evaluate(ABA_ESCOLHIDA) == "ata", "o principal mostra a aba Ata e aciona o e-mail")
+    conferir(pagina.is_visible("#painel-ata [data-acao='abrir-no-email']"), "que tem o seu 'Abrir no e-mail'")
+    conferir(pagina.locator(".conferencia-seq").count() == 0, "sem sequência: a ata conferida não se confere de novo")
+    conferir(pagina.is_visible("#painel-ata .ata__texto"), "e com a ata para ler")
+    pagina.wait_for_selector("#painel-ata .conferencia__email", timeout=5000)
+    conferir(True, "e o aviso de colar o texto no e-mail")
 
 
 def prova_principal_nao_refaz_ata_de_fora(pagina) -> None:
@@ -1144,6 +1316,10 @@ def prova_selo_das_notas(pagina) -> None:
 prova_proximo_passo_na_reuniao.extras = True
 prova_selo_das_notas.extras = True
 prova_principal_nao_refaz_ata_de_fora.extras = True
+prova_conferencia_em_sequencia.extras = True
+prova_conferencia_em_sequencia.janela = (945, 610)
+prova_conferencia_conferida_abre_o_email.extras = True
+prova_conferencia_conferida_abre_o_email.janela = (945, 610)
 
 
 # Uma reunião de verdade tem centenas de trechos: é nela que se perde o lugar.
@@ -1856,7 +2032,8 @@ def prova_semana_nao_cobre_os_filtros(pagina) -> None:
 prova_semana_nao_cobre_os_filtros.janela = (945, 610)
 
 
-PROVAS = [prova_reuniao_cabe_em_945, prova_proximo_passo_na_reuniao, prova_principal_nao_refaz_ata_de_fora, prova_selo_das_notas, prova_projeto_volta_pela_barra, prova_grupos, prova_busca, prova_filtros, prova_filtro_de_data, prova_calendario, prova_calendario_cabe_na_janela,
+PROVAS = [prova_reuniao_cabe_em_945, prova_proximo_passo_na_reuniao, prova_conferencia_em_sequencia,
+          prova_conferencia_conferida_abre_o_email, prova_principal_nao_refaz_ata_de_fora, prova_selo_das_notas, prova_projeto_volta_pela_barra, prova_grupos, prova_busca, prova_filtros, prova_filtro_de_data, prova_calendario, prova_calendario_cabe_na_janela,
           prova_calendario_atravessa_o_mes, prova_calendario_sobrevive_a_tarefa,
           prova_sem_resultado, prova_criterios_sobrevivem,
           prova_painel, prova_transcricao_em_curso, prova_janela_estreita, prova_ata_na_reuniao_pedida,
@@ -1881,6 +2058,33 @@ PROVAS = [prova_reuniao_cabe_em_945, prova_proximo_passo_na_reuniao, prova_princ
           prova_semana_resumo_na_janela_estreita, prova_painel_rola_sozinho,
           prova_painel_sem_abrir_repetido, prova_semana_nao_cobre_os_filtros]
 
+
+
+def fotografar_conferencia(navegador, porta: int, pasta: Path) -> None:
+    """A conferência a 945x610: a aba a conferir, a sequência num item, o fim, e a aba conferida."""
+    pagina, _ = abrir(navegador, porta, 945, 610, extras=True)
+    abrir_reuniao(pagina, "Revisão do orçamento")
+    pagina.click(".barra [data-aba='ata']")
+    pagina.wait_for_selector("#painel-ata [data-acao='conferir']", timeout=5000)
+    pagina.screenshot(path=str(pasta / "conferencia-aba-a-conferir-945.png"))
+    pagina.click("#painel-ata [data-acao='conferir']")
+    pagina.wait_for_selector(".conferencia-seq", timeout=5000)
+    pagina.screenshot(path=str(pasta / "conferencia-sequencia-abertura-945.png"))
+    for _ in range(3):
+        pagina.keyboard.press("Enter")
+        pagina.wait_for_timeout(100)
+    pagina.screenshot(path=str(pasta / "conferencia-sequencia-945.png"))
+    for _ in range(3):
+        pagina.keyboard.press("ArrowRight")
+        pagina.wait_for_timeout(100)
+    pagina.screenshot(path=str(pasta / "conferencia-sequencia-fim-945.png"))
+    pagina.close()
+    pagina, _ = abrir(navegador, porta, 945, 610, extras=True)
+    abrir_reuniao(pagina, "Ata conferida")
+    pagina.click(".barra [data-aba='ata']")
+    pagina.wait_for_selector("#painel-ata [data-acao='abrir-no-email']", timeout=5000)
+    pagina.screenshot(path=str(pasta / "conferencia-aba-conferida-945.png"))
+    pagina.close()
 
 
 def main() -> int:
@@ -1933,6 +2137,7 @@ def main() -> int:
                         pagina, _ = abrir(navegador, porta, largura, altura, tema)
                         pagina.screenshot(path=str(args.fotos / f"reunioes-{tema}-{largura}.png"))
                         pagina.close()
+                fotografar_conferencia(navegador, porta, args.fotos)
             navegador.close()
         srv.shutdown()
 

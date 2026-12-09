@@ -127,10 +127,13 @@ export function telaDaReuniao(g, dados, { cabecalho, tela, aba = "transcricao", 
     chip.texto.textContent = rotuloDoVinculo({ cliente: g.cliente, projeto: g.projeto });
   };
   pintarChip();
-  cabecalho(tituloDe(g), [
+  // Uma função, e não uma chamada: a conferência em sequência troca o
+  // cabeçalho, e sair dela o devolve.
+  const pintarCabecalho = () => cabecalho(tituloDe(g), [
     diaDe(g.nome) ? quando(g.nome) : null, duracao(g.duracao_s), chip.raiz,
     g.convidados > 0 ? `${g.convidados} convidados` : null,
   ], true);
+  pintarCabecalho();
 
   // Falantes é da reunião, e não de uma aba: nomear quem falou serve à ata e às
   // notas também. O painel continua sendo da revisão (revisao.js), que é quem
@@ -177,7 +180,10 @@ export function telaDaReuniao(g, dados, { cabecalho, tela, aba = "transcricao", 
       setTimeout(() => { copiada = false; pintarPrincipal(); }, 2000);
       return;
     }
-    if (acao === "gerar-ata" || acao === "abrir-no-email") {
+    // O botão da aba que cada passo aciona. "Conferir a ata" entra direto na
+    // sequência (prancha 3B).
+    const naAba = { "gerar-ata": "ata", "abrir-no-email": "abrir-no-email", "conferir-ata": "conferir" }[acao];
+    if (naAba) {
       // Espera a aba montar: o botão que se vai clicar nasce dentro dela.
       await mostrar("ata", { focar: true });
       // O g do botão pode estar velho (a ata nasceu fora desta aba): a leitura
@@ -185,8 +191,7 @@ export function telaDaReuniao(g, dados, { cabecalho, tela, aba = "transcricao", 
       // Senão, "Gerar" viraria um refazer sem pergunta.
       pintarPrincipal();
       if (passo.acao !== acao) return;
-      abas.get("ata").painel.querySelector(
-        acao === "gerar-ata" ? "[data-acao='ata']" : "[data-acao='abrir-no-email']")?.click();
+      abas.get("ata").painel.querySelector(`[data-acao='${naAba}']`)?.click();
       return;
     }
     mostrar("ata", { focar: true });
@@ -230,6 +235,47 @@ export function telaDaReuniao(g, dados, { cabecalho, tela, aba = "transcricao", 
       pintarSelos();
     }).catch(() => {});
   });
+
+  // ── a conferência um item por vez (prancha 3B)
+  //
+  // Enquanto ela dura, o cabeçalho é dela: "Conferindo a ata · <título>", onde
+  // se está, e na barra só "Sair da sequência" — as abas somem. Quem desenha a
+  // sequência é conferencia.js, que avisa por estes três; a barra é daqui.
+  // Todos conferem `raiz.isConnected`: a resposta do núcleo pode chegar depois
+  // de a pessoa ter ido para outra tela, e o cabeçalho já é de outra.
+  let naSequencia = null;   // { sair, pintado } enquanto ela dura
+  const sequencia = {
+    aoEntrarNaSequencia: ({ sair }) => {
+      if (!raiz.isConnected) return;
+      naSequencia = { sair, pintado: null };
+      const sairB = document.createElement("button");
+      sairB.type = "button";
+      sairB.className = "aa-btn aa-btn-secundario";
+      sairB.dataset.acao = "sair-da-sequencia";
+      sairB.textContent = "Sair da sequência";
+      sairB.addEventListener("click", () => sair());
+      acoesDaBarra(sairB);
+      abasDaBarra();
+    },
+    aoMudarNaSequencia: ({ item, total, vistos }) => {
+      if (!raiz.isConnected || !naSequencia) return;
+      const t = `Conferindo a ata · ${tituloDe(g)}`;
+      const quantos = `${vistos} ${vistos === 1 ? "visto" : "vistos"}`;
+      const sub = item ? `item ${item} de ${total} · ${quantos}` : `fim · ${vistos} de ${total} vistos`;
+      // cabecalho() para o áudio: repintar o mesmo texto cortaria a fala que
+      // acabou de começar a tocar.
+      if (naSequencia.pintado === `${t}\n${sub}`) return;
+      naSequencia.pintado = `${t}\n${sub}`;
+      cabecalho(t, sub, false);
+    },
+    aoSairDaSequencia: () => {
+      naSequencia = null;
+      if (!raiz.isConnected) return;
+      pintarCabecalho();
+      barra();
+      abasDaBarra(lista);
+    },
+  };
 
   // Os dois selos que dependem de leitura: o da ata (quantos itens pedem
   // atenção) e o das notas (quantos momentos). Pintados de uma vez.
@@ -279,6 +325,7 @@ export function telaDaReuniao(g, dados, { cabecalho, tela, aba = "transcricao", 
           atencao = r?.conferencia ? contarAtencao(r.conferencia) : null;
           pintarSelos();
         },
+        sequencia,
       });
     },
     notas: (p) => p.appendChild(blocoDeNotas(g.caminho, {
@@ -295,6 +342,9 @@ export function telaDaReuniao(g, dados, { cabecalho, tela, aba = "transcricao", 
 
   function mostrar(id, { focar = false } = {}) {
     const alvo = abas.has(id) ? id : "transcricao";
+    // Outra aba pedida pelo endereço no meio da sequência: sai dela antes, para
+    // o cabeçalho e as abas voltarem.
+    if (naSequencia && alvo !== "ata") naSequencia.sair();
     const antes = [...abas.values()].find((a) => !a.painel.hidden);
     if (antes) antes.rolagem = rolador().scrollTop;
     for (const [outro, a] of abas) {

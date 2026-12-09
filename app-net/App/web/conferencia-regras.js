@@ -196,3 +196,26 @@ export function vizinho(c, id, passo) {
   const k = ids.indexOf(id);
   return k < 0 ? null : ids[k + passo] ?? null;
 }
+
+/**
+ * Quantos da sequência já foram vistos, e quantos ela tem: o "item 5 de 7 · 4
+ * vistos" do cabeçalho e o "N de M itens vistos" da aba. A mesma conta do mapa
+ * — a abertura entra, e o retirado conta como visto.
+ */
+export function andamentoDaSequencia(c) {
+  const ids = sequencia(c);
+  const porId = new Map((c.itens || []).map((i) => [i.id, i]));
+  const vistos = ids.filter((id) => (id === "abertura" ? !aberturaPedeAtencao(c) : visto(porId.get(id)))).length;
+  return { total: ids.length, vistos };
+}
+
+/**
+ * O `vizinho` que a tela usa para andar: pula o retirado, que já foi decidido
+ * e só se visita pelo mapa (para trazer de volta).
+ */
+export function vizinhoSemRetirado(c, id, passo) {
+  const porId = new Map((c.itens || []).map((i) => [i.id, i]));
+  let k = vizinho(c, id, passo);
+  while (k && k !== "abertura" && fora(porId.get(k))) k = vizinho(c, k, passo);
+  return k;
+}

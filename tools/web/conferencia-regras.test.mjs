@@ -154,3 +154,18 @@ test("vizinho anda pela sequência e devolve null fora dela", () => {
   assert.equal(R.vizinho(SEQ, "a1", +1), null);
   assert.equal(R.vizinho(SEQ, "nenhum", +1), null);
 });
+
+test("o andamento da sequência conta a abertura vista e o retirado como vistos", () => {
+  assert.deepEqual(R.andamentoDaSequencia(SEQ), { total: 7, vistos: 4 });
+  assert.deepEqual(R.andamentoDaSequencia({ ...SEQ, abertura_revisao: "a_conferir" }), { total: 7, vistos: 3 });
+  assert.deepEqual(R.andamentoDaSequencia({ itens: [], abertura: "" }), { total: 0, vistos: 0 });
+});
+
+test("andar pela sequência pula o retirado", () => {
+  assert.equal(R.vizinhoSemRetirado(SEQ, "p1", +1), "p3");
+  assert.equal(R.vizinhoSemRetirado(SEQ, "p3", -1), "p1");
+  assert.equal(R.vizinhoSemRetirado(SEQ, "r1", -1), "abertura");
+  assert.equal(R.vizinhoSemRetirado(SEQ, "a1", +1), null);
+  const tudoFora = { abertura: "", itens: [item("x", "pendente"), item("y", "pendente", { revisao: "retirado" })] };
+  assert.equal(R.vizinhoSemRetirado(tudoFora, "x", +1), null);
+});

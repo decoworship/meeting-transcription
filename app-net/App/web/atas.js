@@ -110,8 +110,11 @@ export function botoesDaAta(lerMarkdown, gravacao, depois) {
  *   o selo recontar o que ainda pede atenção.
  * @param aoCarregar recebe a resposta da op `ata` (ou nulo) depois de cada
  *   leitura: é o que o botão principal da reunião lê para saber o próximo passo.
+ * @param sequencia `{ aoEntrarNaSequencia, aoMudarNaSequencia,
+ *   aoSairDaSequencia }`: a conferência um item por vez troca o cabeçalho da
+ *   reunião, e quem o pinta é ela (ver montarConferencia).
  */
-export async function montarAta(painel, g, { aoContar, aoMudarEstado, aoCarregar } = {}) {
+export async function montarAta(painel, g, { aoContar, aoMudarEstado, aoCarregar, sequencia } = {}) {
   let tipos, doProjeto;
   try {
     // O tipo de ata padrão do projeto (Ajustes › Clientes, plano 4a). Sem
@@ -164,7 +167,8 @@ export async function montarAta(painel, g, { aoContar, aoMudarEstado, aoCarregar
   // conferência concluída.
   let ultima = null;
   const carregar = async () => {
-    ultima = await carregarAta(g, corpo, botao, { aoContar, aoMudarEstado, rotuloDoTipo, recarregar: () => carregar() });
+    ultima = await carregarAta(g, corpo, botao,
+      { aoContar, aoMudarEstado, rotuloDoTipo, recarregar: () => carregar(), sequencia });
     aoCarregar?.(ultima);
   };
 
@@ -200,8 +204,9 @@ export async function montarAta(painel, g, { aoContar, aoMudarEstado, aoCarregar
   const sair = assinar("janela", () => {
     if (!raiz.isConnected) { sair(); return; }
     if (raiz.offsetParent === null || ataEmCurso(g.caminho)) return;   // aba escondida, ou gerando
-    // Uma edição aberta na conferência não pode sumir porque a janela piscou.
-    if (corpo.querySelector(".conferencia__item.conferencia__editor")) return;
+    // A conferência em sequência não pode sumir porque a janela piscou: a
+    // releitura a trocaria pela aba, com o cabeçalho dela ainda na barra.
+    if (corpo.querySelector(".conferencia-seq")) return;
     carregar();
   });
 }
@@ -214,7 +219,7 @@ export async function montarAta(painel, g, { aoContar, aoMudarEstado, aoCarregar
  * (conferencia.js); a proposta do Claude, quando há, vira rascunho sozinha numa
  * reunião sem ata, e pede um gesto numa que já tem.
  */
-async function carregarAta(g, corpo, botao, { aoContar, aoMudarEstado, rotuloDoTipo, recarregar } = {}) {
+async function carregarAta(g, corpo, botao, { aoContar, aoMudarEstado, rotuloDoTipo, recarregar, sequencia } = {}) {
   let r;
   try {
     r = await pedir("ata", { gravacao: g.caminho });
@@ -241,11 +246,14 @@ async function carregarAta(g, corpo, botao, { aoContar, aoMudarEstado, rotuloDoT
 
   if (r.conferencia) {
     const tela = document.createElement("div");
+    // Na página antes de montar: a conferência confere `isConnected` antes de
+    // tocar áudio e de ouvir o teclado.
+    corpo.replaceChildren(...(faixa ? [faixa] : []), tela);
     montarConferencia(tela, g, r, {
       recarregar,
       aoMudar: (c) => aoMudarEstado?.(c?.estado ?? null, c),
+      ...sequencia,
     });
-    corpo.replaceChildren(...(faixa ? [faixa] : []), tela);
     return r;
   }
 
@@ -374,7 +382,7 @@ function faixaDaProposta(g, r, recarregar) {
  * que uma transcrição contiver algo parecido com uma tag não pode ser o dia em
  * que o app a executa.
  */
-function renderizar(markdown, { aoMarcar } = {}) {
+export function renderizar(markdown, { aoMarcar } = {}) {
   const nos = [];
   // O número da caixinha, na ordem em que aparece: é o que o núcleo usa para
   // achar a linha (e confere pelo texto, caso a ata tenha mudado).
