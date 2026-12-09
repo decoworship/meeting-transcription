@@ -27,6 +27,11 @@ const DONO = "You";
 /**
  * Monta o painel e o liga ao canal de eventos.
  *
+ * @param opcoes.aoFalar `(falas) => void`, com as três últimas falas firmes
+ *   (`[{ quem, texto, t }]`, a mais recente por último) cada vez que uma fala
+ *   firma ou cresce. É a faixa do Gravador, que mostra o fim da conversa sem o
+ *   painel inteiro aberto. `quem` é o rótulo que o painel mostra: "Você",
+ *   "Outros", ou o nome dos nomes ao vivo.
  * @returns `{ raiz, encerrar }`. Quem sai de tela chama `encerrar()`.
  */
 export function painelAoVivo(opcoes = {}) {
@@ -150,6 +155,19 @@ export function painelAoVivo(opcoes = {}) {
   //: lista porque não é um item: é um rascunho que some quando firma.
   let volatil = null;
 
+  //: As três últimas falas firmes, para o `aoFalar`. **Firme, e não fechada no
+  //: sentido da régua**: a linha que ainda cresce entra com o texto que já tem.
+  //: Esperar a régua fechá-la atrasaria a faixa uma fala inteira — num
+  //: monólogo, um minuto —, e o rascunho fica de fora porque ainda muda.
+  const recentes = [];
+  function contarFala(fala) {
+    recentes.push(fala);
+    if (recentes.length > 3) recentes.shift();
+  }
+  function avisarFalas() {
+    opcoes.aoFalar?.(recentes.map((f) => ({ ...f })));
+  }
+
   function acrescentarLegenda(g) {
     // O tempo do próprio pedaço quando ele traz — é o que põe a hora certa na
     // legenda redesenhada ao voltar; o relógio da tela só no rascunho.
@@ -164,13 +182,17 @@ export function painelAoVivo(opcoes = {}) {
         const anterior = linha;
         const no = linhaDeFala(t, quem, mostraDono(anterior, quem), "");
         corpo.insertBefore(no.raiz, volatil?.raiz ?? null);
-        linha = { no, texto: "", dono: quem, ate_s: t, palavras: 0 };
+        linha = { no, texto: "", dono: quem, ate_s: t, palavras: 0,
+                  fala: { quem: rotuloDoDono(quem), texto: "", t } };
+        contarFala(linha.fala);
         esconderVazio();
       }
       linha.texto = (linha.texto + g.novo).replace(/\s+/g, " ").trimStart();
       linha.no.texto.textContent = linha.texto;
       linha.ate_s = t;
       linha.palavras = contarPalavras(linha.texto);
+      linha.fala.texto = linha.texto;
+      avisarFalas();
       lista.seguirAoFim();
     }
 
@@ -244,9 +266,14 @@ export function painelAoVivo(opcoes = {}) {
     const separador = { separador: true, bloco: b };
     const itens = [{ item: separador, indice: -1 - b.n }];
 
-    for (const t of b.trechos ?? [])
+    for (const t of b.trechos ?? []) {
       itens.push({ item: t, indice: itens.length + b.n * 1000 });
+      // O trecho de um bloco já chega fechado: é fala inteira para a faixa.
+      const texto = (t.text || "").trim();
+      if (texto) contarFala({ quem: rotuloDoDono((t.speaker || "") === DONO), texto, t: t.start });
+    }
     lista.acrescentar(itens);
+    if (b.trechos?.length) avisarFalas();
   }
 
   /** O separador de bloco, ou uma linha de trecho. */

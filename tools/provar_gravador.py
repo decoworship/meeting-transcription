@@ -373,15 +373,25 @@ def prova_gravando_faixa_e_grade(pagina) -> None:
     pagina.wait_for_timeout(200)
     conferir(texto(pagina, ".grav-faixa .grav-vinculo") == "Algar › Agentes", "o cliente › projeto da gravação")
     rotulos = pagina.eval_on_selector_all(".grav-faixa .faixa", "els => els.map((e) => [e.textContent, e.title])")
-    conferir(rotulos == [["Seu microfone", "Headset AN01 Hands-Free"], ["Áudio da reunião", "Alto-falantes (Realtek Audio)"]],
+    # 1B: os medidores dividem a linha do relógio, com o rótulo curto.
+    conferir(rotulos == [["mic", "Headset AN01 Hands-Free"], ["reunião", "Alto-falantes (Realtek Audio)"]],
              f"os medidores, com o dispositivo no title ({rotulos})")
+    linha = pagina.evaluate("""() => ['.grav-faixa__tempo', '.grav-faixa__medidores'].map((s) => {
+        const r = document.querySelector(s).getBoundingClientRect(); return [r.top, r.bottom]; })""")
+    conferir(linha[1][0] < linha[0][1] and linha[1][1] > linha[0][0],
+             f"na mesma linha do relógio ({linha})")
     botoes = pagina.eval_on_selector_all(".grav-faixa__acoes button", "els => els.map((e) => e.textContent)")
     conferir(botoes == ["Marcar momento", "Capturar tela", "Mutar", "Parar"],
              f"Marcar momento · Capturar tela · Mutar · Parar ({botoes})")
-    caixas = pagina.evaluate("""() => ['.grav-grade > .aovivo', '.grav-grade > .grav-abas'].map((s) => {
+    # 1B: as abas têm a largura da grade; a legenda inteira só abre ao lado.
+    caixas = pagina.evaluate("""() => ['.grav-grade', '.grav-grade > .grav-abas'].map((s) => {
         const r = document.querySelector(s).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.width)]; })""")
-    conferir(caixas[0][0] < caixas[1][0] and caixas[0][1] > caixas[1][1] * 1.5,
-             f"a legenda larga à esquerda, as abas à direita ({caixas})")
+    conferir(caixas[0] == caixas[1] and not pagina.is_visible(".grav-grade > .aovivo"),
+             f"as notas com a largura toda, e a legenda inteira fechada ({caixas})")
+    campo = pagina.evaluate("() => document.querySelector('.notas__texto').getBoundingClientRect().height")
+    rodape = pagina.evaluate("() => document.querySelector('.grav-abas__dica').getBoundingClientRect().bottom")
+    conferir(campo >= 350 and rodape <= 800, f"a 1280×800, campo alto e rodapé à vista ({campo:.0f}, {rodape:.0f})")
+    conferir(pagina.is_visible(".grav-capturar__rotulo"), "e, com largura, o Capturar tela mostra o nome")
     abas = pagina.eval_on_selector_all("[role='tab']", "els => els.map((e) => [e.textContent, e.getAttribute('aria-selected')])")
     conferir(abas == [["Notas", "true"], ["Perguntar", "false"]], f"Notas e Perguntar em abas ({abas})")
     pagina.focus("#grav-aba-notas")
@@ -483,12 +493,15 @@ prova_vinculo_durante_a_gravacao.antes = GRAVANDO
 def prova_sem_legenda(pagina) -> None:
     pagina.wait_for_timeout(200)
     conferir(not pagina.is_visible(".grav-grade > .aovivo"), "sem legenda, nenhuma coluna de legenda vazia")
-    conferir(pagina.is_visible(".grav-sem-legenda") and "placa de vídeo" in texto(pagina, ".grav-sem-legenda")
-             and "Por que não há: nem a legenda" in texto(pagina, ".grav-sem-legenda"),
-             "um cartão diz o que a legenda faria, quanto custa e por que não há")
-    caixas = pagina.evaluate("""() => ['.grav-grade > .grav-abas', '.grav-grade > .grav-sem-legenda'].map((s) => {
-        const r = document.querySelector(s).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.width)]; })""")
-    conferir(caixas[0][0] < caixas[1][0] and caixas[0][1] > caixas[1][1], f"as notas ficam largas, à esquerda ({caixas})")
+    # 1B: o cartão virou linha; o que a legenda faria e por que não há, no title.
+    dica = pagina.get_attribute(".grav-sem-legenda", "title") or ""
+    conferir(pagina.is_visible(".grav-sem-legenda") and "placa de vídeo" in dica
+             and "Por que não há: nem a legenda" in dica,
+             "a linha diz, no title, o que a legenda faria, quanto custa e por que não há")
+    conferir(not pagina.is_visible(".grav-grade > .grav-sem-legenda"), "e não ocupa coluna na grade")
+    pagina.click(".grav-sem-legenda >> text=Abrir Ajustes › Gravador")
+    pagina.wait_for_selector("#ir-config[aria-current='page']", timeout=3000)
+    conferir(True, "o link leva a Ajustes")
     conferir(texto(pagina, "#acoes-da-barra") == "", "e o selo da placa some")
 
 
@@ -534,6 +547,15 @@ def prova_janela_estreita_antes(pagina) -> None:
 def prova_janela_estreita_gravando(pagina) -> None:
     conferir(pagina.evaluate(SEM_ROLAGEM_LATERAL), "a 900 px, gravando, sem rolagem lateral")
     conferir(pagina.is_visible(".grav-faixa__acoes >> text=Parar"), "e o Parar à vista")
+    for t, novo, dono in QUATRO_FALAS:
+        legenda(pagina, t, novo, "", dono)
+    pagina.click(".grav-legenda >> text=Ver a legenda ›")
+    ordem = pagina.evaluate("""() => {
+        const campo = document.querySelector('.notas__texto').getBoundingClientRect();
+        const paineis = [...document.querySelectorAll('.aovivo')].filter((e) => e.checkVisibility());
+        return [paineis.length, paineis.every((e) => e.getBoundingClientRect().top >= campo.bottom)]; }""")
+    conferir(ordem[0] == 1 and ordem[1], f"a 900 px, as notas vêm antes da legenda aberta, de cima para baixo ({ordem})")
+    conferir(pagina.evaluate(SEM_ROLAGEM_LATERAL), "e, aberta, sem rolagem lateral")
 
 
 prova_janela_estreita_antes.janela = (900, 700)
@@ -614,7 +636,111 @@ def prova_bandeirinha(pagina) -> None:
 
 prova_bandeirinha.antes = GRAVANDO
 
-PROVAS = [prova_monta, prova_gravar_sem_so_quando_e_verdade, prova_gravar_sem_quando_nada_rotula,
+# ─────────────────────────── a onda 2 (1B): as notas ficam com a tela
+
+QUATRO_FALAS = [(1752, " a gente pode usar o mesmo padrão do app de cobrança", False),
+                (1780, " pode ser, mas lá o público é outro", True),
+                (1838, " uma coisa que preocupa é o volume no primeiro dia", False),
+                (1851, " a gente espera uns dois mil acessos", True)]
+
+
+def caixa(pagina, seletor: str) -> dict | None:
+    return pagina.evaluate("""(s) => { const e = document.querySelector(s); if (!e) return null;
+        const r = e.getBoundingClientRect();
+        return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; }""",
+                           seletor)
+
+
+def prova_notas_em_primeiro(pagina) -> None:
+    for t, novo, dono in QUATRO_FALAS:
+        legenda(pagina, t, novo, "", dono)
+    falas = pagina.eval_on_selector_all(".grav-legenda__fala:not([hidden])", "els => els.map((e) => e.textContent)")
+    conferir(pagina.is_visible(".grav-legenda") and falas == [
+        "Você · pode ser, mas lá o público é outro",
+        "Outros · uma coisa que preocupa é o volume no primeiro dia",
+        "Você · a gente espera uns dois mil acessos"],
+        f"a faixa da legenda mostra as três últimas falas, a mais recente por último ({falas})")
+    # (a) a faixa de controle numa linha só: relógio, medidores e botões lado a
+    # lado, e o Capturar tela só com o ícone — com o nome no aria-label.
+    tempo, medidores, acoes = (caixa(pagina, s) for s in
+                               (".grav-faixa__tempo", ".grav-faixa__medidores", ".grav-faixa__acoes"))
+    numa_linha = all(c["top"] < tempo["bottom"] and c["bottom"] > tempo["top"] for c in (medidores, acoes))
+    rotulo_captura = caixa(pagina, ".grav-capturar__rotulo")
+    conferir(numa_linha and rotulo_captura["width"] <= 1
+             and pagina.get_attribute(".grav-capturar", "aria-label") == "Capturar tela",
+             f"a faixa de controle numa linha, o Capturar tela só com o ícone "
+             f"(faixa {caixa(pagina, '.grav-faixa')['height']:.0f} px de altura)")
+    # (b) a faixa da legenda e a fileira das abas, mais baixas.
+    faixa_legenda = caixa(pagina, ".grav-legenda")
+    abas = caixa(pagina, ".grav-abas__lista")
+    conferir(faixa_legenda["height"] <= 70 and abas["height"] <= 35,
+             f"a faixa da legenda até 70 px e as abas até 35 px "
+             f"({faixa_legenda['height']:.0f}, {abas['height']:.0f})")
+    # (c) o campo das notas logo abaixo, e com altura.
+    campo = caixa(pagina, ".notas__texto")
+    print(f"         (945×610: o campo das notas começa em {campo['top']:.0f} px e tem {campo['height']:.0f} px)")
+    conferir(campo["top"] <= 320 and campo["height"] >= 220,
+             f"o campo das notas começa até 320 px do topo e tem pelo menos 220 px "
+             f"(top {campo['top']:.0f}, altura {campo['height']:.0f})")
+    # (d) o rodapé das notas dentro da janela, sem rolar.
+    rodape = caixa(pagina, ".grav-abas__dica")
+    conferir(rodape["bottom"] <= 610, f"o rodapé das notas dentro dos 610 px (fundo {rodape['bottom']:.0f})")
+    conferir(not pagina.is_visible(".aovivo"), "o painel da legenda nasce fechado")
+    pagina.click(".grav-legenda >> text=Ver a legenda ›")
+    aovivo = caixa(pagina, ".aovivo")
+    campo = caixa(pagina, ".notas__texto")
+    conferir(pagina.is_visible(".aovivo") and aovivo["left"] > campo["right"],
+             f"\"Ver a legenda ›\" abre o painel à direita das notas ({aovivo['left']:.0f} > {campo['right']:.0f})")
+    pagina.click(".aovivo >> text=Fechar")
+    conferir(not pagina.is_visible(".aovivo"), "e o Fechar dele o fecha de novo")
+    conferir(pagina.evaluate(SEM_ROLAGEM_LATERAL), "sem rolagem lateral")
+
+
+def prova_momentos_ao_lado_das_notas(pagina) -> None:
+    pagina.fill(".notas__texto", "abertura da reunião\n[00:00:12] Carol confirma o ambiente\n"
+                "[00:00:30] pico de dois mil corretores")
+    rotulo = texto(pagina, ".notas__momentos-rotulo")
+    conferir(rotulo == "Momentos · 2", f"a coluna diz quantos momentos ({rotulo!r})")
+    campo = caixa(pagina, ".notas__texto")
+    coluna = caixa(pagina, ".notas__momentos")
+    conferir(pagina.is_visible(".notas__momentos") and coluna["left"] >= campo["right"]
+             and coluna["top"] < campo["bottom"],
+             f"ao lado do campo ({coluna['left']:.0f} >= {campo['right']:.0f})")
+    pagina.locator(".notas__momento").nth(1).click()
+    selecao = pagina.evaluate("""() => { const c = document.querySelector('.notas__texto');
+        return [c.selectionStart, c.selectionEnd, document.activeElement === c]; }""")
+    inicio = len("abertura da reunião\n[00:00:12] Carol confirma o ambiente\n")
+    conferir(selecao == [inicio, inicio, True],
+             f"clicar no segundo põe o cursor no começo da segunda linha marcada ({selecao}, esperado {inicio})")
+    # No fim do texto: no começo de uma linha marcada, a marca nova a dividiria.
+    pagina.keyboard.press("Control+End")
+    pagina.click(".grav-faixa__acoes >> text=Marcar momento")
+    conferir(texto(pagina, ".notas__momentos-rotulo") == "Momentos · 3",
+             "e a linha que o Marcar momento põe entra na coluna")
+
+
+def prova_sem_legenda_notas_largas(pagina) -> None:
+    pagina.wait_for_timeout(200)
+    conferir(not pagina.is_visible(".grav-legenda"), "sem legenda, a faixa da legenda não aparece")
+    linha = texto(pagina, ".grav-sem-legenda")
+    conferir(pagina.is_visible(".grav-sem-legenda")
+             and linha == "Sem legenda nesta gravação · Abrir Ajustes › Gravador",
+             f"no lugar dela, uma linha discreta ({linha!r})")
+    campo = caixa(pagina, ".notas__texto")
+    grade = caixa(pagina, ".grav-grade")
+    conferir(abs(campo["width"] - grade["width"]) <= 40,
+             f"e as notas ficam com a largura toda ({campo['width']:.0f} × {grade['width']:.0f})")
+
+
+for _p in (prova_notas_em_primeiro, prova_momentos_ao_lado_das_notas, prova_sem_legenda_notas_largas):
+    _p.janela = (945, 610)
+    _p.antes = GRAVANDO
+prova_sem_legenda_notas_largas.antes = GRAVANDO + """
+window.__aovivo = { aovivo_modo: "nada", aovivo_ate: [], perguntar_impedimento: "desligado",
+  aovivo_impedimento: "nem a legenda nem a prévia em blocos estão ligadas em Ajustes › Transcrição." };
+"""
+
+PROVAS = [prova_monta, prova_notas_em_primeiro, prova_momentos_ao_lado_das_notas, prova_sem_legenda_notas_largas, prova_gravar_sem_so_quando_e_verdade, prova_gravar_sem_quando_nada_rotula,
           prova_assinante_que_quebra, prova_mutar_duas_vezes, prova_erro_do_vinculo_some, prova_bandeirinha, prova_janela_estreita_antes, prova_janela_estreita_gravando, prova_chip_nas_outras_telas, prova_sem_legenda, prova_vinculo_durante_a_gravacao, prova_mudo_na_faixa, prova_dispositivo_caiu, prova_gravando_faixa_e_grade, prova_gravando_nao_rouba_foco,
           prova_gravando_marcar_momento, prova_legenda_quebra_na_pausa, prova_antes_heroi, prova_antes_agenda,
           prova_antes_gravar_esta, prova_antes_sem_agenda, prova_antes_ultima_gravacao,
@@ -664,6 +790,19 @@ def fotografar(navegador, porta: int, pasta: Path) -> None:
             cena_gravando(pagina)
             pagina.screenshot(path=str(pasta / f"gravador-gravando-{sufixo}.png"))
             pagina.close()
+    # A janela que se prova (945×610): com a legenda em faixa, com ela aberta ao
+    # lado das notas, e sem legenda.
+    pagina, _ = abrir(navegador, porta, 945, 610, antes=GRAVANDO)
+    cena_gravando(pagina)
+    pagina.screenshot(path=str(pasta / "gravador-gravando-945.png"))
+    pagina.click(".grav-legenda >> text=Ver a legenda ›")
+    pagina.wait_for_timeout(200)
+    pagina.screenshot(path=str(pasta / "gravador-legenda-aberta-945.png"))
+    pagina.close()
+    pagina, _ = abrir(navegador, porta, 945, 610, antes=prova_sem_legenda.antes)
+    pagina.wait_for_timeout(200)
+    pagina.screenshot(path=str(pasta / "gravador-sem-legenda-945.png"))
+    pagina.close()
 
 
 def main() -> int:

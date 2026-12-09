@@ -15,8 +15,10 @@
 //
 // **Dois estados, uma tela** (plano 3 do redesenho, spec §3.2): antes da
 // reunião, a próxima da agenda como herói e a última gravação com o estado dela;
-// gravando, a faixa em cima, a legenda larga à esquerda e Notas · Perguntar em
-// abas à direita (D-B). Os dois estados estão sempre no DOM, e quem troca é o
+// gravando, **as notas ficam com a tela** (1B, revisão de 08/12/2026, §5.3): a
+// faixa de controle numa linha, a legenda numa faixa com as três últimas falas,
+// e Notas · Perguntar com a largura toda. A legenda inteira abre ao lado, como
+// painel que se fecha. Os dois estados estão sempre no DOM, e quem troca é o
 // `data-gravando` da raiz — trocar de estado não reconstrói nada.
 //
 // **O que o app tinha e a prancha não mostra desce, e nada sai** (decisão do
@@ -59,6 +61,8 @@ function porcentagem(rms) {
 }
 
 const NOME_DA_FAIXA = { mic: "Seu microfone", system: "Áudio da reunião" };
+/** O rótulo do medidor na faixa: curto, porque os dois dividem a linha do relógio. */
+const NOME_CURTO = { mic: "mic", system: "reunião" };
 
 const hora = (d) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
@@ -113,7 +117,7 @@ const botao = (classe, texto) => {
 function medidor(nome) {
   const raiz = el("div", "faixa");
   raiz.dataset.faixa = nome;
-  const rotulo = el("p", "faixa__nome", NOME_DA_FAIXA[nome] ?? nome);
+  const rotulo = el("p", "faixa__nome", NOME_CURTO[nome] ?? nome);
   const trilho = el("div", "medidor");
   const preenchimento = el("div");
   trilho.appendChild(preenchimento);
@@ -239,10 +243,14 @@ export async function telaDoGravador(ctx) {
   const marcar = botao("aa-btn-primario grav-marcar", "Marcar momento");
   marcar.prepend(icone("i-marca"));
   marcar.title = "Põe o tempo de agora nas notas, onde está o cursor";
-  // O print da tela vai para capturas/ e entra nas notas com o momento. Com o
-  // app na frente, o print é do monitor dele sem ele — a reunião que está atrás.
-  const capturar = botao("aa-btn-secundario grav-capturar", "Capturar tela");
-  capturar.prepend(icone("i-print"));
+  // O print da tela vai para capturas/ e entra nas notas com o momento. Ele
+  // sai da janela da reunião quando o núcleo a acha, e do monitor sem o app
+  // quando não (§5.3 da revisão de 08/12/2026).
+  // O rótulo num span próprio: abaixo de 62rem de faixa o CSS o esconde e o
+  // botão fica só com o ícone, como na prancha — o nome continua no aria-label.
+  const capturar = botao("aa-btn-secundario grav-capturar");
+  capturar.setAttribute("aria-label", "Capturar tela");
+  capturar.append(icone("i-print"), el("span", "grav-capturar__rotulo", "Capturar tela"));
   const mutar = botao("aa-btn-secundario", "Mutar");
   const parar = botao("aa-btn-secundario grav-parar", "Parar");
   acoes.append(marcar, capturar, mutar, parar);
@@ -253,34 +261,108 @@ export async function telaDoGravador(ctx) {
   const avisos = el("div", "grav-avisos");
   avisos.setAttribute("role", "status");
 
-  // ---- a legenda e as abas
+  // ---- a faixa da legenda: as três últimas falas, e o painel inteiro a um clique
+  //
+  // **A legenda é rascunho, e as notas são o que a pessoa faz durante a
+  // reunião** (1B, escolhida pelo dono): a legenda deixou a coluna larga e
+  // virou esta faixa. Ela só muda quando uma fala firma — três nós de texto —,
+  // e nunca no `aplicar()`.
+  const legendaFaixa = el("section", "bloco grav-legenda");
+  legendaFaixa.setAttribute("aria-label", "Legenda, as últimas falas");
+  legendaFaixa.hidden = true;
+  const legendaRotulo = el("div", "grav-legenda__rotulo");
+  legendaRotulo.append(el("span", "grav-rotulo", "Legenda"),
+    el("span", "aa-etiqueta grav-legenda__selo", "rascunho"));
+  const legendaFalas = el("div", "grav-legenda__falas");
+  const legendaVazia = el("p", "grav-legenda__fala grav-legenda__vazia",
+    "O texto aparece conforme a reunião acontece.");
+  const linhasDaFaixa = [0, 1, 2].map(() => {
+    const p = el("p", "grav-legenda__fala");
+    const quem = el("strong", "grav-legenda__quem");
+    const texto = el("span");
+    p.append(quem, texto);
+    p.hidden = true;
+    legendaFalas.appendChild(p);
+    return { p, quem, texto };
+  });
+  legendaFalas.prepend(legendaVazia);
+  const verLegenda = botao("aa-btn-texto grav-legenda__ver", "Ver a legenda ›");
+  verLegenda.setAttribute("aria-expanded", "false");
+  verLegenda.addEventListener("click", () => abrirLegenda(!legendaAberta));
+  legendaFaixa.append(legendaRotulo, legendaFalas, verLegenda);
+
+  function desenharFalas(falas) {
+    legendaVazia.hidden = falas.length > 0;
+    linhasDaFaixa.forEach((l, i) => {
+      const f = falas[i];
+      l.p.hidden = !f;
+      if (!f) return;
+      l.p.dataset.dono = String(f.quem === "Você");
+      l.quem.textContent = f.quem;
+      l.texto.textContent = ` · ${f.texto}`;
+    });
+  }
+
+  // ---- as notas, e a legenda inteira ao lado quando aberta
   const grade = el("div", "grav-grade");
   // **Um painel por gravação** (01/10/2026). Ele nascia uma vez com a tela, e
   // parar uma reunião e começar outra sem sair do Gravador deixava a legenda da
   // anterior na nova — o relógio zerava, o texto não. Quando a gravação em curso
   // muda, o painel é refeito: o novo pede de novo o modo, o impedimento e o que
   // já passou, e só aceita os pedaços da pasta dele (ver aovivo.js).
-  const novaPrevia = () => painelAoVivo({
-    tempo: () => estado.duracao_s,
-    gravacao: () => (estado.gravando ? estado.gravacao : null),
-    aoSaber: aoSaberDaLegenda,
-  });
+  //
+  // A faixa acompanha a troca: ela ouve só o painel corrente, e um painel que
+  // já saiu e ainda responde não escreve nela.
+  const novaPrevia = () => {
+    const p = painelAoVivo({
+      tempo: () => estado.duracao_s,
+      gravacao: () => (estado.gravando ? estado.gravacao : null),
+      aoSaber: aoSaberDaLegenda,
+      aoFalar: (falas) => { if (p === previa) desenharFalas(falas); },
+    });
+    p.raiz.id = "grav-legenda-inteira";
+    // O Fechar no topo do painel: aberto, ele é uma coluna, e quem a abriu
+    // pela faixa precisa de como devolvê-la sem procurar o botão lá em cima.
+    const fechar = botao("aa-btn-texto aa-btn--pequeno grav-legenda__fechar", "Fechar");
+    fechar.addEventListener("click", () => { abrirLegenda(false); verLegenda.focus(); });
+    p.raiz.querySelector(".aovivo__topo")?.appendChild(fechar);
+    return p;
+  };
   let previa = novaPrevia();
   let previaDe = estado.gravando ? estado.gravacao : null;
+  verLegenda.setAttribute("aria-controls", previa.raiz.id);
 
-  const semLegenda = el("div", "bloco grav-sem-legenda");
+  // Sem legenda, uma linha no lugar da faixa — e não mais um cartão numa
+  // coluna: as notas ficam com a largura toda. O que a legenda faria e por que
+  // não há ficam no `title`, para quem procurar.
+  const semLegenda = el("p", "grav-sem-legenda");
   semLegenda.hidden = true;
-  const semLegendaMotivo = el("p", "bloco__texto");
-  const semLegendaIr = botao("aa-btn-secundario aa-btn--pequeno", "Abrir Ajustes › Gravador");
+  const semLegendaIr = botao("aa-btn-texto aa-btn--pequeno", "Abrir Ajustes › Gravador");
   semLegendaIr.addEventListener("click", () => ctx.abrirAjustes?.("gravador"));
-  semLegenda.append(
-    el("h2", "bloco__titulo", "Sem legenda nesta gravação"),
-    el("p", "bloco__texto",
-      "Ligada, a legenda mostra o que está sendo dito enquanto a reunião acontece — "
-      + "Você e Outros, com o tempo de cada fala — e dá para perguntar sobre a reunião "
-      + "no meio dela. O custo: a placa de vídeo fica ocupada a reunião inteira, e o "
-      + "texto é rascunho; a transcrição do fim continua sendo a que vale."),
-    semLegendaMotivo, semLegendaIr);
+  semLegenda.append(document.createTextNode("Sem legenda nesta gravação · "), semLegendaIr);
+  const SEM_LEGENDA_EXPLICA = "Ligada, a legenda mostra o que está sendo dito enquanto a reunião "
+    + "acontece — Você e Outros, com o tempo de cada fala — e dá para perguntar sobre a reunião "
+    + "no meio dela. O custo: a placa de vídeo fica ocupada a reunião inteira, e o texto é "
+    + "rascunho; a transcrição do fim continua sendo a que vale.";
+  semLegenda.title = SEM_LEGENDA_EXPLICA;
+
+  //: A legenda existe nesta gravação? `null` até o painel perguntar ao núcleo.
+  let temLegenda = null;
+  //: O painel inteiro aberto ao lado das notas. Fechado por padrão, e a escolha
+  //: vale até a gravação acabar.
+  let legendaAberta = false;
+  function abrirLegenda(sim) {
+    legendaAberta = Boolean(sim);
+    desenharLegenda();
+  }
+  function desenharLegenda() {
+    legendaFaixa.hidden = temLegenda !== true;
+    semLegenda.hidden = temLegenda !== false;
+    const aberta = temLegenda === true && legendaAberta;
+    previa.raiz.hidden = !aberta;
+    grade.dataset.aberta = String(aberta);
+    verLegenda.setAttribute("aria-expanded", String(aberta));
+  }
 
   const abas = el("section", "bloco grav-abas");
   const listaAbas = el("div", "grav-abas__lista");
@@ -294,26 +376,19 @@ export async function telaDoGravador(ctx) {
   const notas = blocoDeNotas(estado.gravando ? estado.gravacao : null, {
     tempo: () => estado.duracao_s,
     linhas: 14,
+    listarMomentos: true,
   });
   const perguntas = painelDePerguntas();
-  // A dica e o "salvo" das notas numa linha só, embaixo, como na prancha.
+  // A dica e o "salvo" das notas numa linha só, embaixo, como na prancha. O
+  // atalho do print não se repete aqui: ele está no title do Capturar tela.
   const rodapeNotas = el("div", "grav-abas__dica");
-  const dicaNotas = el("span", "", "");
+  const dicaNotas = el("span", "grav-abas__colar", "Ctrl+V cola uma imagem · ");
   // O "Inserir imagem" das notas mora aqui: a fileira de ações delas some
   // dentro da aba (o Marcar momento está na faixa).
   const inserirImagem = botao("aa-btn-texto aa-btn--pequeno grav-abas__inserir", "Inserir imagem");
   inserirImagem.addEventListener("click", () => notas.escolherImagem());
-  rodapeNotas.append(dicaNotas, inserirImagem, notas.raiz.querySelector(".notas__estado"));
-  let atalhoDesenhado;
-  function desenharDicaDasNotas(atalho) {
-    if (atalho === atalhoDesenhado) return;
-    atalhoDesenhado = atalho;
-    // Curta: numa coluna de 330 px, a versão longa eram quatro linhas tiradas
-    // do campo. O que o Marcar momento faz está no title dele.
-    dicaNotas.textContent = (atalho ? `${atalho} captura a tela de qualquer janela; ` : "")
-      + "Ctrl+V cola uma imagem.";
-  }
-  desenharDicaDasNotas(estado.atalho_de_captura ?? null);
+  dicaNotas.appendChild(inserirImagem);
+  rodapeNotas.append(dicaNotas, notas.raiz.querySelector(".notas__estado"));
 
   const paineis = {};
   const botoesAba = {};
@@ -362,8 +437,11 @@ export async function telaDoGravador(ctx) {
   }).observe(perguntas.raiz, { attributes: true, attributeFilter: ["hidden"] });
   botoesAba.perguntar.hidden = perguntas.raiz.hidden;
 
-  grade.append(previa.raiz, semLegenda, abas);
-  gravando.append(faixa, avisos, grade);
+  // As notas primeiro, também no DOM: abaixo do corte, onde nada fica lado a
+  // lado, é a ordem que decide que o campo vem antes da legenda aberta.
+  grade.append(abas, previa.raiz);
+  gravando.append(faixa, avisos, legendaFaixa, semLegenda, grade);
+  desenharLegenda();
 
   // ════════════════════════════════════ o resto: abaixo do que a prancha mostra
 
@@ -458,7 +536,7 @@ export async function telaDoGravador(ctx) {
   // Com a classe dos avisos para sumir quando vazio: na coluna flexível, um
   // div vazio ainda custa o espaço de um gap.
   const avisosDeFora = el("div", "grav-avisos");
-  gravando.insertBefore(avisosDeFora, grade);
+  gravando.insertBefore(avisosDeFora, legendaFaixa);
 
   // ─────────────────────────────────────────────────────── desenho
 
@@ -475,11 +553,11 @@ export async function telaDoGravador(ctx) {
     ponto.title = g.status;
     tempo.textContent = relogio(g.duracao_s);
     rotularMutar(g.mudo);
-    desenharDicaDasNotas(g.atalho_de_captura ?? null);
     // O que o botão guarda, dito no botão: sem isto, o print só existia como
     // uma linha de markdown nas notas.
-    capturar.title = "Guarda um print do monitor em que você está — sem esta janela — "
-      + "na pasta da gravação, e põe nas notas com o tempo"
+    // Começa pelo nome: só com o ícone, o title é onde se lê o que o botão é.
+    capturar.title = "Capturar tela. Guarda um print da janela da reunião — ou, sem ela, do "
+      + "monitor em que você está — na pasta da gravação, e põe nas notas com o tempo"
       + (g.atalho_de_captura ? `. Ou ${g.atalho_de_captura}, de qualquer janela` : "");
     faixa.dataset.mudo = String(Boolean(g.mudo));
 
@@ -487,12 +565,16 @@ export async function telaDoGravador(ctx) {
     if (g.gravando && g.gravacao !== previaDe) {
       previaDe = g.gravacao;
       const anterior = previa;
-      previa = novaPrevia();
-      // O hidden é o da anterior até o aoSaber do novo responder, para a coluna
-      // não piscar entre "com legenda" e "sem legenda".
-      previa.raiz.hidden = anterior.raiz.hidden;
       anterior.encerrar();
+      anterior.raiz.removeAttribute("id");
+      previa = novaPrevia();
       anterior.raiz.replaceWith(previa.raiz);
+      // Gravação nova, legenda nova: a faixa esvazia e o painel volta fechado.
+      // O `temLegenda` fica o da anterior até o aoSaber do novo responder, para
+      // a faixa não piscar entre "com legenda" e "sem legenda".
+      legendaAberta = false;
+      desenharFalas([]);
+      desenharLegenda();
     }
 
 
@@ -610,12 +692,10 @@ export async function telaDoGravador(ctx) {
   let modoDaLegenda = null;
   function aoSaberDaLegenda(r) {
     modoDaLegenda = r.aovivo_impedimento ? null : r.aovivo_modo;
-    const sem = modoDaLegenda !== "legenda" && modoDaLegenda !== "bloco";
-    grade.dataset.legenda = String(!sem);
-    previa.raiz.hidden = sem;
-    semLegenda.hidden = !sem;
-    semLegendaMotivo.textContent = r.aovivo_impedimento
-      ? `Por que não há: ${r.aovivo_impedimento}` : "";
+    temLegenda = modoDaLegenda === "legenda" || modoDaLegenda === "bloco";
+    semLegenda.title = SEM_LEGENDA_EXPLICA
+      + (r.aovivo_impedimento ? `\n\nPor que não há: ${r.aovivo_impedimento}` : "");
+    desenharLegenda();
     desenharSelo();
   }
 

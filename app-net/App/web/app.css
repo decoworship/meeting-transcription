@@ -818,6 +818,12 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 
 /* Os momentos marcados (UI-4): uma coluna de botões com a marca em mono. */
 .notas__momentos { display: grid; gap: var(--espaco-1); margin-top: var(--espaco-3); }
+/* "Momentos · N", só onde a coluna não toca (o Gravador). */
+.notas__momentos-rotulo {
+  margin: 0; padding: 0 var(--espaco-2) var(--espaco-1);
+  font-size: var(--texto-rotulo); font-weight: 700; letter-spacing: .06em;
+  text-transform: uppercase; color: var(--cor-texto-suave);
+}
 .notas__momento {
   display: block;
   text-align: left;
@@ -2000,7 +2006,9 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
   max-width: 90rem;
   padding-top: var(--espaco-5);
 }
-.gravador-tela { display: grid; gap: var(--espaco-4); }
+/* O container é a tela, e não a seção gravando: a seção também muda de altura
+ * pela largura que tem, e um container não consulta a si mesmo. */
+.gravador-tela { display: grid; gap: var(--espaco-4); container-type: inline-size; }
 .grav-antes { display: grid; gap: var(--espaco-4); }
 /* **Gravando, a seção tem a altura da janela, e a grade fica com o que sobra.**
  * A grade tinha altura própria, calculada contando a faixa e nada mais: o aviso
@@ -2009,10 +2017,11 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
  * O container é o que deixa a faixa saber a própria largura, e não a da janela
  * (o trilho e o padding da página comem uns 140 px que a media query não vê). */
 .grav-gravando {
-  display: flex; flex-direction: column; gap: var(--espaco-4);
+  display: flex; flex-direction: column; gap: var(--espaco-3);
   height: calc(100vh - var(--altura-da-barra, 64px) - var(--espaco-5) - var(--espaco-4));
-  min-height: 34rem;
-  container-type: inline-size;
+  /* O piso cede à janela de 610 px: com 34rem a seção passava da dobra e o
+   * rodapé das notas (Inserir imagem, salvo) ficava fora da tela. */
+  min-height: calc(var(--espaco-8) * 7);
 }
 .grav-antes[hidden], .grav-gravando[hidden] { display: none; }
 
@@ -2120,18 +2129,16 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 
 /* ---- a faixa gravando
  *
- * **Duas linhas: o que é a gravação e o que fazer em cima, os medidores
- * embaixo, de ponta a ponta.** Numa linha só eram cinco colunas, e as quatro
- * fixas comiam a do título: numa janela de 1100 px sobravam uns 120 px para
- * ele, e a pílula do cliente quebrava em duas linhas por cima do medidor. */
+ * **Uma linha de controle** (1B, revisão de 08/12/2026): relógio, título com o
+ * vínculo, os dois medidores compactos e os quatro botões. Os medidores eram
+ * uma linha própria de ponta a ponta, e cada linha aqui é uma linha a menos de
+ * notas — que agora têm a tela. Abaixo de 62rem de faixa, só os botões descem. */
 .grav-faixa {
-  grid-template-columns: auto auto minmax(0, 1fr) auto;
-  grid-template-areas:
-    "ponto tempo info acoes"
-    "medidores medidores medidores medidores";
+  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+  grid-template-areas: "ponto tempo info medidores acoes";
   align-items: center;
   gap: var(--espaco-3) var(--espaco-4);
-  padding: var(--espaco-4) var(--espaco-5);
+  padding: var(--espaco-3) var(--espaco-4);
 }
 .grav-faixa > .gravador__ponto { grid-area: ponto; }
 .grav-faixa > .grav-faixa__tempo { grid-area: tempo; }
@@ -2147,30 +2154,32 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
   font-variant-numeric: tabular-nums;
   color: var(--cor-texto-forte);
 }
-.grav-faixa__info { display: grid; gap: var(--espaco-2); min-width: 0; }
+.grav-faixa__info { display: grid; gap: var(--espaco-1); min-width: 0; }
 .grav-faixa__titulo {
   margin: 0; font-weight: 600; color: var(--cor-texto-forte);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.grav-faixa__linha { display: flex; align-items: center; gap: var(--espaco-3); flex-wrap: wrap; }
-.grav-faixa__convidados { font-size: var(--texto-pequeno); color: var(--cor-texto-suave); }
-/* O rótulo ao lado da barra, e não em cima: a linha dos medidores fica com a
- * altura de uma linha de texto. */
-.grav-faixa__medidores {
-  display: grid; grid-template-columns: 1fr 1fr; gap: var(--espaco-6);
-  padding-top: var(--espaco-3);
-  border-top: 1px solid var(--cor-borda);
-}
-.grav-faixa__medidores .faixa { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--espaco-3); }
+.grav-faixa__linha { display: flex; align-items: center; gap: var(--espaco-3); min-width: 0; }
+.grav-faixa__convidados { font-size: var(--texto-pequeno); color: var(--cor-texto-suave); white-space: nowrap; }
+/* Os dois medidores lado a lado, barras curtas com o rótulo ao lado: a linha
+ * fica com a altura do relógio. O dispositivo está no title de cada um. */
+.grav-faixa__medidores { display: flex; align-items: center; gap: var(--espaco-4); }
+.grav-faixa__medidores .faixa { display: flex; align-items: center; gap: var(--espaco-2); }
 .grav-faixa__medidores .faixa__nome { font-weight: 400; font-size: var(--texto-rotulo); color: var(--cor-texto-suave); white-space: nowrap; }
-.grav-faixa__medidores .medidor { height: 6px; }
+.grav-faixa__medidores .medidor { width: var(--espaco-7); height: var(--espaco-1); }
 .medidor[data-morto="true"] { background: var(--cor-erro-bg); outline: 1px solid var(--cor-erro); }
 .faixa[data-mudo="true"] .medidor > div { background: var(--cor-texto-suave); }
 .grav-faixa__acoes { display: flex; gap: var(--espaco-2); }
 .grav-faixa__acoes > .aa-btn { white-space: nowrap; }
 /* A pílula do cliente não quebra: encolhe com reticências. Quebrada, ela
  * crescia para baixo e cobria o medidor. */
-.grav-faixa .grav-vinculo { max-width: 100%; white-space: nowrap; }
+.grav-faixa .grav-vinculo { min-width: 0; max-width: 100%; white-space: nowrap; }
+/* Numa faixa estreita a linha do vínculo encolhe por dentro, com reticências,
+ * em vez de vazar por cima dos medidores. Sem overflow na linha: ele cortaria
+ * o popover do vínculo, que abre logo abaixo dela. */
+.grav-faixa__linha > * { min-width: 0; flex: 0 1 auto; }
+.grav-faixa__linha > .popover__ancora { max-width: 100%; }
+.grav-faixa__convidados { overflow: hidden; text-overflow: ellipsis; }
 .grav-faixa .grav-vinculo__texto { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .grav-parar { color: var(--cor-erro); border-color: var(--cor-erro); }
 .grav-parar::before {
@@ -2186,28 +2195,67 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 .grav-avisos .aa-alerta { display: flex; align-items: center; gap: var(--espaco-3); }
 .grav-desmutar { margin-left: auto; }
 
-/* ---- a legenda e as abas (D-B) */
+/* ---- a faixa da legenda: as três últimas falas
+ *
+ * Altura fixa de três linhas de texto, com reticências: a fala que cresce não
+ * pode empurrar as notas para baixo a cada pedaço que firma. */
+.grav-legenda {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--espaco-4);
+  padding: var(--espaco-1) var(--espaco-4);
+  border-radius: var(--raio-medio);
+  flex: 0 0 auto;
+}
+.grav-legenda[hidden] { display: none; }
+.grav-legenda__rotulo { display: flex; align-items: center; gap: var(--espaco-2); }
+.grav-legenda__falas {
+  display: grid; align-content: center;
+  min-height: calc(3 * 1.4 * var(--texto-pequeno));
+  font-size: var(--texto-pequeno); line-height: 1.4;
+}
+.grav-legenda__fala { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grav-legenda__fala[hidden] { display: none; }
+.grav-legenda__quem { font-weight: 600; color: var(--cor-texto-suave); }
+.grav-legenda__fala[data-dono="true"] .grav-legenda__quem { color: var(--cor-acao); }
+.grav-legenda__vazia { color: var(--cor-texto-suave); }
+.grav-legenda__ver { white-space: nowrap; }
+
+/* Sem legenda: uma linha discreta no lugar da faixa. */
+.grav-sem-legenda {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 0 var(--espaco-1);
+  margin: 0; flex: 0 0 auto;
+  font-size: var(--texto-pequeno); color: var(--cor-texto-suave);
+}
+.grav-sem-legenda[hidden] { display: none; }
+
+/* ---- as notas, e a legenda inteira ao lado quando aberta
+ *
+ * As notas têm a largura toda; "Ver a legenda ›" abre o painel numa segunda
+ * coluna. A ordem do DOM é notas e depois painel, e é ela que vale quando a
+ * grade empilha. */
 .grav-grade {
   display: grid;
-  grid-template-columns: minmax(0, 1.9fr) minmax(18rem, 1fr);
-  gap: var(--espaco-4);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--espaco-3);
   align-items: stretch;
   flex: 1 1 0;
   min-height: 18rem;
 }
+/* Sem mínimo na coluna da legenda: abaixo de 50rem a grade empilha, e acima
+ * dele os três quartos já dão uns 340 px. */
+.grav-grade[data-aberta="true"] { grid-template-columns: minmax(0, 1fr) minmax(0, 0.75fr); }
 .grav-gravando > .grav-faixa { flex: 0 0 auto; }
 .grav-grade > * { min-height: 0; }
-.grav-grade > .aovivo { display: flex; flex-direction: column; gap: 0; padding: var(--espaco-4) var(--espaco-5); }
-.grav-grade > .aovivo > .aovivo__topo { padding-bottom: var(--espaco-3); margin-bottom: 0; border-bottom: 1px solid var(--cor-borda); }
+.grav-grade > .aovivo { display: flex; flex-direction: column; gap: 0; padding: var(--espaco-3) var(--espaco-4); }
+.grav-grade > .aovivo > .aovivo__topo { padding-bottom: var(--espaco-2); margin-bottom: 0; border-bottom: 1px solid var(--cor-borda); }
+.grav-grade > .aovivo > .aovivo__topo > .bloco__titulo { margin-right: auto; }
 .grav-grade > [hidden] { display: none; }
-/* Sem legenda: as notas ficam largas, à esquerda, e o cartão explica ao lado. */
-.grav-grade[data-legenda="false"] > .grav-abas { grid-column: 1; grid-row: 1; }
-.grav-grade[data-legenda="false"] > .grav-sem-legenda { grid-column: 2; grid-row: 1; align-self: start; }
 
-.grav-abas { display: flex; flex-direction: column; gap: 0; padding: var(--espaco-3) var(--espaco-4) var(--espaco-4); }
-.grav-abas__lista { display: flex; gap: var(--espaco-2); padding-bottom: var(--espaco-3); border-bottom: 1px solid var(--cor-borda); }
+.grav-abas { display: flex; flex-direction: column; gap: 0; padding: var(--espaco-2) var(--espaco-3); }
+.grav-abas__lista { display: flex; gap: var(--espaco-2); padding-bottom: var(--espaco-1); border-bottom: 1px solid var(--cor-borda); }
 .grav-abas__aba {
-  padding: var(--espaco-2) var(--espaco-3);
+  padding: var(--espaco-1) var(--espaco-3);
   border: 0; border-radius: var(--raio-medio);
   background: transparent;
   color: var(--cor-texto-suave);
@@ -2217,7 +2265,7 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 .grav-abas__aba[hidden] { display: none; }
 .grav-abas__aba[aria-selected="true"] { background: var(--cor-superficie-2); color: var(--cor-texto-forte); }
 .grav-abas__aba:focus-visible { outline: none; box-shadow: var(--anel-foco); }
-.grav-abas__painel { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; padding-top: var(--espaco-3); }
+.grav-abas__painel { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; padding-top: var(--espaco-2); }
 .grav-abas__painel[hidden] { display: none; }
 /* Dentro da aba o bloco de notas perde a moldura e o título: a aba já diz. */
 .grav-abas .notas, .grav-abas .perguntar { border: 0; padding: 0; background: none; flex: 1 1 auto; min-height: 0; }
@@ -2225,11 +2273,36 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
  * fora o campo caía na primeira (auto) e a do meio (1fr) sobrava vazia. */
 .grav-abas .notas { grid-template-rows: minmax(0, 1fr); }
 .grav-abas .notas__texto { height: 100%; resize: none; }
+/* Os momentos ao lado do campo, como na reunião aberta (onda 1), e só quando
+ * há algum: antes do primeiro, o campo fica com a largura toda. */
+.grav-abas .notas:has(> .notas__momentos:not([hidden])) {
+  grid-template-columns: minmax(0, 1fr) calc(var(--espaco-8) * 3);
+  column-gap: var(--espaco-3);
+}
+.grav-abas .notas > .notas__momentos {
+  grid-column: 2; grid-row: 1;
+  align-content: start;
+  margin-top: 0;
+  min-height: 0; overflow-y: auto;
+  padding-left: var(--espaco-3);
+  border-left: 1px solid var(--cor-borda);
+}
+/* Com a legenda aberta ao lado, a coluna de momentos desce para baixo do
+ * campo: três colunas lado a lado deixavam o campo mais estreito que a lista. */
+.grav-grade[data-aberta="true"] .notas:has(> .notas__momentos:not([hidden])) {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+.grav-grade[data-aberta="true"] .notas > .notas__momentos {
+  grid-column: 1; grid-row: 2;
+  max-height: calc(var(--espaco-8) * 2);
+  padding: var(--espaco-2) 0 0; border-left: 0; border-top: 1px solid var(--cor-borda);
+}
 /* O Marcar momento das notas mora na faixa enquanto grava. */
 .grav-abas .notas__acoes { display: none; }
 .grav-abas .perguntar > .bloco__titulo { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .grav-abas__dica {
-  display: flex; justify-content: space-between; gap: var(--espaco-3);
+  display: flex; justify-content: space-between; align-items: center; gap: var(--espaco-3);
   margin: var(--espaco-2) 0 0; font-size: var(--texto-rotulo); color: var(--cor-texto-suave);
 }
 .grav-abas .notas__topo { display: none; }
@@ -2244,36 +2317,53 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 /* O rows=14 é a altura que o campo quer, não a que ele tem: sem um mínimo
  * explícito, a grade não o deixa encolher e o rodapé sai da janela. */
 .grav-abas .notas__texto { min-height: 5rem; }
-.grav-abas__dica { align-items: center; }
 .grav-abas__inserir { flex: 0 0 auto; }
-
-.grav-sem-legenda[hidden] { display: none; }
 
 .grav-resto { display: grid; gap: var(--espaco-4); }
 
 .grav-selo { white-space: nowrap; }
 
-/* Janela estreita: nada lado a lado, e a grade perde a altura fixa. A tela do
- * app que está gravando nunca pode ficar apertada. */
 /* Os quatro botões pedem uns 560 px; abaixo de 62rem de faixa o título ficaria
- * com menos de 200, e eles descem para uma linha própria. */
+ * com menos de 200, e eles descem para uma linha própria. Os medidores ficam
+ * na linha do relógio. */
 @container (max-width: 62rem) {
-  .grav-faixa {
-    grid-template-columns: auto auto minmax(0, 1fr);
-    grid-template-areas:
-      "ponto tempo info"
-      "acoes acoes acoes"
-      "medidores medidores medidores";
+  /* Abaixo de 62rem a faixa continua numa linha (cada linha dela é uma linha a
+   * menos de notas), e é ela que encolhe: o Capturar tela fica só com o
+   * ícone, o relógio um degrau menor e os medidores um sobre o outro. */
+  .grav-faixa { gap: var(--espaco-2) var(--espaco-3); padding: var(--espaco-2) var(--espaco-3); }
+  .grav-faixa__tempo { font-size: var(--texto-titulo-m); }
+  .grav-capturar__rotulo {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip: rect(0 0 0 0); white-space: nowrap;
   }
-  .grav-faixa__acoes { flex-wrap: wrap; }
+  .grav-capturar { padding-inline: var(--espaco-3); }
+  .grav-faixa__medidores { flex-direction: column; align-items: stretch; gap: var(--espaco-1); }
+  .grav-faixa__medidores .faixa { justify-content: space-between; }
 }
-@media (max-width: 960px) {
-  .grav-heroi, .grav-antes__baixo, .grav-grade { grid-template-columns: minmax(0, 1fr); }
+/* **Nada empilha por cima das notas.** Abaixo de 50rem de seção (uns 930 px
+ * de janela; o trilho e a página comem o resto), lado a lado não cabe: os
+ * momentos descem para baixo do campo, e a legenda aberta para baixo das
+ * notas — o campo é sempre o primeiro bloco depois das faixas. É container, e
+ * não media query, pelo mesmo motivo da faixa: a 945 px de janela as duas
+ * colunas ainda cabem. */
+@container (max-width: 50rem) {
   .grav-gravando { height: auto; }
   .grav-grade { flex: 0 0 auto; }
-  .grav-grade > .aovivo { height: 60vh; }
+  .grav-grade, .grav-grade[data-aberta="true"] { grid-template-columns: minmax(0, 1fr); }
   .grav-grade > .grav-abas { min-height: 24rem; }
-  .grav-grade[data-legenda="false"] > .grav-sem-legenda { grid-column: 1; grid-row: auto; }
+  .grav-grade > .aovivo { height: 60vh; }
+  .grav-abas .notas:has(> .notas__momentos:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .grav-abas .notas > .notas__momentos {
+    grid-column: 1; grid-row: 2;
+    max-height: calc(var(--espaco-8) * 2);
+    padding: var(--espaco-2) 0 0; border-left: 0; border-top: 1px solid var(--cor-borda);
+  }
+}
+@media (max-width: 960px) {
+  .grav-heroi, .grav-antes__baixo { grid-template-columns: minmax(0, 1fr); }
   .reuniao.grav-agenda__linha { grid-template-columns: minmax(0, 1fr) auto; }
   .grav-agenda__linha .reuniao__hora { grid-column: 1 / -1; }
 }
