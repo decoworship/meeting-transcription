@@ -1,6 +1,9 @@
 // As regras da reunião aberta e do preparo, sem DOM — para o `node --test`
 // alcançá-las (tools/web/reuniao-regras.test.mjs). Ver o plano 2b,
 // docs/superpowers/plans/2026-09-25-ui-02b-reuniao-resto.md.
+//
+// Caminho relativo, e não "/…": é assim que o `node --test` também o acha.
+import { itensNaAta } from "./reunioes-regras.js";
 
 /**
  * "40 s", "52 min", "1h 13": a duração é para dar noção, não para cronometrar,
@@ -263,7 +266,8 @@ export function passoDaReuniao(g, rodando) {
 
 /**
  * O selo da aba Ata: o rascunho diz quantos itens pedem atenção, que é o que
- * lembra de conferir; sem conferência, a contagem de pendências de sempre.
+ * lembra de conferir; sem conferência, os itens abertos da ata, com o mesmo
+ * nome que a lista de Reuniões dá a esse número (itensNaAta, D2).
  *
  * @param quantosPedemAtencao nulo enquanto a conferência não foi lida.
  */
@@ -277,7 +281,7 @@ export function seloDaAta(g, quantosPedemAtencao) {
   if (g.ata_estado === "conferida") return "conferida";
   const n = g.pendencias;
   if (!(n > 0)) return null;
-  return n === 1 ? "1 pendência" : `${n} pendências`;
+  return itensNaAta(n);
 }
 
 /** O selo da aba Notas: quantos momentos marcados o texto tem. */

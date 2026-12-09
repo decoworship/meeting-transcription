@@ -214,7 +214,9 @@ test("seloDaAta: rascunho diz quantos pedem atenção; sem ata, nada", () => {
   assert.equal(R.seloDaAta({ tem_ata: true, ata_estado: "rascunho" }, 0), "rascunho");
   assert.equal(R.seloDaAta({ tem_ata: true, ata_estado: "rascunho" }, null), "rascunho");
   assert.equal(R.seloDaAta({ tem_ata: true, ata_estado: "conferida" }, null), "conferida");
-  assert.equal(R.seloDaAta({ tem_ata: true, ata_estado: null, pendencias: 2 }, null), "2 pendências");
+  // A mesma contagem que a lista chama de "itens na ata" (D2).
+  assert.equal(R.seloDaAta({ tem_ata: true, ata_estado: null, pendencias: 2 }, null), "2 itens na ata");
+  assert.equal(R.seloDaAta({ tem_ata: true, ata_estado: null, pendencias: 1 }, null), "1 item na ata");
   assert.equal(R.seloDaAta({ tem_ata: true, ata_estado: null, pendencias: 0 }, null), null);
 });
 

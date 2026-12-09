@@ -1130,8 +1130,8 @@ def prova_reuniao_gerar_ata(pagina) -> None:
     # O selo da aba vem do resumo da lista, lido antes de a ata existir: ele
     # tem de acompanhar a ata escrita aqui, e não o disco de quando se abriu.
     selo = lambda: pagina.locator("#aba-ata .reuniao-aberta__conta")  # noqa: E731
-    conferir(selo().count() == 1 and selo().text_content() == "1 pendência",
-             f"a aba Ata passa a contar a pendência da ata nova ({selo().all_text_contents()})")
+    conferir(selo().count() == 1 and selo().text_content() == "1 item na ata",
+             f"a aba Ata passa a contar o item da ata nova ({selo().all_text_contents()})")
     pagina.click("#painel-ata [data-acao='ata']")
     # O clique é assíncrono: o fim só é ouvido depois que o pedido volta e o
     # andamento aparece.

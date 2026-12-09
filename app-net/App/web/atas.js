@@ -14,6 +14,7 @@ import { tituloDe } from "/app.js";
 import { blocosDaAta, htmlParaEmail, eFormalizacaoAntiga } from "/ata-regras.js";
 import { montarConferencia } from "/conferencia.js";
 import { noRegistro } from "/projeto-regras.js";
+import { itensNaAta } from "/reunioes-regras.js";
 
 // A transcrição e a separação de falantes dividem o registro com a ata. A aba
 // Ata só acompanha o que é dela: tomar a separação de falantes por uma ata
@@ -271,13 +272,12 @@ async function carregarAta(g, corpo, botao,
   estado.className = "ata__estado";
   let atual = r.ata;
   // Recontado a cada caixinha: a pendência marcada deixa de estar aberta, aqui
-  // e no selo da aba — a mesma régua do EstadoDaAta, que só conta "- [ ]".
+  // e no selo da aba — a mesma régua do EstadoDaAta, que só conta "- [ ]". O
+  // nome é o da lista para o mesmo número (D2).
   const contar = () => {
     const pendencias = (atual.match(/^- \[ \]/gm) ?? []).length;
     aoContar?.(pendencias);
-    estado.textContent = pendencias > 0
-      ? `${pendencias} pendência${pendencias > 1 ? "s" : ""}`
-      : "";
+    estado.textContent = pendencias > 0 ? itensNaAta(pendencias) : "";
   };
   contar();
   cabeca.append(estado, ...botoesDaAta(() => atual, g, cabeca));
