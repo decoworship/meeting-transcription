@@ -771,8 +771,16 @@ def prova_sem_legenda_notas_largas(pagina) -> None:
     conferir(not pagina.is_visible(".grav-legenda"), "sem legenda, a faixa da legenda não aparece")
     linha = texto(pagina, ".grav-sem-legenda")
     conferir(pagina.is_visible(".grav-sem-legenda")
-             and linha == "Sem legenda nesta gravação · Abrir Ajustes › Gravador",
-             f"no lugar dela, uma linha discreta ({linha!r})")
+             and linha == "Sem legenda nesta gravação: nem a legenda nem a prévia em blocos estão ligadas"
+                          " em Ajustes › Transcrição · Abrir Ajustes › Gravador",
+             f"no lugar dela, uma linha discreta, com o motivo por extenso ({linha!r})")
+    # O motivo é longo: corta com reticência, e a linha continua uma só.
+    motivo = pagina.evaluate("""() => { const e = document.querySelector('.grav-sem-legenda__texto');
+        return { corta: e.scrollWidth > e.clientWidth, estilo: getComputedStyle(e).textOverflow }; }""")
+    link = caixa(pagina, ".grav-sem-legenda .aa-btn")
+    rotulo = caixa(pagina, ".grav-sem-legenda__texto")
+    conferir(abs(link["top"] - rotulo["top"]) < 8 and motivo["estilo"] == "ellipsis",
+             f"numa linha só, com reticência se não couber ({motivo}, {rotulo['top']:.0f} × {link['top']:.0f})")
     campo = caixa(pagina, ".notas__texto")
     grade = caixa(pagina, ".grav-grade")
     conferir(abs(campo["width"] - grade["width"]) <= 40,

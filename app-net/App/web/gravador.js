@@ -340,13 +340,15 @@ export async function telaDoGravador(ctx) {
   verLegenda.setAttribute("aria-controls", previa.raiz.id);
 
   // Sem legenda, uma linha no lugar da faixa — e não mais um cartão numa
-  // coluna: as notas ficam com a largura toda. O que a legenda faria e por que
-  // não há ficam no `title`, para quem procurar.
+  // coluna: as notas ficam com a largura toda. O motivo, quando há, vai na
+  // linha por extenso (cortado com reticência), porque é o que diz o que fazer;
+  // o que a legenda faria e quanto custa fica no `title`, para quem procurar.
   const semLegenda = el("p", "grav-sem-legenda");
   semLegenda.hidden = true;
+  const semLegendaTexto = el("span", "grav-sem-legenda__texto", "Sem legenda nesta gravação");
   const semLegendaIr = botao("aa-btn-texto aa-btn--pequeno", "Abrir Ajustes › Gravador");
   semLegendaIr.addEventListener("click", () => ctx.abrirAjustes?.("gravador"));
-  semLegenda.append(document.createTextNode("Sem legenda nesta gravação · "), semLegendaIr);
+  semLegenda.append(semLegendaTexto, document.createTextNode(" · "), semLegendaIr);
   const SEM_LEGENDA_EXPLICA = "Ligada, a legenda mostra o que está sendo dito enquanto a reunião "
     + "acontece — Você e Outros, com o tempo de cada fala — e dá para perguntar sobre a reunião "
     + "no meio dela. O custo: a placa de vídeo fica ocupada a reunião inteira, e o texto é "
@@ -713,6 +715,9 @@ export async function telaDoGravador(ctx) {
     temLegenda = modoDaLegenda === "legenda" || modoDaLegenda === "bloco";
     semLegenda.title = SEM_LEGENDA_EXPLICA
       + (r.aovivo_impedimento ? `\n\nPor que não há: ${r.aovivo_impedimento}` : "");
+    // O ponto final do núcleo sobra no meio da linha, antes do " · ".
+    const motivo = (r.aovivo_impedimento || "").trim().replace(/\.$/, "");
+    semLegendaTexto.textContent = motivo ? `Sem legenda nesta gravação: ${motivo}` : "Sem legenda nesta gravação";
     desenharLegenda();
     desenharSelo();
   }

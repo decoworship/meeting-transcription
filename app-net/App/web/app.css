@@ -2279,11 +2279,14 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 
 /* Sem legenda: uma linha discreta no lugar da faixa. */
 .grav-sem-legenda {
-  display: flex; align-items: center; flex-wrap: wrap; gap: 0 var(--espaco-1);
+  display: flex; align-items: center; gap: 0 var(--espaco-1);
   margin: 0; flex: 0 0 auto;
   font-size: var(--texto-pequeno); color: var(--cor-texto-suave);
 }
 .grav-sem-legenda[hidden] { display: none; }
+/* Uma linha só: o motivo longo corta com reticência, e o link fica inteiro. */
+.grav-sem-legenda__texto { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.grav-sem-legenda > .aa-btn { flex: none; }
 
 /* ---- as notas, e a legenda inteira ao lado quando aberta
  *
