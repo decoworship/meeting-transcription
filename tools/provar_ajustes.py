@@ -417,8 +417,7 @@ def prova_juntar_pelo_menu(pagina) -> None:
 
 
 def prova_lado_a_lado(pagina) -> None:
-    # A 945 a lista vai para cima do detalhe (<= 1100 px): lado a lado em 945 é
-    # da Tarefa 6, quando as abas do topo liberam a largura. Aqui, 1280.
+    # A 1280 a coluna de seções fica à esquerda e a lista ao lado do detalhe.
     lista = pagina.eval_on_selector(".clientes__mestre", "e => e.getBoundingClientRect().right")
     detalhe = pagina.eval_on_selector(".clientes__detalhe", "e => e.getBoundingClientRect().left")
     conferir(detalhe >= lista, f"a 1280 a lista e o detalhe ficam lado a lado ({lista:.0f} <= {detalhe:.0f})")
@@ -427,6 +426,10 @@ def prova_lado_a_lado(pagina) -> None:
 def prova_sem_rolagem_lateral_em_945(pagina) -> None:
     conferir(pagina.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth"),
              "a 945 a aba Clientes não rola de lado")
+    # As abas do topo devolveram ~230 px: a lista e o detalhe ficam lado a lado.
+    lista = pagina.eval_on_selector(".clientes__mestre", "e => e.getBoundingClientRect().right")
+    detalhe = pagina.eval_on_selector(".clientes__detalhe", "e => e.getBoundingClientRect().left")
+    conferir(detalhe >= lista, f"a 945 a lista e o detalhe de Clientes ficam lado a lado ({lista:.0f} <= {detalhe:.0f})")
     conferir(pagina.locator("[id^='projeto-']").count() == 0, "e a 945 também não tem parâmetro em Ajustes")
     for nome in ["Agentes", "Agente de Crédito"]:
         conferir(linha_do_projeto(pagina, nome).get_by_text("Abrir o projeto ›").is_visible(),
@@ -667,13 +670,25 @@ def prova_vozes_estreita(pagina) -> None:
 
 prova_vozes_estreita.janela = (1000, 700)
 
+
+@vozes
+def prova_vozes_lado_a_lado_em_945(pagina) -> None:
+    escolher_pessoa(pagina, "Carol Souza")
+    lista = pagina.eval_on_selector(".vozes__mestre", "e => e.getBoundingClientRect().right")
+    detalhe = pagina.eval_on_selector(".vozes__detalhe", "e => e.getBoundingClientRect().left")
+    conferir(detalhe >= lista, f"a 945 a lista e o perfil de Vozes ficam lado a lado ({lista:.0f} <= {detalhe:.0f})")
+    conferir(pagina.evaluate(R.SEM_ROLAGEM_LATERAL), "e a 945 Vozes não rola de lado")
+
+
+prova_vozes_lado_a_lado_em_945.janela = (945, 610)
+
 PROVAS = [prova_mestre, prova_projeto_na_lista, prova_sem_parametros_em_ajustes,
           prova_parametros_na_pagina_do_projeto, prova_lado_a_lado, prova_juntar_pelo_menu, prova_busca, prova_gravar, prova_criar,
           prova_renomear_e_apagar, prova_limpar, prova_renomear_para_nome_existente,
           prova_cliente_existente, prova_acabamento, prova_sem_rolagem_lateral_em_945, prova_estreita,
           prova_vozes_mestre, prova_vozes_fila, prova_vozes_tocar, prova_vozes_respostas,
           prova_vozes_sugestao, prova_vozes_juntar_sugerido, prova_vozes_perfil, prova_vozes_renomear,
-          prova_vozes_abaixo, prova_vozes_carimbo, prova_vozes_estreita]
+          prova_vozes_abaixo, prova_vozes_carimbo, prova_vozes_estreita, prova_vozes_lado_a_lado_em_945]
 
 
 # ───────────────────────────────────── as abas simples (plano 4b, 05/10/2026)
@@ -844,7 +859,42 @@ def prova_ajustes_estreita(pagina) -> None:
                  f"{aba} a 1000 px não rola de lado")
 prova_ajustes_estreita.janela = (1000, 700)
 
-PROVAS += [prova_gravador_dispositivos, prova_gravador_travado_gravando,
+@secao("Geral")
+def prova_secoes_no_topo_em_945(pagina) -> None:
+    caixas = pagina.evaluate("""() => [...document.querySelectorAll('.abas .aba')].map(a => {
+      const r = a.getBoundingClientRect(); return [a.textContent, r.top, r.left]; })""")
+    nomes = [c[0] for c in caixas]
+    conferir(nomes == ["Geral", "Gravador", "Modelos", "Transcrição", "Atas", "Clientes", "Vozes"], f"as sete seções ({nomes})")
+    conferir(max(c[1] for c in caixas) - min(c[1] for c in caixas) <= 4, "a 945 estão todas no mesmo top: uma fileira")
+    barra = pagina.eval_on_selector(".abas", "e => e.getBoundingClientRect().bottom")
+    painel = pagina.evaluate("() => document.querySelector('.ajustes > :not(.abas)').getBoundingClientRect().top")
+    conferir(painel >= barra - 1, f"e o conteúdo começa abaixo delas ({barra:.0f} <= {painel:.0f})")
+    trilho = pagina.evaluate("() => { const t = document.querySelector('nav, .trilho'); return t ? t.getBoundingClientRect().right : 0; }")
+    esq = pagina.evaluate("() => document.querySelector('.painel').getBoundingClientRect().left")
+    conferir(esq - trilho < 140, f"o conteúdo começa a menos de 140 px do trilho ({esq - trilho:.0f})")
+    conferir(pagina.locator(".abas").count() == 1, "uma navegação só no DOM")
+    pe = pagina.locator(".abas__versao")
+    conferir(pe.is_visible() and pe.inner_text().startswith("PulseMeet"), f"a versão aparece ({pe.inner_text()!r})")
+    pagina.focus(".aba[aria-selected='true']")
+    pagina.keyboard.press("ArrowRight")
+    pagina.wait_for_timeout(100)
+    conferir(pagina.inner_text(".aba[aria-selected='true']") == "Gravador", "→ vai para a seção seguinte")
+    pagina.keyboard.press("ArrowLeft")
+    pagina.wait_for_timeout(100)
+    conferir(pagina.inner_text(".aba[aria-selected='true']") == "Geral", "← volta")
+    conferir(pagina.evaluate("() => document.documentElement.scrollWidth <= innerWidth"), "sem rolagem lateral")
+prova_secoes_no_topo_em_945.janela = (945, 610)
+
+
+@secao("Geral")
+def prova_secoes_na_coluna_em_1280(pagina) -> None:
+    caixas = pagina.evaluate("""() => [...document.querySelectorAll('.abas .aba')].map(a => a.getBoundingClientRect().left)""")
+    conferir(max(caixas) - min(caixas) <= 1, "a 1280 as seções seguem numa coluna à esquerda")
+    tops = pagina.evaluate("() => [...document.querySelectorAll('.abas .aba')].map(a => a.getBoundingClientRect().top)")
+    conferir(tops == sorted(tops) and tops[-1] > tops[0] + 100, "uma embaixo da outra")
+
+
+PROVAS += [prova_secoes_no_topo_em_945, prova_secoes_na_coluna_em_1280, prova_gravador_dispositivos, prova_gravador_travado_gravando,
            prova_gravador_durante_a_reuniao, prova_dica, prova_transcricao_enxuta,
            prova_avancado_ligado_aparece, prova_modelos_falantes, prova_geral_nome_do_dono,
            prova_geral_versao_nova, prova_ajustes_estreita]

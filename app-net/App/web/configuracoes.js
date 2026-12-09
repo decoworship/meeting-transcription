@@ -1728,6 +1728,18 @@ export async function telaDeAjustes(ctx, aba = "geral") {
     colunaAbas.appendChild(botao);
   }
 
+  // ← → (e ↑ ↓, que a coluna pede) andam pelas seções, nos dois leiautes.
+  colunaAbas.addEventListener("keydown", (e) => {
+    const passo = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    const abas = [...colunaAbas.querySelectorAll(".aba")];
+    const i = abas.indexOf(document.activeElement);
+    if (!passo || i < 0) return;
+    e.preventDefault();
+    const proxima = abas[(i + passo + abas.length) % abas.length];
+    proxima.focus();
+    proxima.click();
+  });
+
   // A marca e a versão no pé do menu, como na prancha de Ajustes (4a). Do
   // diagnóstico, guardado por sessão, que é de onde o bloco Sobre já as lê.
   const versao = document.createElement("p");
