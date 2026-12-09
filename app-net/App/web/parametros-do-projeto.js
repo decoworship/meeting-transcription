@@ -29,7 +29,6 @@ const el = (tag, classe, texto) => {
 
 /**
  * @param ctx.catalogo, ctx.diarizadores, ctx.tipos, ctx.gravacoes o que a tela já leu do núcleo.
- * @param ctx.recarregar redesenha a tela que montou o editor (hoje nenhum parâmetro precisa dele).
  * @param ctx.prefs opcional: as preferências já lidas. Sem elas o editor as pede.
  * @param ctx.aoGravar opcional: chamado depois de cada mudança nas preferências do projeto,
  *   para quem mostra um resumo delas (a linha do projeto em Ajustes).

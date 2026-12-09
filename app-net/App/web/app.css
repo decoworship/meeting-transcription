@@ -3226,7 +3226,17 @@ textarea.modelos-ata__texto {
 
 /* ───── Projetos (projetos.js): a lista e a página de cada projeto ─────
  * O passo 2 do RASTREABILIDADE. Só tokens do tema, como a conferência. */
-.projetos { display: grid; gap: var(--espaco-3); max-width: 960px; }
+/* O .aa-pagina respira 64px em cima e encolhe até o conteúdo (margin auto num
+ * item de grade): a lista dos projetos e a página de cada um são telas de
+ * trabalho, como Reuniões e Ajustes — o topo é o delas e a largura é a do
+ * design system (--largura-maxima), a mesma nas três abas do projeto. */
+.aa-pagina:has(> .projetos),
+.aa-pagina:has(> .projeto) {
+  box-sizing: border-box;
+  width: 100%;
+  padding-top: var(--espaco-5);
+}
+.projetos { display: grid; gap: var(--espaco-3); }
 .projetos__tabela {
   width: 100%; border-collapse: collapse; font-size: var(--texto-pequeno);
   background: var(--cor-superficie); border: 1px solid var(--cor-borda); border-radius: var(--raio-medio);
@@ -3258,8 +3268,24 @@ textarea.modelos-ata__texto {
 .projetos__atencao { display: flex; flex-wrap: wrap; gap: var(--espaco-1); }
 .projetos__vazio, .projetos__dica { margin: 0; font-size: var(--texto-pequeno); color: var(--cor-texto-suave); }
 
-.projeto { display: grid; gap: var(--espaco-4); max-width: 880px; }
+.projeto { display: grid; gap: var(--espaco-4); }
 .projeto__perdidas { margin: var(--espaco-2) 0 0; padding-left: var(--espaco-4); }
+/* O "Conferir agora" mora dentro do aviso, abaixo do texto. */
+.projeto__conferir { margin-top: var(--espaco-2); }
+
+/* A aba Parâmetros: o editor de parâmetros (parametros-do-projeto.js) em duas
+ * colunas. Em Ajustes ele continua em coluna só; estas regras são só da página
+ * do projeto. O rótulo inteiro importa mais que a largura do campo: nada de
+ * "Formaliza" no lugar de "Formalização". */
+.projeto__parametros .clientes__campos,
+.projeto__parametros .clientes__mais { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--espaco-3) var(--espaco-4); }
+/* O painel de pendências entra na grade como um seletor qualquer (a caixa dele
+ * some, `contents`), com a diarização ao lado; as duas dicas vão por último,
+ * ocupando as duas colunas. */
+.projeto__parametros .clientes__painel { display: contents; }
+.projeto__parametros .clientes__painel > .campo { order: 2; }
+.projeto__parametros .clientes__painel > .campo__dica { order: 3; grid-column: 1 / -1; }
+.projeto__parametros .clientes__mais > .campo__dica { order: 4; grid-column: 1 / -1; }
 .projeto__series { display: flex; flex-wrap: wrap; gap: var(--espaco-2); align-items: center; }
 .projeto__series-rotulo { font-size: var(--texto-pequeno); color: var(--cor-texto-suave); }
 .projeto__serie {

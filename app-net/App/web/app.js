@@ -358,16 +358,19 @@ export function abrirProjetos() {
   return telaDeProjetos({ cabecalho, tela, abrirProjeto });
 }
 
-/** A página de um projeto: pendências, decisões e a linha do tempo. */
 /**
+ * A página de um projeto, em três abas: Visão geral, Reuniões e Parâmetros.
+ *
  * @param briefing o aviso da véspera que trouxe até aqui (`{ titulo, inicio, serie }`):
  *   a página abre direto no briefing daquela série, com o assunto daquela reunião.
+ * @param aba "geral", "reunioes" ou "parametros": quem sabe onde quer chegar (Ajustes
+ *   › Clientes leva aos parâmetros) o diz. Sem ela, a página escolhe.
  */
-export function abrirProjeto(cliente, projeto, { briefing = null } = {}) {
+export function abrirProjeto(cliente, projeto, { briefing = null, aba = null } = {}) {
   navegar();
   destino("ir-projetos");
   return telaDoProjeto(cliente, projeto, {
-    cabecalho, tela, briefing,
+    cabecalho, tela, briefing, aba, abasDaBarra, acoesDaBarra,
     voltarAosProjetos: () => abrirProjetos(),
     abrirGravacao: (g, opcoes) => abrirGravacao(g, opcoes),
   });

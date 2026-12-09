@@ -601,56 +601,16 @@ export async function telaDeReunioes({ cabecalho, tela }) {
   }
 
   function linha(g) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "reuniao-linha";
-    b.dataset.gravacao = g.caminho;
     // Uma parada de Tab só para a lista inteira: a escolhida fica com 0 e as
     // setas andam entre as linhas (marcarEscolhida, aoTeclar). Com uma parada
     // por linha, chegar ao painel custava um Tab por gravação — setenta.
-    b.tabIndex = -1;
-    preencherLinha(b, g);
-    b.setAttribute("aria-pressed", "false");
     // Escolher custa um clique a mais para abrir, e o duplo clique o devolve.
     // Sem largura para o painel, escolher não mostraria nada — o clique abre.
-    b.addEventListener("click", () => (ESTREITA.matches ? abrirGravacao(g) : escolher(g)));
-    b.addEventListener("dblclick", () => abrirGravacao(g));
-    b.addEventListener("keydown", (e) => aoTeclar(e, g));
-    return b;
-  }
-
-  /**
-   * O conteúdo da linha, à parte do botão: o fim de uma tarefa repinta a linha
-   * sem trocar o botão — e quem estava com o foco nele continua.
-   */
-  function preencherLinha(b, g) {
-    b.title = g.avisos.join("\n");
-
-    const hora = document.createElement("span");
-    hora.className = "reuniao-linha__hora";
-    hora.textContent = horaDe(g.nome);
-
-    const textos = document.createElement("span");
-    textos.className = "reuniao-linha__textos";
-    const titulo = document.createElement("span");
-    titulo.className = "reuniao-linha__titulo";
-    titulo.textContent = tituloDe(g);
-    const meta = document.createElement("span");
-    meta.className = "reuniao-linha__meta";
-    meta.textContent = metaDe(g);
-    textos.append(titulo, meta);
-
-    // O aviso escrito na linha, e não só no title: sem o painel (janela
-    // estreita) a linha é o único lugar que o diz, e o teclado não vê title.
-    if (g.avisos.length > 0) {
-      const aviso = document.createElement("span");
-      aviso.className = "reuniao-linha__aviso";
-      aviso.textContent = g.avisos.length === 1
-        ? g.avisos[0] : `${g.avisos[0]} (+${g.avisos.length - 1})`;
-      textos.appendChild(aviso);
-    }
-
-    b.replaceChildren(hora, textos, etiqueta(g));
+    return linhaDaReuniao(g, {
+      tabIndex: -1,
+      aoClicar: () => (ESTREITA.matches ? abrirGravacao(g) : escolher(g)),
+      aoTeclar: (e) => aoTeclar(e, g),
+    });
   }
 
   /**
@@ -912,6 +872,61 @@ function cartaoDoBriefingDe(b, dispensar) {
   cartao.append(textos, abrir, fechar);
   return cartao;
 }
+
+/**
+ * Uma linha de reunião, a mesma da lista de Reuniões e da aba Reuniões da página
+ * do projeto: um desenho só. O que é de quem monta vem por parâmetro — o que o
+ * clique faz, o teclado e a parada de Tab —, porque a lista tem uma escolhida e
+ * o painel dela, e a página do projeto abre a reunião direto.
+ */
+export function linhaDaReuniao(g, { aoClicar, aoTeclar = null, tabIndex = 0 }) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "reuniao-linha";
+  b.dataset.gravacao = g.caminho;
+  b.tabIndex = tabIndex;
+  preencherLinha(b, g);
+  b.setAttribute("aria-pressed", "false");
+  b.addEventListener("click", aoClicar);
+  b.addEventListener("dblclick", () => abrirGravacao(g));
+  if (aoTeclar) b.addEventListener("keydown", aoTeclar);
+  return b;
+}
+
+/**
+ * O conteúdo da linha, à parte do botão: o fim de uma tarefa repinta a linha
+ * sem trocar o botão — e quem estava com o foco nele continua.
+ */
+function preencherLinha(b, g) {
+  b.title = g.avisos.join("\n");
+
+  const hora = document.createElement("span");
+  hora.className = "reuniao-linha__hora";
+  hora.textContent = horaDe(g.nome);
+
+  const textos = document.createElement("span");
+  textos.className = "reuniao-linha__textos";
+  const titulo = document.createElement("span");
+  titulo.className = "reuniao-linha__titulo";
+  titulo.textContent = tituloDe(g);
+  const meta = document.createElement("span");
+  meta.className = "reuniao-linha__meta";
+  meta.textContent = metaDe(g);
+  textos.append(titulo, meta);
+
+  // O aviso escrito na linha, e não só no title: sem o painel (janela
+  // estreita) a linha é o único lugar que o diz, e o teclado não vê title.
+  if (g.avisos.length > 0) {
+    const aviso = document.createElement("span");
+    aviso.className = "reuniao-linha__aviso";
+    aviso.textContent = g.avisos.length === 1
+      ? g.avisos[0] : `${g.avisos[0]} (+${g.avisos.length - 1})`;
+    textos.appendChild(aviso);
+  }
+
+  b.replaceChildren(hora, textos, etiqueta(g));
+}
+
 
 function etiqueta(g) {
   const e = estadoDe(g, emCurso(g.caminho));

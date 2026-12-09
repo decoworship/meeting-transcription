@@ -262,7 +262,7 @@ function linhaDeProjeto(cliente, projeto, ctx, fecharOsOutros) {
     // Os parâmetros são do editor; o que fica aqui é a administração do projeto.
     // Ela entra antes do bloco final (diarização, dica, painel), onde sempre esteve.
     const editor = editorDeParametros(cliente, projeto, {
-      catalogo, diarizadores, tipos, gravacoes: ctx.gravacoes, recarregar, estado, prefs,
+      catalogo, diarizadores, tipos, gravacoes: ctx.gravacoes, estado, prefs,
       aoGravar: resumir,
     });
     const acoes = el("div", "clientes__acoes");

@@ -15,6 +15,9 @@ import { ouvir } from "/tocador.js";
 import { relogioDoTocador } from "/reuniao-regras.js";
 import { markdownDoBriefing, assuntoDoBriefing } from "/briefing-regras.js";
 import { htmlParaEmail } from "/ata-regras.js";
+import { editorDeParametros } from "/parametros-do-projeto.js";
+import { linhaDaReuniao } from "/reunioes.js";
+import { agruparPorDia, hojeLocal } from "/reunioes-regras.js";
 import {
   abertasPorLado, rotuloDoItem, linhaDoTempo, avisoDoPainel, frasePasso,
   opcoesDeSerie, filtrarPorSerie, painelDeProjetos, resumoDoEstadoProposto, gruposDoEstadoProposto, tiposDoProjeto,
@@ -85,6 +88,9 @@ export async function telaDeProjetos({ cabecalho, tela, abrirProjeto }) {
     const painel = painelDeProjetos(gravacoes, resumo, new Date());
     cabecalho("Projetos", painel.cabecalho);
     const filhos = [];
+    // Acima da tabela: abaixo dela caía fora da janela de 945×610, e é o que
+    // explica o "—" da coluna da próxima reunião.
+    if (aviso) filhos.push(el("p", "projetos__dica", aviso));
     if (painel.grupos.length === 0) {
       filhos.push(el("p", "projetos__vazio",
         "Nenhuma reunião tem cliente e projeto ainda. Escolha os dois ao abrir uma reunião, e o projeto aparece aqui."));
@@ -108,7 +114,6 @@ export async function telaDeProjetos({ cabecalho, tela, abrirProjeto }) {
       }
       filhos.push(tabela);
     }
-    if (aviso) filhos.push(el("p", "projetos__dica", aviso));
     filhos.push(el("p", "projetos__dica",
       "As pendências saem só das atas de formalização conferidas. Os parâmetros de cada projeto ficam na página dele."));
     raiz.replaceChildren(...filhos);
@@ -128,12 +133,23 @@ export async function telaDeProjetos({ cabecalho, tela, abrirProjeto }) {
 
 // ─────────────────────────────────────────────────────── o projeto
 
+const ABAS = [["geral", "Visão geral"], ["reunioes", "Reuniões"], ["parametros", "Parâmetros"]];
+
+/** O mesmo casamento de nome que a lista usa: sem acento, sem caixa, sem pontuação. */
+const chaveDoNome = (t) => (t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-");
+
 /**
- * A página de um projeto: as pendências abertas por lado, as decisões vigentes
- * e a linha do tempo, cada item abrindo a sua história — de onde nasceu, onde
- * foi cobrado, o que revisou ou fechou, com a fala e *Ouvir*.
+ * A página de um projeto, em três abas na barra (como a reunião aberta): a
+ * Visão geral (as pendências abertas por lado, as decisões vigentes e a linha do
+ * tempo, cada item abrindo a sua história — de onde nasceu, onde foi cobrado, o
+ * que revisou ou fechou, com a fala e *Ouvir*), as Reuniões do projeto e os
+ * Parâmetros dele.
+ *
+ * @param aba "geral", "reunioes" ou "parametros". Sem ela, o projeto que ainda não
+ *   tem reunião abre em Parâmetros — é o que há para fazer nele —, e o resto, na Visão geral.
  */
-export async function telaDoProjeto(cliente, projeto, { cabecalho, tela, voltarAosProjetos, abrirGravacao, briefing: aviso = null }) {
+export async function telaDoProjeto(cliente, projeto, { cabecalho, tela, voltarAosProjetos, abrirGravacao,
+  abasDaBarra, acoesDaBarra, briefing: aviso = null, aba: abaPedida = null }) {
   // O voltar mora na barra, como o da reunião: um jeito só, com o rótulo dizendo
   // para onde leva.
   const voltarDaBarra = { rotulo: "← Projetos", ir: voltarAosProjetos };
@@ -149,6 +165,11 @@ export async function telaDoProjeto(cliente, projeto, { cabecalho, tela, voltarA
     return;
   }
   const porNome = new Map(gravacoes.map((g) => [g.nome, g]));
+  const reunioesDoProjeto = () => gravacoes
+    .filter((g) => chaveDoNome(g.cliente) === chaveDoNome(cliente) && chaveDoNome(g.projeto) === chaveDoNome(projeto))
+    .sort((a, b) => b.nome.localeCompare(a.nome));
+  let aba = ABAS.some(([id]) => id === abaPedida) ? abaPedida
+    : aviso || reunioesDoProjeto().length > 0 ? "geral" : "parametros";
 
   // Vindo do lembrete da véspera, a página abre na série daquela reunião.
   let serie = aviso?.serie || "todas";
@@ -162,7 +183,8 @@ export async function telaDoProjeto(cliente, projeto, { cabecalho, tela, voltarA
   // a procura quando a janela volta a ter foco, como a aba Ata.
   const sair = assinar("janela", async () => {
     if (!tela.isConnected || !tela.querySelector(".projeto")) { sair(); return; }
-    if (form || ocupado) return;
+    // Os parâmetros não leem o painel, e redesenhá-los jogaria fora o que está sendo digitado.
+    if (form || ocupado || aba === "parametros") return;
     try {
       const r = await pedir("projeto", { cliente, projeto });
       const nova = JSON.stringify(r.estado_proposto) !== JSON.stringify(proposto);
@@ -233,20 +255,13 @@ export async function telaDoProjeto(cliente, projeto, { cabecalho, tela, voltarA
   }
 
   /**
-   * O briefing: o que mandar aos convidados antes da reunião. Sai do registro,
+   * O briefing: o que mandar aos convidados antes da reunião. Quem o abre é o
+   * botão da barra ("Preparar o briefing"); a seção só existe com ele aberto. Sai do registro,
    * sem modelo; a pessoa tira o que não quer só deste texto, escreve uma abertura
    * se quiser, e copia. Os avisos ficam aqui, e nunca no que se copia.
    */
   function painelDoBriefing() {
     const s = secao("Briefing", serieDoBriefing() ? `da série ${painel.series.find((x) => x.chave === serie)?.nome ?? ""}` : "do projeto");
-    if (!briefing) {
-      s.appendChild(el("p", "projeto__vazio",
-        "O texto para mandar antes da reunião: o que está pendente de cada lado, o que se decidiu na última, "
-        + "o que foi entregue desde então. Escolha a série no filtro acima para o briefing dela."));
-      s.appendChild(el("div", "projeto__acoes")).appendChild(
-        botao("Preparar o briefing", "aa-btn-secundario aa-btn--pequeno", abrirBriefing));
-      return s;
-    }
     if (briefingDaSerie !== serieDoBriefing()) { abrirBriefing(); return s; }
     for (const a of briefing.avisos) s.appendChild(alerta(a, "atencao"));
     if (!briefing.tem_o_que_dizer) {
@@ -608,10 +623,7 @@ export async function telaDoProjeto(cliente, projeto, { cabecalho, tela, voltarA
    * reuniões antigas ganham tipo sem abrir uma por uma. O tipo manda na série.
    */
   function reunioesETipos() {
-    const chave = (t) => (t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-");
-    const doProjeto = gravacoes
-      .filter((g) => chave(g.cliente) === chave(cliente) && chave(g.projeto) === chave(projeto))
-      .sort((a, b) => b.nome.localeCompare(a.nome));
+    const doProjeto = reunioesDoProjeto();
     const det = el("details", "projeto__reunioes");
     det.appendChild(el("summary", null, `Reuniões e tipos (${doProjeto.length})`));
     det.appendChild(el("p", "projeto__vazio",
@@ -632,9 +644,10 @@ export async function telaDoProjeto(cliente, projeto, { cabecalho, tela, voltarA
           await pedir("salvar-reuniao", { gravacao: g.caminho, cliente: g.cliente, projeto: g.projeto,
                                           tipo_de_reuniao: entrada.value.trim() });
           g.tipo_de_reuniao = entrada.value.trim() || null;
+          editor = null;   // a lista de tipos do editor de parâmetros mudou
           ({ painel } = await pedir("projeto", { cliente, projeto }));
           desenhar();
-          tela.querySelector(".projeto__reunioes").open = true;
+          tela.querySelector(".projeto__reunioes")?.setAttribute("open", "");
         } catch (e) {
           erro = e.message;
           desenhar();
@@ -646,24 +659,118 @@ export async function telaDoProjeto(cliente, projeto, { cabecalho, tela, voltarA
     return det;
   }
 
-  function desenhar() {
+  // ── as abas
+
+  /** Parâmetros: o editor da Task 1, montado uma vez (e refeito se os tipos mudarem). */
+  let editor = null;
+  function painelDeParametros() {
+    if (editor) return editor;
+    const caixa = el("div", "projeto__parametros");
+    caixa.appendChild(el("p", "projeto__vazio", "carregando…"));
+    Promise.all([pedir("catalogo"), pedir("modelos-de-ata").catch(() => ({ tipos: [] }))])
+      .then(([{ catalogo, diarizadores }, { tipos }]) => {
+        caixa.replaceChildren(editorDeParametros(cliente, projeto,
+          { catalogo, diarizadores: diarizadores ?? [], tipos, gravacoes }));
+      })
+      .catch((e) => { editor = null; caixa.replaceChildren(alerta(e.message, "erro")); });
+    editor = caixa;
+    return caixa;
+  }
+
+  /** As reuniões do projeto, com a linha da lista de Reuniões; abrir é um clique. */
+  function painelDeReunioes() {
+    const doProjeto = reunioesDoProjeto();
+    const s = secao("Reuniões", String(doProjeto.length));
+    if (doProjeto.length === 0) {
+      s.appendChild(el("p", "projeto__vazio", "Nenhuma reunião foi gravada neste projeto ainda."));
+    } else {
+      const lista = el("div", "reunioes__lista");
+      for (const grupo of agruparPorDia(doProjeto, hojeLocal())) {
+        lista.appendChild(el("h3", "reunioes__dia", grupo.rotulo));
+        for (const g of grupo.itens) lista.appendChild(linhaDaReuniao(g, { aoClicar: () => abrirGravacao(g), tabIndex: 0 }));
+      }
+      s.appendChild(lista);
+    }
+    return [s, reunioesETipos()];
+  }
+
+  /** O aviso das atas por conferir, com o atalho para a sequência de conferência da mais antiga. */
+  function avisoDeAtas() {
+    const texto = avisoDoPainel(painel);
+    if (!texto) return null;
+    const a = alerta(texto, "atencao");
+    const primeira = [...painel.nao_conferidas].sort((x, y) => x.quando.localeCompare(y.quando))
+      .map((r) => porNome.get(r.reuniao)).find(Boolean);
+    if (primeira) {
+      a.appendChild(botao("Conferir agora", "aa-btn-secundario aa-btn--pequeno projeto__conferir",
+        () => abrirGravacao(primeira, { aba: "ata", acao: "conferir-ata" })));
+    }
+    return a;
+  }
+
+  function barra() {
     cabecalho(`${cliente} › ${projeto}`, subtitulo(), voltarDaBarra);
+    const lista = el("div", "reuniao-aberta__abas");
+    lista.setAttribute("role", "tablist");
+    lista.setAttribute("aria-label", "Partes do projeto");
+    const botoes = ABAS.map(([id, rotulo]) => {
+      const b = el("button", "reuniao-aberta__aba", rotulo);
+      b.type = "button";
+      b.dataset.aba = id;
+      b.setAttribute("role", "tab");
+      b.setAttribute("aria-selected", String(aba === id));
+      b.tabIndex = aba === id ? 0 : -1;
+      b.addEventListener("click", () => { aba = id; desenhar(); });
+      b.addEventListener("keydown", (e) => {
+        const passo = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+        if (!passo) return;
+        e.preventDefault();
+        aba = ABAS[(ABAS.findIndex(([x]) => x === id) + passo + ABAS.length) % ABAS.length][0];
+        desenhar();
+        tela.ownerDocument.querySelector(`.reuniao-aberta__aba[data-aba="${aba}"]`)?.focus();
+      });
+      return b;
+    });
+    lista.append(...botoes);
+    abasDaBarra(lista);
+    // Preparar o briefing é do projeto, e não de uma aba: leva à Visão geral, onde o texto aparece.
+    const preparar = botao("Preparar o briefing", "aa-btn-secundario", async () => {
+      aba = "geral";
+      await abrirBriefing();
+      tela.querySelector(".projeto__previa")?.scrollIntoView({ block: "center", behavior: "smooth" });
+    });
+    preparar.title = "O texto para mandar antes da reunião. Escolha a série no filtro da Visão geral para o briefing dela.";
+    preparar.dataset.acao = "preparar-briefing";
+    acoesDaBarra(preparar);
+  }
+
+  function desenhar() {
+    barra();
     const raiz = el("div", "projeto");
     if (erro) raiz.appendChild(alerta(erro, "erro"));
-    if (avisoDoPainel(painel)) raiz.appendChild(alerta(avisoDoPainel(painel), "atencao"));
-    if (painel.perdidas.length > 0) {
-      const a = alerta(painel.perdidas.length === 1
-        ? "Uma ligação não achou o item que ela citava; o item entrou como novo:"
-        : `${painel.perdidas.length} ligações não acharam o item que citavam; os itens entraram como novos:`, "atencao");
-      const ul = el("ul", "projeto__perdidas");
-      for (const p of painel.perdidas) ul.appendChild(el("li", null, `${p.texto} (procurava ${p.alvo})`));
-      a.appendChild(ul);
-      raiz.appendChild(a);
+    if (aba === "parametros") {
+      raiz.appendChild(painelDeParametros());
+    } else if (aba === "reunioes") {
+      raiz.append(...painelDeReunioes());
+    } else {
+      const avisoAtas = avisoDeAtas();
+      if (avisoAtas) raiz.appendChild(avisoAtas);
+      if (painel.perdidas.length > 0) {
+        const a = alerta(painel.perdidas.length === 1
+          ? "Uma ligação não achou o item que ela citava; o item entrou como novo:"
+          : `${painel.perdidas.length} ligações não acharam o item que citavam; os itens entraram como novos:`, "atencao");
+        const ul = el("ul", "projeto__perdidas");
+        for (const p of painel.perdidas) ul.appendChild(el("li", null, `${p.texto} (procurava ${p.alvo})`));
+        a.appendChild(ul);
+        raiz.appendChild(a);
+      }
+      if (proposto?.itens?.length) raiz.appendChild(painelDaProposta());
+      const filtro = filtroDeSerie();
+      if (filtro) raiz.appendChild(filtro);
+      raiz.append(pendentes());
+      if (briefing) raiz.appendChild(painelDoBriefing());
+      raiz.append(decisoes(), tempo());
     }
-    if (proposto?.itens?.length) raiz.appendChild(painelDaProposta());
-    const filtro = filtroDeSerie();
-    if (filtro) raiz.appendChild(filtro);
-    raiz.append(pendentes(), painelDoBriefing(), decisoes(), tempo(), reunioesETipos());
     tela.replaceChildren(raiz);
   }
 
