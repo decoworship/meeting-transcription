@@ -342,16 +342,22 @@ internal sealed class Gravador(Action<Action> naUi) : IDisposable
             MeetingApp.Nucleo.Registro.Escrever("teams", "sincronia do mute desligada");
         }
 
-        // A porta da extensão serve a duas coisas — o mute junto e achar a
-        // janela da reunião para o vídeo —, e fica aberta enquanto uma delas
-        // quiser. O mute só anda junto com a chave dele ligada.
+        // A porta da extensão serve a três coisas — o mute junto, achar a
+        // janela da reunião para o vídeo e para o print durante a gravação —,
+        // e fica aberta enquanto uma delas quiser. O mute só anda junto com a
+        // chave dele ligada.
         if (QuerAExtensao && _navegador is null)
         {
             var s = new ServidorDaExtensao();
             s.AoReceber += e => naUi(() => AoMensagemDoNavegador(e));
             s.AoMudarConexao += conectou => naUi(() => AoMudarConexaoDoNavegador(conectou));
             _navegador = s;
-            s.Ligar();
+            // Gravar de novo logo depois de parar reabre a porta enquanto o
+            // servidor velho ainda a solta, fora da UI: o novo acharia a porta
+            // presa e só tentaria de novo em 30 s, com a extensão fora nesse
+            // meio-tempo. Liga depois do descarte, na UI, e só se ainda é ele.
+            if (_descarteDoNavegador.IsCompleted) s.Ligar();
+            else _ = _descarteDoNavegador.ContinueWith(_ => naUi(() => { if (_navegador == s) s.Ligar(); }));
             MeetingApp.Nucleo.Registro.Escrever("extensao", "porta da extensão aberta");
         }
         else if (!QuerAExtensao && _navegador is { } velho)
@@ -359,7 +365,10 @@ internal sealed class Gravador(Action<Action> naUi) : IDisposable
             _navegador = null;
             _abaDaReuniao = null;
             _sincroniaDoNavegador.AoPerderAChamada();
-            _ = Task.Run(velho.Dispose);
+            // Fora da thread da UI: o laço pode levar até dois segundos para
+            // sair. Somado aos descartes que ainda correm, para o próximo
+            // servidor esperar todos.
+            _descarteDoNavegador = Task.WhenAll(_descarteDoNavegador, Task.Run(velho.Dispose));
             MeetingApp.Nucleo.Registro.Escrever("extensao", "porta da extensão fechada");
         }
         if (!Cfg.SincronizarMuteNoNavegador) _sincroniaDoNavegador.AoPerderAChamada();
@@ -406,6 +415,9 @@ internal sealed class Gravador(Action<Action> naUi) : IDisposable
 
     private readonly SincroniaDoMute _sincroniaDoNavegador = new();
     private ServidorDaExtensao? _navegador;
+
+    /// <summary>O descarte dos servidores velhos, que ainda podem estar soltando a porta.</summary>
+    private Task _descarteDoNavegador = Task.CompletedTask;
 
     /// <summary>
     /// "desligada", "esperando" (a extensão não conectou), "conectado" ou
@@ -893,7 +905,11 @@ internal sealed class Gravador(Action<Action> naUi) : IDisposable
     {
         Parar();
         _teams?.Dispose();
-        _navegador?.Dispose();
+        // Nulo antes: um servidor esperando o descarte do velho para ligar não
+        // liga mais (ver AplicarSincronia).
+        var navegador = _navegador;
+        _navegador = null;
+        navegador?.Dispose();
         _consulta?.Cancel();
         _agenda.Dispose();
         Dispositivos.Dispose();
