@@ -3226,24 +3226,36 @@ textarea.modelos-ata__texto {
 
 /* ───── Projetos (projetos.js): a lista e a página de cada projeto ─────
  * O passo 2 do RASTREABILIDADE. Só tokens do tema, como a conferência. */
-.projetos { display: grid; gap: var(--espaco-3); max-width: 880px; }
-.projetos__lista { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--espaco-2); }
-.projetos__linha {
-  width: 100%; text-align: left; cursor: pointer; font: inherit; color: var(--cor-texto);
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--espaco-3); align-items: center;
-  padding: var(--espaco-3) var(--espaco-4); background: var(--cor-superficie);
-  border: 1px solid var(--cor-borda); border-radius: var(--raio-medio);
+.projetos { display: grid; gap: var(--espaco-3); max-width: 960px; }
+.projetos__tabela {
+  width: 100%; border-collapse: collapse; font-size: var(--texto-pequeno);
+  background: var(--cor-superficie); border: 1px solid var(--cor-borda); border-radius: var(--raio-medio);
 }
-.projetos__linha:hover { border-color: var(--cor-borda-forte); }
-.projetos__linha:focus-visible { outline: none; box-shadow: var(--anel-foco); }
-.projetos__nome { font-weight: 600; color: var(--cor-texto-forte); overflow-wrap: anywhere; }
-.projetos__cliente { color: var(--cor-texto-suave); font-weight: 500; }
-.projetos__sobre { grid-column: 1; font-size: var(--texto-pequeno); color: var(--cor-texto-suave); }
-.projetos__abertas {
-  grid-column: 2; grid-row: 1 / span 2; font-size: var(--texto-rotulo); font-weight: 600;
-  padding: 2px var(--espaco-2); border-radius: var(--raio-pilula);
-  background: var(--cor-atencao-bg); color: var(--cor-atencao);
+.projetos__tabela th {
+  text-align: left; vertical-align: bottom; padding: var(--espaco-2) var(--espaco-3);
+  font-size: var(--texto-rotulo); font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--cor-texto-suave); border-bottom: 1px solid var(--cor-borda);
 }
+.projetos__sub { display: block; text-transform: none; letter-spacing: 0; font-weight: 600; }
+.projetos__grupo td {
+  padding: var(--espaco-3) var(--espaco-3) var(--espaco-1); font-size: var(--texto-rotulo); font-weight: 700;
+  letter-spacing: .08em; text-transform: uppercase; color: var(--cor-texto-suave);
+}
+.projetos__linha { cursor: pointer; }
+.projetos__linha td { padding: var(--espaco-2) var(--espaco-3); border-bottom: 1px solid var(--cor-borda); vertical-align: top; }
+.projetos__linha:hover { background: var(--cor-linha-hover); }
+.projetos__linha:focus-within { box-shadow: inset 0 0 0 1px var(--cor-borda-forte); }
+.projetos__nome { overflow-wrap: anywhere; }
+.projetos__abrir {
+  display: block; padding: 0; border: 0; background: none; cursor: pointer; text-align: left;
+  font: inherit; font-weight: 600; color: var(--cor-texto-forte);
+}
+.projetos__abrir:focus-visible { outline: none; box-shadow: var(--anel-foco); border-radius: var(--raio-pequeno); }
+.projetos__cliente { display: block; font-size: var(--texto-rotulo); color: var(--cor-texto-suave); }
+.projetos__proxima { font-weight: 600; color: var(--cor-texto-forte); }
+.projetos__numero { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.projetos__mudo { color: var(--cor-texto-suave); }
+.projetos__atencao { display: flex; flex-wrap: wrap; gap: var(--espaco-1); }
 .projetos__vazio, .projetos__dica { margin: 0; font-size: var(--texto-pequeno); color: var(--cor-texto-suave); }
 
 .projeto { display: grid; gap: var(--espaco-4); max-width: 880px; }

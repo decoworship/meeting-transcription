@@ -139,3 +139,118 @@ test("ao juntar, o tipo sugerido é o que o nome da origem tem a mais", () => {
   assert.equal(R.tipoSugeridoNaJuncao("RTM Merchan", "Pedido Sugerido"), "RTM Merchan");
   assert.equal(R.tipoSugeridoNaJuncao("faturamento b2b", "Faturamento B2B"), "");
 });
+
+// ── o painel dos projetos, agrupado pelo que precisa de você
+
+// "Agora" fixo: quarta 09/12/2026, 09:00 no fuso da máquina.
+const AGORA = new Date(2026, 11, 9, 9, 0, 0);
+const emHoras = (h) => new Date(AGORA.getTime() + h * 3600 * 1000).toISOString();
+const rec = (nome, cliente, projeto, extra = {}) =>
+  ({ nome, cliente, projeto, transcrita: true, tem_ata: true, ata_velha: false, ata_estado: "conferida", ...extra });
+const linhaDoPainel = (resumo, gravs, cliente) => {
+  const p = R.painelDeProjetos(gravs, resumo, AGORA);
+  for (const g of p.grupos) for (const l of g.linhas) if (l.cliente === cliente) return [g.id, l];
+  return [null, null];
+};
+const proj = (cliente, extra = {}) =>
+  ({ cliente, projeto: "P", abertas_cliente: 0, abertas_nossas: 0, vencidas: 0, proxima: null, ...extra });
+const ok = (...projetos) => ({ agenda: "ok", projetos });
+
+test("painel: vencida puxa para 'Precisa de você' e aparece na atenção", () => {
+  const gravs = [rec("2026-12-01_10-00-00", "A", "P")];
+  const [grupo, l] = linhaDoPainel(ok(proj("A", { vencidas: 1, proxima: emHoras(72) })), gravs, "A");
+  assert.equal(grupo, "precisa");
+  assert.ok(l.atencao.includes("1 vencida"));
+  const [, dois] = linhaDoPainel(ok(proj("A", { vencidas: 2 })), gravs, "A");
+  assert.ok(dois.atencao.includes("2 vencidas"));
+});
+
+test("painel: reunião em menos de 24 h puxa, sem nada na atenção", () => {
+  const gravs = [rec("2026-12-01_10-00-00", "A", "P")];
+  const [grupo, l] = linhaDoPainel(ok(proj("A", { proxima: emHoras(3) })), gravs, "A");
+  assert.equal(grupo, "precisa");
+  assert.deepEqual(l.atencao, []);
+  assert.equal(l.proxima, "hoje, 12:00");
+});
+
+test("painel: a última reunião com ata a conferir puxa, e só a última conta", () => {
+  const gravs = [
+    rec("2026-12-01_10-00-00", "A", "P", { ata_estado: "rascunho" }),
+    rec("2026-12-03_10-00-00", "B", "P", { ata_estado: "rascunho" }),
+    rec("2026-12-05_10-00-00", "B", "P", { ata_estado: "conferida" }),
+  ];
+  const r = ok(proj("A", { proxima: emHoras(72) }), proj("B", { proxima: emHoras(72) }));
+  const [g1, l1] = linhaDoPainel(r, gravs, "A");
+  assert.equal(g1, "precisa");
+  assert.ok(l1.atencao.includes("ata a conferir"));
+  assert.equal(linhaDoPainel(r, gravs, "B")[0], "em-dia");
+});
+
+test("painel: reunião em 3 dias e nada pendente está em dia", () => {
+  const gravs = [rec("2026-12-01_10-00-00", "A", "P")];
+  const [grupo, l] = linhaDoPainel(ok(proj("A", { proxima: emHoras(72) })), gravs, "A");
+  assert.equal(grupo, "em-dia");
+  assert.equal(l.ultima, "01/12");
+});
+
+test("painel: sem próxima reunião, com agenda, é 'Sem reunião marcada'; sem reunião nenhuma também", () => {
+  const gravs = [rec("2026-12-01_10-00-00", "A", "P")];
+  const r = ok(proj("A"), proj("Nova"));
+  assert.equal(linhaDoPainel(r, gravs, "A")[0], "sem-reuniao");
+  const [g, l] = linhaDoPainel(r, gravs, "Nova");
+  assert.equal(g, "sem-reuniao");
+  assert.equal(l.ultima, "—");
+  assert.equal(l.proxima, "—");
+  // sem agenda, o projeto sem reunião é só um projeto em dia
+  assert.equal(linhaDoPainel({ agenda: "desconectada", projetos: [proj("Nova")] }, gravs, "Nova")[0], "em-dia");
+});
+
+test("painel: agenda desconectada ou que falhou não afirma nada sobre reunião", () => {
+  const gravs = [rec("2026-12-01_10-00-00", "A", "P")];
+  for (const agenda of ["desconectada", "falhou"]) {
+    const p = R.painelDeProjetos(gravs, { agenda, projetos: [proj("A", { proxima: emHoras(3) })] }, AGORA);
+    assert.deepEqual(p.grupos.map((g) => g.id), ["em-dia"], agenda);
+    assert.equal(p.grupos[0].linhas[0].proxima, "—");
+  }
+  // sem resposta nenhuma (ainda carregando) é o mesmo: a lista sai das gravações
+  const p = R.painelDeProjetos(gravs, null, AGORA);
+  assert.deepEqual(p.grupos.map((g) => g.id), ["em-dia"]);
+  assert.equal(p.cabecalho, "1 projeto · nenhum precisa de você");
+});
+
+test("painel: não transcrita e ata desatualizada avisam, mas não puxam", () => {
+  const gravs = [
+    rec("2026-12-01_10-00-00", "A", "P", { transcrita: false, tem_ata: false, ata_estado: null }),
+    rec("2026-12-01_10-00-00", "B", "P", { ata_velha: true }),
+  ];
+  const r = ok(proj("A", { proxima: emHoras(72) }), proj("B", { proxima: emHoras(72) }));
+  const [ga, la] = linhaDoPainel(r, gravs, "A");
+  const [gb, lb] = linhaDoPainel(r, gravs, "B");
+  assert.equal(ga, "em-dia");
+  assert.deepEqual(la.atencao, ["não transcrita"]);
+  assert.equal(gb, "em-dia");
+  assert.deepEqual(lb.atencao, ["ata desatualizada"]);
+});
+
+test("painel: o cabeçalho conta quem tem reunião e quem precisa de você; grupo vazio não aparece", () => {
+  const gravs = [];
+  const projetos = [];
+  for (let i = 0; i < 6; i++) projetos.push(proj(`C${i}`, i < 2 ? { proxima: emHoras(3) } : { proxima: emHoras(72) }));
+  projetos.push(proj("S1"), proj("S2"));
+  const p = R.painelDeProjetos(gravs, ok(...projetos), AGORA);
+  assert.equal(p.cabecalho, "6 com reunião · 2 precisam de você");
+  assert.deepEqual(p.grupos.map((g) => [g.id, g.titulo, g.linhas.length]),
+    [["precisa", "Precisa de você", 2], ["em-dia", "Em dia", 4], ["sem-reuniao", "Sem reunião marcada", 2]]);
+  const so = R.painelDeProjetos(gravs, ok(proj("X", { proxima: emHoras(72) })), AGORA);
+  assert.deepEqual(so.grupos.map((g) => g.id), ["em-dia"]);
+});
+
+test("painel: sem agenda o cabeçalho diz quantos projetos são, e o resumo traz as abertas", () => {
+  const gravs = [rec("2026-12-01_10-00-00", "A", "P"), rec("2026-12-02_10-00-00", "B", "P", { ata_estado: "rascunho" })];
+  const p = R.painelDeProjetos(gravs, { agenda: "desconectada", projetos: [
+    proj("A", { abertas_cliente: 2, abertas_nossas: 1 }), proj("B")] }, AGORA);
+  assert.equal(p.cabecalho, "2 projetos · 1 precisa de você");
+  const a = p.grupos.flatMap((g) => g.linhas).find((l) => l.cliente === "A");
+  assert.equal(a.abertas, "2 · 1");
+  assert.equal(p.grupos.flatMap((g) => g.linhas).find((l) => l.cliente === "B").abertas, "");
+});

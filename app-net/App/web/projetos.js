@@ -17,7 +17,7 @@ import { markdownDoBriefing, assuntoDoBriefing } from "/briefing-regras.js";
 import { htmlParaEmail } from "/ata-regras.js";
 import {
   abertasPorLado, rotuloDoItem, linhaDoTempo, avisoDoPainel, frasePasso,
-  opcoesDeSerie, filtrarPorSerie, listaDeProjetos, resumoDoEstadoProposto, gruposDoEstadoProposto, tiposDoProjeto,
+  opcoesDeSerie, filtrarPorSerie, painelDeProjetos, resumoDoEstadoProposto, gruposDoEstadoProposto, tiposDoProjeto,
 } from "/projeto-regras.js";
 
 const dm = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : "");
@@ -39,9 +39,35 @@ function botao(texto, classe, aoClicar) {
 
 // ─────────────────────────────────────────────────────── a lista
 
+const COLUNAS = [["Projeto", ""], ["Próxima reunião", ""], ["Abertas", "cliente · nós"], ["Pede atenção", ""], ["Última", ""]];
+
+/** Uma linha do painel; a linha inteira abre o projeto, e o nome é o botão de quem usa o teclado. */
+function linhaDoPainel(l, abrirProjeto) {
+  const tr = el("tr", "projetos__linha");
+  const nome = el("td", "projetos__nome");
+  const abrir = el("button", "projetos__abrir", l.projeto || "sem projeto");
+  abrir.type = "button";
+  nome.append(abrir, el("span", "projetos__cliente", l.cliente || "sem cliente"));
+  const proxima = el("td", l.proxima === "—" ? "projetos__mudo" : "projetos__proxima", l.proxima);
+  const abertas = el("td", l.abertas ? "projetos__numero" : "projetos__numero projetos__mudo", l.abertas || "—");
+  // As etiquetas moram numa caixa dentro da célula: `display: flex` na própria
+  // célula a tiraria da tabela e quebraria o filete da linha.
+  const atencao = el("td");
+  const etiquetas = atencao.appendChild(el("div", "projetos__atencao"));
+  for (const t of l.atencao) {
+    const vencida = t.endsWith("vencida") || t.endsWith("vencidas");
+    etiquetas.appendChild(el("span", `aa-etiqueta${vencida ? " aa-etiqueta--erro" : t === "ata a conferir" ? " aa-etiqueta--atencao" : ""}`, t));
+  }
+  tr.append(nome, proxima, abertas, atencao, el("td", "projetos__numero", l.ultima));
+  tr.addEventListener("click", () => abrirProjeto(l.cliente, l.projeto));
+  return tr;
+}
+
 /**
- * A lista dos projetos, das gravações: o mesmo cliente e projeto, sem acento e
- * sem caixa, é um projeto só.
+ * A lista dos projetos como painel, agrupada pelo que precisa de você
+ * (projeto-regras.js:painelDeProjetos). Ela se desenha já com o que as gravações
+ * dizem e se refaz quando a agenda responde: o painel pode levar alguns segundos
+ * quando a agenda está lenta, e a tela não espera por ela.
  */
 export async function telaDeProjetos({ cabecalho, tela, abrirProjeto }) {
   cabecalho("Projetos", "carregando…");
@@ -52,33 +78,52 @@ export async function telaDeProjetos({ cabecalho, tela, abrirProjeto }) {
     tela.replaceChildren(alerta(e.message, "erro"));
     return;
   }
-  const projetos = listaDeProjetos(gravacoes);
-  cabecalho("Projetos", projetos.length === 1 ? "1 projeto com reunião" : `${projetos.length} projetos com reunião`);
 
   const raiz = el("div", "projetos");
-  if (projetos.length === 0) {
-    raiz.appendChild(el("p", "projetos__vazio",
-      "Nenhuma reunião tem cliente e projeto ainda. Escolha os dois ao abrir uma reunião, e o projeto aparece aqui."));
-  }
-  const lista = el("ul", "projetos__lista");
-  for (const p of projetos) {
-    const li = el("li");
-    const b = el("button", "projetos__linha");
-    b.type = "button";
-    const nome = el("span", "projetos__nome");
-    nome.append(el("span", "projetos__cliente", p.cliente || "sem cliente"), " › ", p.projeto || "sem projeto");
-    const partes = [p.reunioes === 1 ? "1 reunião" : `${p.reunioes} reuniões`, `última em ${dma(p.ultima)}`];
-    if (p.conferidas > 0) partes.push(p.conferidas === 1 ? "1 ata conferida" : `${p.conferidas} atas conferidas`);
-    b.append(nome, el("span", "projetos__sobre", partes.join(" · ")));
-    if (p.abertas > 0) b.appendChild(el("span", "projetos__abertas", p.abertas === 1 ? "1 aberta" : `${p.abertas} abertas`));
-    b.addEventListener("click", () => abrirProjeto(p.cliente, p.projeto));
-    li.appendChild(b);
-    lista.appendChild(li);
-  }
-  raiz.appendChild(lista);
-  raiz.appendChild(el("p", "projetos__dica",
-    "As pendências saem só das atas de formalização conferidas. Cliente e projeto se ajustam em Ajustes › Clientes."));
   tela.replaceChildren(raiz);
+  const desenhar = (resumo, aviso) => {
+    const painel = painelDeProjetos(gravacoes, resumo, new Date());
+    cabecalho("Projetos", painel.cabecalho);
+    const filhos = [];
+    if (painel.grupos.length === 0) {
+      filhos.push(el("p", "projetos__vazio",
+        "Nenhuma reunião tem cliente e projeto ainda. Escolha os dois ao abrir uma reunião, e o projeto aparece aqui."));
+    } else {
+      const tabela = el("table", "projetos__tabela");
+      const cab = el("tr");
+      for (const [nome, sub] of COLUNAS) {
+        const th = el("th", null, nome);
+        th.scope = "col";
+        if (sub) th.append(el("span", "projetos__sub", sub));
+        cab.appendChild(th);
+      }
+      tabela.appendChild(el("thead")).appendChild(cab);
+      for (const g of painel.grupos) {
+        const corpo = el("tbody");
+        const t = el("td", null, `${g.titulo} · ${g.linhas.length}`);
+        t.colSpan = COLUNAS.length;
+        corpo.appendChild(el("tr", "projetos__grupo")).appendChild(t);
+        for (const l of g.linhas) corpo.appendChild(linhaDoPainel(l, abrirProjeto));
+        tabela.appendChild(corpo);
+      }
+      filhos.push(tabela);
+    }
+    if (aviso) filhos.push(el("p", "projetos__dica", aviso));
+    filhos.push(el("p", "projetos__dica",
+      "As pendências saem só das atas de formalização conferidas. Os parâmetros de cada projeto ficam na página dele."));
+    raiz.replaceChildren(...filhos);
+  };
+  desenhar(null, null);
+
+  let resumo = null;
+  try {
+    resumo = await pedir("painel-de-projetos");
+  } catch { /* fica o que as gravações dizem */ }
+  if (!raiz.isConnected) return;   // a pessoa saiu da tela enquanto a agenda pensava
+  desenhar(resumo, resumo?.agenda === "desconectada"
+    ? "A agenda não está conectada: a próxima reunião fica em “—”."
+    : !resumo || resumo.agenda === "falhou"
+      ? "A agenda não respondeu agora: a próxima reunião fica em “—”." : null);
 }
 
 // ─────────────────────────────────────────────────────── o projeto

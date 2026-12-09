@@ -7,6 +7,8 @@
 // os dias já contados, a história de cada um, as séries. Aqui só se agrupa,
 // filtra e escreve.
 
+import { estadoDe, quandoDoBriefing } from "./reunioes-regras.js";
+
 const dm = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : "");
 const semAcento = (t) => (t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 const chave = (t) => semAcento(t).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "sem-nome";
@@ -202,4 +204,86 @@ export function tipoSugeridoNaJuncao(origem, destino) {
   const resto = semAcento(o).startsWith(semAcento(destino)) ? o.slice((destino || "").trim().length) : o;
   const limpo = resto.replace(/^[\s\-–—:·]+|[\s\-–—:·]+$/g, "").replace(/^\((.*)\)$/, "$1").trim();
   return limpo ? limpo[0].toUpperCase() + limpo.slice(1) : o;
+}
+
+// ── o painel: a lista agrupada pelo que precisa de você (spec §5.6)
+
+const DIA_EM_MS = 24 * 3600 * 1000;
+const TITULO_DO_GRUPO = { precisa: "Precisa de você", "em-dia": "Em dia", "sem-reuniao": "Sem reunião marcada" };
+
+/**
+ * Os projetos em três grupos, do que mais pede você ao que não pede nada.
+ *
+ * `resumo` é a resposta de `painel-de-projetos` ({ agenda, projetos }) ou nulo
+ * enquanto ela não chegou. **O que não se sabe não vira afirmação**: com a agenda
+ * "desconectada", "falhou" ou ainda sem resposta, a próxima reunião é "—", o
+ * critério de menos de 24 h não conta e não existe o grupo "Sem reunião marcada"
+ * — um projeto sem reunião só é "sem reunião marcada" se a agenda disse que não há.
+ *
+ * Só vencida, ata a conferir e reunião em menos de 24 h puxam para "Precisa de
+ * você". "Não transcrita" e "ata desatualizada" só avisam: viram texto em
+ * `atencao`, vindos de `estadoDe` da última reunião do projeto.
+ */
+export function painelDeProjetos(gravacoes, resumo, agora = new Date()) {
+  const comAgenda = resumo?.agenda === "ok";
+  const doNucleo = new Map();
+  for (const x of resumo?.projetos || []) doNucleo.set(chave(x.cliente) + "--" + chave(x.projeto), x);
+
+  // A última gravação de cada projeto: é ela que diz se falta transcrever ou conferir.
+  const ultimas = new Map();
+  for (const g of gravacoes || []) {
+    if (!g.cliente && !g.projeto) continue;
+    const k = chave(g.cliente) + "--" + chave(g.projeto);
+    if (!ultimas.has(k) || g.nome > ultimas.get(k).nome) ultimas.set(k, g);
+  }
+
+  // Projetos criados em Ajustes e ainda sem reunião só existem para o núcleo.
+  const base = new Map(listaDeProjetos(gravacoes).map((p) => [chave(p.cliente) + "--" + chave(p.projeto), p]));
+  for (const [k, x] of doNucleo)
+    if (!base.has(k)) base.set(k, { cliente: x.cliente, projeto: x.projeto, ultima: "" });
+
+  const linhas = [];
+  for (const [k, p] of base) {
+    const n = doNucleo.get(k);
+    const ultimaGravacao = ultimas.get(k);
+    const estado = ultimaGravacao ? estadoDe(ultimaGravacao).chave : null;
+    const quando = comAgenda && n?.proxima ? new Date(n.proxima) : null;
+    const proximaValida = quando && !Number.isNaN(quando.getTime()) ? quando : null;
+
+    const atencao = [];
+    const vencidas = n?.vencidas || 0;
+    if (vencidas > 0) atencao.push(plural(vencidas, "vencida", "vencidas"));
+    if (estado === "ata-a-conferir") atencao.push("ata a conferir");
+    if (estado === "nao-transcrita") atencao.push("não transcrita");
+    if (estado === "ata-velha") atencao.push("ata desatualizada");
+
+    const emBreve = proximaValida && proximaValida.getTime() - agora.getTime() < DIA_EM_MS;
+    const precisa = vencidas > 0 || estado === "ata-a-conferir" || Boolean(emBreve);
+    const grupo = precisa ? "precisa" : comAgenda && !proximaValida ? "sem-reuniao" : "em-dia";
+    const abertas = n && (n.abertas_cliente || n.abertas_nossas) ? `${n.abertas_cliente} · ${n.abertas_nossas}` : "";
+
+    linhas.push({
+      grupo, quando: proximaValida, ultimaIso: p.ultima || "",
+      linha: {
+        cliente: p.cliente, projeto: p.projeto,
+        proxima: proximaValida ? quandoDoBriefing(proximaValida.toISOString(), agora) : "—",
+        abertas, atencao, ultima: p.ultima ? dm(p.ultima) : "—",
+      },
+    });
+  }
+
+  // Quem tem reunião mais cedo vem antes; sem reunião, a última mais recente.
+  const cedo = (a, b) => (a.quando && b.quando ? a.quando - b.quando : a.quando ? -1 : b.quando ? 1 : 0);
+  linhas.sort((a, b) => cedo(a, b) || b.ultimaIso.localeCompare(a.ultimaIso)
+    || (a.linha.cliente + a.linha.projeto).localeCompare(b.linha.cliente + b.linha.projeto));
+
+  const grupos = ["precisa", "em-dia", "sem-reuniao"]
+    .map((id) => ({ id, titulo: TITULO_DO_GRUPO[id], linhas: linhas.filter((l) => l.grupo === id).map((l) => l.linha) }))
+    .filter((g) => g.linhas.length > 0);
+
+  const precisam = grupos.find((g) => g.id === "precisa")?.linhas.length || 0;
+  const quem = precisam === 0 ? "nenhum precisa de você" : precisam === 1 ? "1 precisa de você" : `${precisam} precisam de você`;
+  const primeiro = comAgenda ? `${linhas.filter((l) => l.quando).length} com reunião`
+    : plural(linhas.length, "projeto", "projetos");
+  return { cabecalho: `${primeiro} · ${quem}`, grupos };
 }
