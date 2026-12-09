@@ -32,7 +32,8 @@ const DONO = "You";
  *   firma ou cresce. É a faixa do Gravador, que mostra o fim da conversa sem o
  *   painel inteiro aberto. `quem` é o rótulo que o painel mostra: "Você",
  *   "Outros", ou o nome dos nomes ao vivo.
- * @returns `{ raiz, encerrar }`. Quem sai de tela chama `encerrar()`.
+ * @returns `{ raiz, marcarMomento, mostrar, encerrar }`. Quem esconde o painel
+ *   e depois o mostra chama `mostrar()`, e quem sai de tela, `encerrar()`.
  */
 export function painelAoVivo(opcoes = {}) {
   // O relógio que carimba a legenda: o da gravação, que o Gravador passa. Sem
@@ -336,7 +337,25 @@ export function painelAoVivo(opcoes = {}) {
     return p;
   }
 
-  return { raiz, marcarMomento, encerrar() { cancelar(); lista.encerrar(); } };
+  /**
+   * Mostra o painel que estava escondido, já no fim e seguindo a fala.
+   *
+   * **Escondido (`display: none`), ele não rola**: o `seguirAoFim()` de cada
+   * fala punha `scrollTop` num corpo de altura zero, e o painel aberto pelo
+   * Gravador mostrava o começo da reunião dizendo "Seguindo a fala". E a
+   * posição de leitura não sobrevive ao `display: none` — quem lia lá em cima
+   * e fechou não tem para onde voltar; o fim é o lugar de abrir.
+   */
+  function mostrar() {
+    raiz.hidden = false;
+    seguindo = true;
+    voltar.hidden = true;
+    seguindoRotulo.hidden = false;
+    // Ler o scrollHeight força o layout: o corpo já tem altura aqui.
+    lista.seguir(true);
+  }
+
+  return { raiz, marcarMomento, mostrar, encerrar() { cancelar(); lista.encerrar(); } };
 }
 
 const rotuloDoDono = (dono) => (dono === true ? "Você" : dono || "Outros");

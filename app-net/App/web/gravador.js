@@ -234,7 +234,6 @@ export async function telaDoGravador(ctx) {
   const info = el("div", "grav-faixa__info");
   const faixaTitulo = el("p", "grav-faixa__titulo");
   const faixaLinha = el("div", "grav-faixa__linha");
-  const faixaConvidados = el("span", "grav-faixa__convidados");
   info.append(faixaTitulo, faixaLinha);
   const faixas = { mic: medidor("mic"), system: medidor("system") };
   const medidores = el("div", "grav-faixa__medidores");
@@ -367,8 +366,14 @@ export async function telaDoGravador(ctx) {
     legendaFaixa.hidden = temLegenda !== true;
     semLegenda.hidden = temLegenda !== false;
     const aberta = temLegenda === true && legendaAberta;
-    previa.raiz.hidden = !aberta;
+    // A grade primeiro: o painel tem de rolar já na coluna em que vai ficar.
+    // Rolado na grade de uma coluna, ele crescia depois, o fim se afastava, e o
+    // próprio evento de rolagem desligava o "Seguindo a fala".
     grade.dataset.aberta = String(aberta);
+    // Abrir passa pelo `mostrar()` do painel, que rola até o fim: escondido, ele
+    // não tinha como seguir a fala.
+    if (aberta && previa.raiz.hidden) previa.mostrar();
+    else previa.raiz.hidden = !aberta;
     verLegenda.setAttribute("aria-expanded", String(aberta));
   }
 
@@ -495,7 +500,7 @@ export async function telaDoGravador(ctx) {
     atual: () => vinculo, clientes: () => clientes,
     aoSalvar: (v) => salvarVinculo(v),
   });
-  faixaLinha.append(vinculoFaixa.raiz, faixaConvidados);
+  faixaLinha.append(vinculoFaixa.raiz);
 
   let vinculoDe = null;
   async function carregarVinculo(g) {
@@ -604,11 +609,13 @@ export async function telaDoGravador(ctx) {
     const nomes = g.participantes ?? [];
     // "convidados" e não "participantes": a lista vem do convite da agenda, e
     // ela diz quem foi CHAMADO, não quem apareceu.
-    faixaConvidados.textContent = nomes.length
+    // **O "N convidados" mora no title do título, em qualquer largura.** À
+    // vista, ao lado do chip, ele saía inteiro ou cortado conforme o comprimento
+    // do cliente — e nenhum corte de largura garante que caiba. O chip é o que
+    // se confere gravando; a lista por nome está mais abaixo, no resto.
+    const convidados = nomes.length
       ? `${nomes.length} ${nomes.length === 1 ? "convidado" : "convidados"}` : "";
-    // Numa faixa estreita o "N convidados" some e o título encolhe: os dois
-    // ficam inteiros no title do título.
-    faixaTitulo.title = [faixaTitulo.textContent, faixaConvidados.textContent].filter(Boolean).join(" · ");
+    faixaTitulo.title = [faixaTitulo.textContent, convidados].filter(Boolean).join(" · ");
 
     reuniao.hidden = !g.titulo;
     if (g.titulo) {

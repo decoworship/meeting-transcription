@@ -2160,7 +2160,6 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .grav-faixa__linha { display: flex; align-items: center; gap: var(--espaco-3); min-width: 0; }
-.grav-faixa__convidados { font-size: var(--texto-pequeno); color: var(--cor-texto-suave); white-space: nowrap; }
 /* Os dois medidores lado a lado, barras curtas com o rótulo ao lado: a linha
  * fica com a altura do relógio. O dispositivo está no title de cada um. */
 .grav-faixa__medidores { display: flex; align-items: center; gap: var(--espaco-4); }
@@ -2178,10 +2177,7 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
  * em vez de vazar por cima dos medidores. Sem overflow na linha: ele cortaria
  * o popover do vínculo, que abre logo abaixo dela. */
 .grav-faixa__linha > * { min-width: 0; flex: 0 1 auto; }
-/* O chip encolhe por último: é o que se confere gravando, e o "N convidados"
- * cede antes dele. */
-.grav-faixa__linha > .popover__ancora { max-width: 100%; flex-shrink: 0; }
-.grav-faixa__convidados { overflow: hidden; text-overflow: ellipsis; }
+.grav-faixa__linha > .popover__ancora { max-width: 100%; }
 .grav-faixa .grav-vinculo__texto { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .grav-parar { color: var(--cor-erro); border-color: var(--cor-erro); }
 .grav-parar::before {
@@ -2331,8 +2327,7 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 @container (max-width: 62rem) {
   /* Abaixo de 62rem a faixa continua numa linha (cada linha dela é uma linha a
    * menos de notas), e é ela que encolhe: o Capturar tela fica só com o
-   * ícone, o Marcar momento só com "Marcar", o "N convidados" vai para o title
-   * do título, o relógio desce um degrau e os medidores ficam um sobre o
+   * ícone, o Marcar momento só com "Marcar", o relógio desce um degrau e os medidores ficam um sobre o
    * outro. O título e o vínculo ficam com a largura: é o vínculo que se
    * confere durante a gravação. */
   .grav-faixa { gap: var(--espaco-2); padding: var(--espaco-2) var(--espaco-3); }
@@ -2344,8 +2339,6 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
     position: absolute; width: 1px; height: 1px; overflow: hidden;
     clip: rect(0 0 0 0); white-space: nowrap;
   }
-  /* O número de convidados vai para o title do título. */
-  .grav-faixa__convidados { display: none; }
   .grav-faixa__medidores { flex-direction: column; align-items: stretch; gap: var(--espaco-1); }
   .grav-faixa__medidores .faixa { justify-content: space-between; }
 }

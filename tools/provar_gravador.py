@@ -368,10 +368,17 @@ def prova_gravando_faixa_e_grade(pagina) -> None:
     conferir(texto(pagina, "#subtitulo").startswith("gravando desde"), "o subtítulo diz desde quando grava")
     conferir(texto(pagina, "#acoes-da-barra") == "Placa: legenda ao vivo", "e o selo da placa na barra")
     conferir(texto(pagina, ".grav-faixa__tempo") == "00:31:24", "a faixa tem o relógio")
+    # Os convidados moram no title do título: à vista, o comprimento do chip
+    # (que muda com o cliente) decidia se eles saíam inteiros ou cortados.
     conferir(texto(pagina, ".grav-faixa__titulo") == "Comunicação Beegol + App"
-             and texto(pagina, ".grav-faixa__convidados") == "3 convidados", "o título e os convidados")
+             and pagina.get_attribute(".grav-faixa__titulo", "title") == "Comunicação Beegol + App · 3 convidados",
+             "o título, com os convidados no title")
     pagina.wait_for_timeout(200)
     conferir(texto(pagina, ".grav-faixa .grav-vinculo") == "Algar › Agentes", "o cliente › projeto da gravação")
+    cortes = pagina.evaluate("""() => ['.grav-faixa__info', '.grav-faixa__titulo', '.grav-faixa .grav-vinculo__texto',
+        '.grav-faixa__convidados'].map((s) => [...document.querySelectorAll(s)].filter((e) => e.checkVisibility())
+        .map((e) => [s, e.scrollWidth, e.clientWidth])).flat()""")
+    conferir(all(sw <= cw for _, sw, cw in cortes), f"a 1280, nada do título e do vínculo sai cortado ({cortes})")
     rotulos = pagina.eval_on_selector_all(".grav-faixa .faixa", "els => els.map((e) => [e.textContent, e.title])")
     # 1B: os medidores dividem a linha do relógio, com o rótulo curto.
     conferir(rotulos == [["mic", "Headset AN01 Hands-Free"], ["reunião", "Alto-falantes (Realtek Audio)"]],
@@ -692,7 +699,6 @@ def prova_notas_em_primeiro(pagina) -> None:
              f"({faixa_legenda['height']:.0f}, {abas['height']:.0f})")
     # (c) o campo das notas logo abaixo, e com altura.
     campo = caixa(pagina, ".notas__texto")
-    print(f"         (945×610: o campo das notas começa em {campo['top']:.0f} px e tem {campo['height']:.0f} px)")
     conferir(campo["top"] <= 320 and campo["height"] >= 220,
              f"o campo das notas começa até 320 px do topo e tem pelo menos 220 px "
              f"(top {campo['top']:.0f}, altura {campo['height']:.0f})")
@@ -708,6 +714,33 @@ def prova_notas_em_primeiro(pagina) -> None:
     pagina.click(".aovivo >> text=Fechar")
     conferir(not pagina.is_visible(".aovivo"), "e o Fechar dele o fecha de novo")
     conferir(pagina.evaluate(SEM_ROLAGEM_LATERAL), "sem rolagem lateral")
+
+
+CORPO_NO_FIM = """() => { const c = document.querySelector('.aovivo .aovivo__corpo');
+    return [Math.round(c.scrollHeight - c.scrollTop - c.clientHeight), c.scrollHeight,
+            document.querySelector('.aovivo__seguindo').checkVisibility()]; }"""
+
+
+def prova_legenda_abre_no_fim(pagina) -> None:
+    for i in range(60):
+        legenda(pagina, 100 + i * 20, f" fala número {i}, com texto bastante para ocupar a linha inteira", "", i % 2 == 0)
+    pagina.click(".grav-legenda >> text=Ver a legenda ›")
+    pagina.wait_for_timeout(200)
+    resto, altura, seguindo = pagina.evaluate(CORPO_NO_FIM)
+    conferir(altura > 1000 and resto < 40 and seguindo,
+             f"o painel abre no fim da reunião, seguindo a fala (faltam {resto} de {altura} px)")
+    pagina.click(".aovivo >> text=Fechar")
+    for i in range(60, 80):
+        legenda(pagina, 100 + i * 20, f" fala número {i}, que chegou com o painel fechado", "", i % 2 == 0)
+    pagina.click(".grav-legenda >> text=Ver a legenda ›")
+    pagina.wait_for_timeout(200)
+    resto, altura, seguindo = pagina.evaluate(CORPO_NO_FIM)
+    conferir(resto < 40 and seguindo and "fala número 79" in texto(pagina, ".aovivo .fala:last-of-type"),
+             f"e, fechado e aberto de novo, volta no fim, com o que chegou nesse meio tempo (faltam {resto} de {altura} px)")
+
+
+prova_legenda_abre_no_fim.janela = (945, 610)
+prova_legenda_abre_no_fim.antes = GRAVANDO
 
 
 def prova_momentos_ao_lado_das_notas(pagina) -> None:
@@ -754,7 +787,7 @@ window.__aovivo = { aovivo_modo: "nada", aovivo_ate: [], perguntar_impedimento: 
   aovivo_impedimento: "nem a legenda nem a prévia em blocos estão ligadas em Ajustes › Transcrição." };
 """
 
-PROVAS = [prova_monta, prova_notas_em_primeiro, prova_momentos_ao_lado_das_notas, prova_sem_legenda_notas_largas, prova_gravar_sem_so_quando_e_verdade, prova_gravar_sem_quando_nada_rotula,
+PROVAS = [prova_monta, prova_notas_em_primeiro, prova_legenda_abre_no_fim, prova_momentos_ao_lado_das_notas, prova_sem_legenda_notas_largas, prova_gravar_sem_so_quando_e_verdade, prova_gravar_sem_quando_nada_rotula,
           prova_assinante_que_quebra, prova_mutar_duas_vezes, prova_erro_do_vinculo_some, prova_bandeirinha, prova_janela_estreita_antes, prova_janela_estreita_gravando, prova_chip_nas_outras_telas, prova_sem_legenda, prova_vinculo_durante_a_gravacao, prova_mudo_na_faixa, prova_dispositivo_caiu, prova_gravando_faixa_e_grade, prova_gravando_nao_rouba_foco,
           prova_gravando_marcar_momento, prova_legenda_quebra_na_pausa, prova_antes_heroi, prova_antes_agenda,
           prova_antes_gravar_esta, prova_antes_sem_agenda, prova_antes_ultima_gravacao,
