@@ -41,6 +41,19 @@ public sealed class FonteAutomaticaTests
     }
 
     [Theory]
+    [InlineData(null, false, null, EscolhaAutomatica.Nenhuma, EscolhaAutomatica.Nenhuma)]
+    [InlineData("meet", false, null, EscolhaAutomatica.Nenhuma, EscolhaAutomatica.Navegador)]
+    [InlineData(null, true, "meet", EscolhaAutomatica.Nenhuma, EscolhaAutomatica.Zoom)]        // uma só aberta: ela
+    [InlineData("teams", true, "teams", EscolhaAutomatica.Zoom, EscolhaAutomatica.Navegador)]  // a agenda ganha da frente
+    [InlineData("meet", true, "zoom", EscolhaAutomatica.Navegador, EscolhaAutomatica.Zoom)]
+    [InlineData("meet", true, null, EscolhaAutomatica.Zoom, EscolhaAutomatica.Zoom)]           // sem agenda, a da frente
+    [InlineData("meet", true, "teams", EscolhaAutomatica.Navegador, EscolhaAutomatica.Navegador)] // outra plataforma não desempata
+    [InlineData("meet", true, null, EscolhaAutomatica.Nenhuma, EscolhaAutomatica.Nenhuma)]     // duas e nenhuma na frente: o monitor
+    public void OPrintEscolheAReuniaoPelaFrenteQuandoAAgendaNaoDesempata(
+        string? app, bool zoom, string? agenda, EscolhaAutomatica naFrente, EscolhaAutomatica esperada) =>
+        Assert.Equal(esperada, FonteAutomatica.EscolherParaOPrint(app, zoom, agenda, naFrente));
+
+    [Theory]
     [InlineData("meet", "Meet")]
     [InlineData("zoom", "Zoom")]
     [InlineData(null, "Meet, Teams ou Zoom")]

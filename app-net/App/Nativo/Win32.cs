@@ -408,6 +408,12 @@ internal static partial class Win32
     internal static partial IntPtr GetForegroundWindow();
 
     [LibraryImport("user32.dll")]
+    internal static partial IntPtr GetTopWindow(IntPtr hwnd);
+
+    [LibraryImport("user32.dll")]
+    internal static partial IntPtr GetWindow(IntPtr hwnd, uint cmd);
+
+    [LibraryImport("user32.dll")]
     internal static partial IntPtr GetAncestor(IntPtr hwnd, uint gaFlags);
 
     [LibraryImport("user32.dll")]

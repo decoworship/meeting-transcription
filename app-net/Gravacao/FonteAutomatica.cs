@@ -59,6 +59,30 @@ public static class FonteAutomatica
         return EscolhaAutomatica.Nenhuma;
     }
 
+    /// <summary>
+    /// A mesma escolha do <see cref="Escolher"/>, para o print: onde ele fica
+    /// com as duas abertas e a agenda sem desempatar.
+    /// </summary>
+    /// <remarks>
+    /// Um print não tem quadro anterior que "grude", então no lugar de "fica a
+    /// que já estava" vale a janela que está na frente agora. Com as duas
+    /// abertas e nenhuma na frente, não se adivinha: <see cref="EscolhaAutomatica.Nenhuma"/>,
+    /// e o print sai do monitor em foco.
+    /// </remarks>
+    /// <param name="naFrente">A das duas janelas que vem antes na ordem Z, ou <c>Nenhuma</c>.</param>
+    public static EscolhaAutomatica EscolherParaOPrint(string? appNoNavegador, bool zoomAberto,
+                                                      string? plataformaDaAgenda, EscolhaAutomatica naFrente)
+    {
+        if (appNoNavegador is not null && zoomAberto)
+        {
+            if (plataformaDaAgenda is not null && plataformaDaAgenda == appNoNavegador)
+                return EscolhaAutomatica.Navegador;
+            if (plataformaDaAgenda == "zoom") return EscolhaAutomatica.Zoom;
+            return naFrente;
+        }
+        return Escolher(appNoNavegador, zoomAberto, plataformaDaAgenda, EscolhaAutomatica.Nenhuma);
+    }
+
     /// <summary>O aviso enquanto nenhuma reunião abriu: a da agenda, quando se sabe.</summary>
     public static string Espera(string? plataformaDaAgenda) => plataformaDaAgenda switch
     {

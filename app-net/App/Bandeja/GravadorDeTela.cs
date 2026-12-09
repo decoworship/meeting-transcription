@@ -377,6 +377,47 @@ internal sealed class CopiaDeJanela : IDisposable
 }
 
 /// <summary>
+/// Onde está a janela da reunião agora: a busca que o vídeo e o print dividem.
+/// </summary>
+/// <remarks>
+/// Uma só, para os dois acharem a mesma janela pelas mesmas regras — o print
+/// fora de uma gravação de tela procura aqui, sem fonte de vídeo de pé.
+/// </remarks>
+internal static class JanelaDaBusca
+{
+    /// <summary>A janela do navegador que mostra a aba da reunião, ou nulo.</summary>
+    public static JanelasDoNavegador.Janela? DoNavegador(string? tituloDaAba)
+    {
+        var janelas = JanelasDoNavegador.Listar();
+        int i = JanelaDaReuniao.Escolher([.. janelas.Select(j => j.Titulo)], tituloDaAba);
+        return i >= 0 ? janelas[i] : null;
+    }
+
+    /// <summary>Em que pé está a reunião do Zoom desktop, e a janela que vale (zero nas pausas).</summary>
+    public static (SituacaoDoZoom Situacao, IntPtr Hwnd) DoZoom()
+    {
+        var janelas = JanelasDoZoom.Listar();
+        var (s, i) = ReuniaoDoZoom.Decidir([.. janelas.Select(j => j.Dados)]);
+        return (s, i >= 0 ? janelas[i].Hwnd : IntPtr.Zero);
+    }
+
+    /// <summary>
+    /// Qual das duas janelas está mais na frente, andando a ordem Z de cima
+    /// para baixo. A do PulseMeet não conta: ela não é nenhuma das duas, e quem
+    /// aperta o atalho de dentro dela não escolheu entre as reuniões.
+    /// </summary>
+    public static EscolhaAutomatica QualEstaNaFrente(IntPtr navegador, IntPtr zoom)
+    {
+        for (var w = Win32.GetTopWindow(IntPtr.Zero); w != IntPtr.Zero; w = Win32.GetWindow(w, 2 /* GW_HWNDNEXT */))
+        {
+            if (w == navegador) return EscolhaAutomatica.Navegador;
+            if (w == zoom) return EscolhaAutomatica.Zoom;
+        }
+        return EscolhaAutomatica.Nenhuma;
+    }
+}
+
+/// <summary>
 /// A janela do navegador com a aba da reunião, que a extensão aponta.
 /// </summary>
 /// <remarks>
@@ -413,13 +454,11 @@ internal sealed class FonteDaJanelaDaReuniao(Func<AbaDaReuniao?> aba, int largur
             && Environment.TickCount64 - _ultimaBusca >= 1000)
         {
             _ultimaBusca = Environment.TickCount64;
-            var janelas = JanelasDoNavegador.Listar();
-            int i = JanelaDaReuniao.Escolher([.. janelas.Select(j => j.Titulo)], a.Titulo);
-            if (i >= 0)
+            if (JanelaDaBusca.DoNavegador(a.Titulo) is { } j)
             {
-                _hwnd = janelas[i].Hwnd;
+                _hwnd = j.Hwnd;
                 achou = true;
-                titulo = janelas[i].Titulo;
+                titulo = j.Titulo;
             }
         }
 
@@ -475,10 +514,7 @@ internal sealed class FonteDoZoom(int largura, int altura) : FonteDaTela
         if (perdeu || Environment.TickCount64 - _ultimaBusca >= intervalo)
         {
             _ultimaBusca = Environment.TickCount64;
-            var janelas = JanelasDoZoom.Listar();
-            var (s, i) = ReuniaoDoZoom.Decidir([.. janelas.Select(j => j.Dados)]);
-            _situacao = s;
-            _hwnd = i >= 0 ? janelas[i].Hwnd : IntPtr.Zero;
+            (_situacao, _hwnd) = JanelaDaBusca.DoZoom();
         }
         return _situacao;
     }

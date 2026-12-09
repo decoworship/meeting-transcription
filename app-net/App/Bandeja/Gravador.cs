@@ -215,6 +215,9 @@ internal sealed class Gravador(Action<Action> naUi) : IDisposable
             _inicio = DateTime.UtcNow;
             _jaAvisou.Clear();
             Estado.Iniciou();
+            // O print sai da janela da reunião, e a extensão é quem diz a aba:
+            // a porta abre junto com a gravação.
+            AplicarSincronia();
             // Depois de Iniciar(), nunca antes: a agenda é chamada de rede e não
             // pode atrasar o começo da captura. Ver ClienteDaAgenda.
             // A escolhida na tela vence, e nem chega a consultar: já está em
@@ -526,6 +529,7 @@ internal sealed class Gravador(Action<Action> naUi) : IDisposable
         foreach (var c in _capturas) c.Dispose();
         _capturas.Clear();
         Estado.Parou();
+        AplicarSincronia();   // a porta da extensão fecha junto, se ninguém mais a quer
         Atualizar();
     }
 
@@ -555,10 +559,55 @@ internal sealed class Gravador(Action<Action> naUi) : IDisposable
     public bool GravandoTela => _tela is not null;
 
     /// <summary>
-    /// A janela da reunião que o vídeo está gravando, ou nulo — gravando um
-    /// monitor, sem vídeo, ou com a reunião fora da frente. O print sai dela.
+    /// A janela da reunião de onde o print sai, ou nulo — o monitor em foco.
     /// </summary>
-    public AlvoDoPrint? AlvoDoPrint => _tela?.Alvo;
+    /// <remarks>
+    /// Com o vídeo da janela ligado, é a que ele grava (<c>_tela.Alvo</c> tem
+    /// precedência: é a mesma decisão). Sem ele, procura agora no navegador e no
+    /// Zoom, pelas mesmas regras do vídeo; com as duas abertas decide
+    /// <see cref="FonteAutomatica.EscolherParaOPrint"/>.
+    /// </remarks>
+    public AlvoDoPrint? AcharAlvoDoPrint()
+    {
+        // Com vídeo, o print é a mesma decisão dele.
+        if (_tela is { } tela) return tela.Alvo;
+        if (!Estado.Gravando) return null;
+        try
+        {
+            // Sem vídeo ninguém olha a janela a cada quadro: procura agora, uma vez.
+            // Chamado da thread da UI, a mesma que escreve _abaDaReuniao.
+            var aba = _abaDaReuniao;
+            IntPtr hwnd = IntPtr.Zero;
+            if (aba is not null && JanelaDaBusca.DoNavegador(aba.Titulo) is { } j
+                && JanelaDaReuniao.Aviso(JanelaDaReuniao.Decidir(aba, true, Nativo.Win32.IsIconic(j.Hwnd),
+                                                                 Nativo.JanelasDoNavegador.Titulo(j.Hwnd))) is null)
+                hwnd = j.Hwnd;
+
+            var (situacao, zoomHwnd) = JanelaDaBusca.DoZoom();
+            if (ReuniaoDoZoom.Aviso(situacao) is not null) zoomHwnd = IntPtr.Zero;
+
+            var escolha = FonteAutomatica.EscolherParaOPrint(
+                hwnd != IntPtr.Zero ? aba!.App ?? "meet" : null,
+                zoomHwnd != IntPtr.Zero,
+                Evento?.Plataforma,
+                JanelaDaBusca.QualEstaNaFrente(hwnd, zoomHwnd));
+            AlvoDoPrint? alvo = escolha switch
+            {
+                EscolhaAutomatica.Navegador when hwnd != IntPtr.Zero => new AlvoDoPrint(hwnd, false),
+                EscolhaAutomatica.Zoom when zoomHwnd != IntPtr.Zero
+                    => new AlvoDoPrint(zoomHwnd, DaTela: situacao != SituacaoDoZoom.Reuniao),
+                _ => null,
+            };
+            MeetingApp.Nucleo.Registro.Escrever("tela", alvo is null ? "print: o monitor em foco"
+                : escolha == EscolhaAutomatica.Zoom ? "print: a reunião do Zoom" : "print: a reunião do navegador");
+            return alvo;
+        }
+        catch (Exception e)
+        {
+            MeetingApp.Nucleo.Registro.Escrever("tela", $"print: não achou a reunião ({e.Message}); o monitor em foco");
+            return null;
+        }
+    }
 
     /// <summary>
     /// A aba da reunião como a extensão disse por último, ou nulo. Escrita na
@@ -568,7 +617,8 @@ internal sealed class Gravador(Action<Action> naUi) : IDisposable
     private volatile AbaDaReuniao? _abaDaReuniao;
 
     private bool QuerAExtensao =>
-        Cfg.SincronizarMuteNoNavegador || Cfg.MonitorDaTela is JanelaDaReuniao.Fonte or FonteAutomatica.Fonte;
+        Cfg.SincronizarMuteNoNavegador || Estado.Gravando
+        || Cfg.MonitorDaTela is JanelaDaReuniao.Fonte or FonteAutomatica.Fonte;
 
     /// <summary>
     /// O vídeo da tela, na mesma origem das faixas. Nunca impede o áudio.
