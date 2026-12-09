@@ -240,8 +240,16 @@ export async function telaDoGravador(ctx) {
   const medidores = el("div", "grav-faixa__medidores");
   medidores.append(faixas.mic.raiz, faixas.system.raiz);
   const acoes = el("div", "grav-faixa__acoes");
-  const marcar = botao("aa-btn-primario grav-marcar", "Marcar momento");
-  marcar.prepend(icone("i-marca"));
+  // "momento" num span próprio, pelo mesmo motivo do Capturar tela: abaixo de
+  // 62rem de faixa o botão diz só "Marcar", e o título e o vínculo ganham a
+  // largura — é o vínculo que se confere durante a gravação.
+  const marcar = botao("aa-btn-primario grav-marcar");
+  marcar.setAttribute("aria-label", "Marcar momento");
+  // Os dois pedaços num span só: soltos, o gap do botão (flex) separava
+  // "Marcar" de "momento" com dois espaços.
+  const rotuloMarcar = el("span", "", "Marcar");
+  rotuloMarcar.appendChild(el("span", "grav-rotulo-largo", " momento"));
+  marcar.append(icone("i-marca"), rotuloMarcar);
   marcar.title = "Põe o tempo de agora nas notas, onde está o cursor";
   // O print da tela vai para capturas/ e entra nas notas com o momento. Ele
   // sai da janela da reunião quando o núcleo a acha, e do monitor sem o app
@@ -250,7 +258,7 @@ export async function telaDoGravador(ctx) {
   // botão fica só com o ícone, como na prancha — o nome continua no aria-label.
   const capturar = botao("aa-btn-secundario grav-capturar");
   capturar.setAttribute("aria-label", "Capturar tela");
-  capturar.append(icone("i-print"), el("span", "grav-capturar__rotulo", "Capturar tela"));
+  capturar.append(icone("i-print"), el("span", "grav-rotulo-largo", "Capturar tela"));
   const mutar = botao("aa-btn-secundario", "Mutar");
   const parar = botao("aa-btn-secundario grav-parar", "Parar");
   acoes.append(marcar, capturar, mutar, parar);
@@ -598,6 +606,9 @@ export async function telaDoGravador(ctx) {
     // ela diz quem foi CHAMADO, não quem apareceu.
     faixaConvidados.textContent = nomes.length
       ? `${nomes.length} ${nomes.length === 1 ? "convidado" : "convidados"}` : "";
+    // Numa faixa estreita o "N convidados" some e o título encolhe: os dois
+    // ficam inteiros no title do título.
+    faixaTitulo.title = [faixaTitulo.textContent, faixaConvidados.textContent].filter(Boolean).join(" · ");
 
     reuniao.hidden = !g.titulo;
     if (g.titulo) {

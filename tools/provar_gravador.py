@@ -391,7 +391,7 @@ def prova_gravando_faixa_e_grade(pagina) -> None:
     campo = pagina.evaluate("() => document.querySelector('.notas__texto').getBoundingClientRect().height")
     rodape = pagina.evaluate("() => document.querySelector('.grav-abas__dica').getBoundingClientRect().bottom")
     conferir(campo >= 350 and rodape <= 800, f"a 1280×800, campo alto e rodapé à vista ({campo:.0f}, {rodape:.0f})")
-    conferir(pagina.is_visible(".grav-capturar__rotulo"), "e, com largura, o Capturar tela mostra o nome")
+    conferir(pagina.is_visible(".grav-capturar .grav-rotulo-largo"), "e, com largura, o Capturar tela mostra o nome")
     abas = pagina.eval_on_selector_all("[role='tab']", "els => els.map((e) => [e.textContent, e.getAttribute('aria-selected')])")
     conferir(abas == [["Notas", "true"], ["Perguntar", "false"]], f"Notas e Perguntar em abas ({abas})")
     pagina.focus("#grav-aba-notas")
@@ -665,11 +665,25 @@ def prova_notas_em_primeiro(pagina) -> None:
     tempo, medidores, acoes = (caixa(pagina, s) for s in
                                (".grav-faixa__tempo", ".grav-faixa__medidores", ".grav-faixa__acoes"))
     numa_linha = all(c["top"] < tempo["bottom"] and c["bottom"] > tempo["top"] for c in (medidores, acoes))
-    rotulo_captura = caixa(pagina, ".grav-capturar__rotulo")
+    rotulo_captura = caixa(pagina, ".grav-capturar .grav-rotulo-largo")
     conferir(numa_linha and rotulo_captura["width"] <= 1
              and pagina.get_attribute(".grav-capturar", "aria-label") == "Capturar tela",
              f"a faixa de controle numa linha, o Capturar tela só com o ícone "
              f"(faixa {caixa(pagina, '.grav-faixa')['height']:.0f} px de altura)")
+    # O título e o vínculo com largura: é o vínculo que se confere gravando. O
+    # "N convidados" vai para o title do título, e o Marcar momento diz "Marcar".
+    pagina.wait_for_timeout(200)
+    info = caixa(pagina, ".grav-faixa__info")
+    chip = pagina.evaluate("""() => { const e = document.querySelector('.grav-faixa .grav-vinculo__texto');
+        return [e.textContent, e.scrollWidth <= e.clientWidth]; }""")
+    conferir(info["width"] >= 240 and chip == ["Algar › Agentes", True],
+             f"o título e o vínculo com pelo menos 240 px, e o chip inteiro ({info['width']:.0f}, {chip})")
+    conferir(not pagina.is_visible(".grav-faixa__convidados")
+             and pagina.get_attribute(".grav-faixa__titulo", "title") == "Comunicação Beegol + App · 3 convidados",
+             "os convidados vão para o title do título")
+    conferir(caixa(pagina, ".grav-marcar .grav-rotulo-largo")["width"] <= 1
+             and pagina.get_attribute(".grav-marcar", "aria-label") == "Marcar momento",
+             "o Marcar momento diz só \"Marcar\", com o nome inteiro no aria-label")
     # (b) a faixa da legenda e a fileira das abas, mais baixas.
     faixa_legenda = caixa(pagina, ".grav-legenda")
     abas = caixa(pagina, ".grav-abas__lista")
