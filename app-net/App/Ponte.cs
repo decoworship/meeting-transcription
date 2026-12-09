@@ -353,6 +353,12 @@ internal sealed class Resposta
     /// <summary>As próximas reuniões da agenda, para escolher qual gravar.</summary>
     [JsonPropertyName("proximas")] public ProximasReunioes? Proximas { get; init; }
 
+    /// <summary>Se a agenda respondeu ao painel dos projetos: "ok", "desconectada" ou "falhou".</summary>
+    [JsonPropertyName("agenda")] public string? Agenda { get; init; }
+
+    /// <summary>Um item por projeto, com as contagens e a próxima reunião (op <c>painel-de-projetos</c>).</summary>
+    [JsonPropertyName("projetos")] public List<ProjetoDoPainel>? Projetos { get; init; }
+
     /// <summary>O PulseMeet está na configuração do Claude Desktop?</summary>
     [JsonPropertyName("claude")] public EstadoDoClaude? Claude { get; init; }
 }
@@ -718,6 +724,19 @@ internal sealed class AmostraResumo
 /// interpretar: decidir que 3% de conteúdo útil é um problema é regra de
 /// produto, e regra de produto fica de um lado só.
 /// </remarks>
+/// <summary>Um projeto como o painel dos projetos o agrupa por urgência.</summary>
+internal sealed class ProjetoDoPainel
+{
+    [JsonPropertyName("cliente")] public string Cliente { get; init; } = "";
+    [JsonPropertyName("projeto")] public string Projeto { get; init; } = "";
+    [JsonPropertyName("abertas_cliente")] public int AbertasCliente { get; init; }
+    [JsonPropertyName("abertas_nossas")] public int AbertasNossas { get; init; }
+    [JsonPropertyName("vencidas")] public int Vencidas { get; init; }
+
+    /// <summary>ISO do início da próxima reunião dos próximos 7 dias; nulo se não há ou a agenda não disse.</summary>
+    [JsonPropertyName("proxima")] public string? Proxima { get; init; }
+}
+
 /// <summary>Um aviso de briefing da véspera, para a faixa da lista de reuniões e o evento empurrado.</summary>
 internal sealed class BriefingPendente
 {
@@ -1818,6 +1837,12 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                     Responder(new Resposta { Id = p.Id, Gravador = Instantaneo(gravador) });
                     break;
 
+                // O painel dos projetos: contagens do registro de cada projeto e a
+                // próxima reunião da agenda nos 7 dias seguintes.
+                case "painel-de-projetos":
+                    Responder(await PainelDeProjetosAsync(p.Id));
+                    break;
+
                 case "agenda-proximas":
                     Responder(new Resposta { Id = p.Id, Proximas = await ProximasAsync() });
                     break;
@@ -2052,6 +2077,79 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                 Organizador = e.Organizador,
             })],
         };
+    }
+
+    /// <summary>
+    /// Monta a resposta do painel dos projetos. Sem autorização da agenda não
+    /// toca a rede ("desconectada"); falha da agenda vira "falhou" e nenhuma
+    /// próxima reunião — a resposta nunca carrega erro por causa dela.
+    /// </summary>
+    /// <remarks>
+    /// Uma busca só cobre os 7 dias (<c>DoIntervaloAsync</c>). Entram todos os
+    /// projetos do cadastro e também os que só aparecem como destino de um
+    /// evento: o cadastro é a única lista de projetos que o modelo tem, e uma
+    /// reunião marcada num projeto fora dele não pode sumir do painel.
+    /// </remarks>
+    private async Task<Resposta> PainelDeProjetosAsync(int id)
+    {
+        var hoje = DateOnly.FromDateTime(DateTime.Now);
+        string agendaStatus = "desconectada";
+        Dictionary<(string Cliente, string Projeto), DateTimeOffset> proximas = [];
+        var linkados = new Dictionary<(string, string), MeetingApp.Nucleo.Projeto.ProjetoDoEvento>();
+
+        if (MeetingRecorder.Agenda.ClienteDaAgenda.EstaAutorizado())
+        {
+            try
+            {
+                using var agenda = new MeetingRecorder.Agenda.ClienteDaAgenda();
+                var agora = DateTimeOffset.Now;
+                var r = await agenda.DoIntervaloAsync(agora, agora.AddDays(7));
+                if (r.Status is MeetingRecorder.Agenda.StatusDaAgenda.Ok or MeetingRecorder.Agenda.StatusDaAgenda.SemEvento)
+                {
+                    agendaStatus = "ok";
+                    var eventos = r.Eventos.Where(e => e.Inicio is not null)
+                        .Select(e => new MeetingApp.Nucleo.Projeto.EventoParaOPainel(e.Id, e.Titulo, e.Inicio!.Value));
+                    proximas = MeetingApp.Nucleo.Projeto.ResumoDoProjeto.ProximaPorProjeto(eventos, e =>
+                    {
+                        var achado = MeetingApp.Nucleo.Projeto.ProjetoDaAgenda.Achar(pastaDasGravacoes, e.Id, e.Titulo);
+                        if (achado is not null)
+                            linkados[(MeetingApp.Nucleo.Projeto.ArquivoDoProjeto.Chave(achado.Cliente),
+                                      MeetingApp.Nucleo.Projeto.ArquivoDoProjeto.Chave(achado.Projeto))] = achado;
+                        return achado;
+                    });
+                }
+                else agendaStatus = "falhou";
+            }
+            catch (Exception)
+            {
+                agendaStatus = "falhou";
+            }
+        }
+
+        var pares = new List<(string Cliente, string Projeto)>();
+        foreach (string c in _projetos.ListarClientes())
+            foreach (string pr in _projetos.ListarProjetos(c))
+                pares.Add((c, pr));
+        foreach (var (chave, achado) in linkados)
+            if (!pares.Any(x => (MeetingApp.Nucleo.Projeto.ArquivoDoProjeto.Chave(x.Cliente),
+                                 MeetingApp.Nucleo.Projeto.ArquivoDoProjeto.Chave(x.Projeto)) == chave))
+                pares.Add((achado.Cliente, achado.Projeto));
+
+        var projetos = new List<ProjetoDoPainel>();
+        foreach (var (c, pr) in pares)
+        {
+            var resumo = MeetingApp.Nucleo.Projeto.ResumoDoProjeto.De(
+                MeetingApp.Nucleo.Projeto.LeitorDoProjeto.Ler(pastaDasGravacoes, c, pr), hoje);
+            var chave = (MeetingApp.Nucleo.Projeto.ArquivoDoProjeto.Chave(c), MeetingApp.Nucleo.Projeto.ArquivoDoProjeto.Chave(pr));
+            projetos.Add(new ProjetoDoPainel
+            {
+                Cliente = c, Projeto = pr,
+                AbertasCliente = resumo.AbertasCliente, AbertasNossas = resumo.AbertasNossas, Vencidas = resumo.Vencidas,
+                Proxima = proximas.TryGetValue(chave, out var quando)
+                    ? quando.ToString("yyyy-MM-ddTHH:mm:sszzz", System.Globalization.CultureInfo.InvariantCulture) : null,
+            });
+        }
+        return new Resposta { Id = id, Agenda = agendaStatus, Projetos = projetos };
     }
 
     private static DispositivosDisponiveis Disponiveis(Bandeja.Gravador g)
