@@ -288,8 +288,9 @@ falantes, tipo de ata, tipos de reunião, lembrete do briefing e painel de
 pendências passam a ser editados **só** na aba Parâmetros. **Ajustes ›
 Clientes** fica com o que é do cliente: a lista de clientes e de projetos,
 criar, renomear, juntar e apagar, e cada projeto com "Abrir o projeto ›". Fica
-um lugar só para cada coisa. Isso reabre a D-C do redesenho de setembro, que
-pôs os parâmetros em Ajustes. Ela é revogada aqui e registrada no histórico
+um lugar só para cada coisa. Isso reabre o que a linha 4a do redesenho de
+setembro pôs em Ajustes: o editor de parâmetros do projeto. A D-C, que só
+nomeia as seções, fica de pé. A 4a é revogada nesse ponto e registrada na linha
 dela.
 
 **Projeto sem reunião ainda** *(decisão minha)*: criado em Ajustes › Clientes,

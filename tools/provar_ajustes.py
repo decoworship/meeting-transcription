@@ -271,6 +271,8 @@ def prova_parametros_na_pagina_do_projeto(pagina) -> None:
         ".projeto__parametros .clientes__campos select", "els => els.map((s) => s.selectedOptions[0].textContent)")
     conferir(valores == ["Português", "Large v3", "Separar", "Reunião com cliente", "Sem lembrete"],
              f"com os valores do projeto ({valores})")
+    conferir(pagina.locator(".projeto__parametros .clientes__tipos-titulo").count() == 1,
+             "e o bloco 'Tipos de reunião' também")
     ap = pagina.eval_on_selector("#projeto-idioma", "s => getComputedStyle(s).appearance")
     conferir(ap == "none", f"os seletores têm uma seta só ({ap})")
 
