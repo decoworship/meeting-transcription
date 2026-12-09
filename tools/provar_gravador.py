@@ -375,8 +375,8 @@ def prova_gravando_faixa_e_grade(pagina) -> None:
              "o título, com os convidados no title")
     pagina.wait_for_timeout(200)
     conferir(texto(pagina, ".grav-faixa .grav-vinculo") == "Algar › Agentes", "o cliente › projeto da gravação")
-    cortes = pagina.evaluate("""() => ['.grav-faixa__info', '.grav-faixa__titulo', '.grav-faixa .grav-vinculo__texto',
-        '.grav-faixa__convidados'].map((s) => [...document.querySelectorAll(s)].filter((e) => e.checkVisibility())
+    cortes = pagina.evaluate("""() => ['.grav-faixa__info', '.grav-faixa__titulo', '.grav-faixa .grav-vinculo__texto'
+        ].map((s) => [...document.querySelectorAll(s)].filter((e) => e.checkVisibility())
         .map((e) => [s, e.scrollWidth, e.clientWidth])).flat()""")
     conferir(all(sw <= cw for _, sw, cw in cortes), f"a 1280, nada do título e do vínculo sai cortado ({cortes})")
     rotulos = pagina.eval_on_selector_all(".grav-faixa .faixa", "els => els.map((e) => [e.textContent, e.title])")
@@ -685,9 +685,9 @@ def prova_notas_em_primeiro(pagina) -> None:
         return [e.textContent, e.scrollWidth <= e.clientWidth]; }""")
     conferir(info["width"] >= 240 and chip == ["Algar › Agentes", True],
              f"o título e o vínculo com pelo menos 240 px, e o chip inteiro ({info['width']:.0f}, {chip})")
-    conferir(not pagina.is_visible(".grav-faixa__convidados")
+    conferir(pagina.locator(".grav-faixa__convidados").count() == 0
              and pagina.get_attribute(".grav-faixa__titulo", "title") == "Comunicação Beegol + App · 3 convidados",
-             "os convidados vão para o title do título")
+             "os convidados vão para o title do título, e não há elemento deles na faixa")
     conferir(caixa(pagina, ".grav-marcar .grav-rotulo-largo")["width"] <= 1
              and pagina.get_attribute(".grav-marcar", "aria-label") == "Marcar momento",
              "o Marcar momento diz só \"Marcar\", com o nome inteiro no aria-label")
