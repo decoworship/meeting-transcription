@@ -718,12 +718,6 @@ internal sealed class AmostraResumo
     [JsonPropertyName("trecho")] public string? Trecho { get; init; }
 }
 
-/// <summary>Uma gravação como a lista precisa mostrá-la.</summary>
-/// <remarks>
-/// Os avisos vêm prontos do núcleo, e não como campos crus para a página
-/// interpretar: decidir que 3% de conteúdo útil é um problema é regra de
-/// produto, e regra de produto fica de um lado só.
-/// </remarks>
 /// <summary>Um projeto como o painel dos projetos o agrupa por urgência.</summary>
 internal sealed class ProjetoDoPainel
 {
@@ -735,6 +729,13 @@ internal sealed class ProjetoDoPainel
 
     /// <summary>ISO do início da próxima reunião dos próximos 7 dias; nulo se não há ou a agenda não disse.</summary>
     [JsonPropertyName("proxima")] public string? Proxima { get; init; }
+
+/// <summary>Uma gravação como a lista precisa mostrá-la.</summary>
+/// <remarks>
+/// Os avisos vêm prontos do núcleo, e não como campos crus para a página
+/// interpretar: decidir que 3% de conteúdo útil é um problema é regra de
+/// produto, e regra de produto fica de um lado só.
+/// </remarks>
 }
 
 /// <summary>Um aviso de briefing da véspera, para a faixa da lista de reuniões e o evento empurrado.</summary>
@@ -2081,41 +2082,76 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
 
     /// <summary>
     /// Monta a resposta do painel dos projetos. Sem autorização da agenda não
-    /// toca a rede ("desconectada"); falha da agenda vira "falhou" e nenhuma
-    /// próxima reunião — a resposta nunca carrega erro por causa dela.
+    /// toca a rede ("desconectada"); falha da agenda — ou demora além de 3 s —
+    /// vira "falhou" e nenhuma próxima reunião, e a resposta nunca carrega erro
+    /// por causa dela.
     /// </summary>
     /// <remarks>
     /// Uma busca só cobre os 7 dias (<c>DoIntervaloAsync</c>). Entram todos os
     /// projetos do cadastro e também os que só aparecem como destino de um
     /// evento: o cadastro é a única lista de projetos que o modelo tem, e uma
     /// reunião marcada num projeto fora dele não pode sumir do painel.
+    /// <para>
+    /// A agenda tem orçamento próprio: as contagens são locais, e um Google
+    /// pendurado (o <c>_http</c> espera 10 s) não pode segurar o painel. A
+    /// leitura do disco corre em <c>Task.Run</c>, como nas outras ops pesadas,
+    /// para não ocupar a thread da mensagem, e em paralelo com a agenda.
+    /// </para>
     /// </remarks>
     private async Task<Resposta> PainelDeProjetosAsync(int id)
     {
         var hoje = DateOnly.FromDateTime(DateTime.Now);
-        string agendaStatus = "desconectada";
-        Dictionary<(string Cliente, string Projeto), DateTimeOffset> proximas = [];
-        var linkados = new Dictionary<(string, string), MeetingApp.Nucleo.Projeto.ProjetoDoEvento>();
+        static (string, string) Chave(string c, string p) =>
+            (MeetingApp.Nucleo.Projeto.ArquivoDoProjeto.Chave(c), MeetingApp.Nucleo.Projeto.ArquivoDoProjeto.Chave(p));
 
+        // Primeiro dispara a agenda, para a espera dela e a leitura do disco se sobreporem.
+        Task<MeetingRecorder.Agenda.Proximas>? busca = null;
+        MeetingRecorder.Agenda.ClienteDaAgenda? agenda = null;
+        CancellationTokenSource? orcamento = null;
         if (MeetingRecorder.Agenda.ClienteDaAgenda.EstaAutorizado())
+        {
+            agenda = new MeetingRecorder.Agenda.ClienteDaAgenda();
+            orcamento = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            var agora = DateTimeOffset.Now;
+            busca = agenda.DoIntervaloAsync(agora, agora.AddDays(7), orcamento.Token);
+        }
+
+        var lidos = await Task.Run(() =>
+        {
+            var pares = new List<(string Cliente, string Projeto)>();
+            foreach (string c in _projetos.ListarClientes())
+                foreach (string pr in _projetos.ListarProjetos(c))
+                    pares.Add((c, pr));
+            return pares.Select(x => (x.Cliente, x.Projeto, Resumo: MeetingApp.Nucleo.Projeto.ResumoDoProjeto.De(
+                MeetingApp.Nucleo.Projeto.LeitorDoProjeto.Ler(pastaDasGravacoes, x.Cliente, x.Projeto), hoje))).ToList();
+        });
+
+        string agendaStatus = "desconectada";
+        Dictionary<(string, string), DateTimeOffset> proximas = [];
+        var extras = new Dictionary<(string, string), MeetingApp.Nucleo.Projeto.ProjetoDoEvento>();
+        if (busca is not null)
         {
             try
             {
-                using var agenda = new MeetingRecorder.Agenda.ClienteDaAgenda();
-                var agora = DateTimeOffset.Now;
-                var r = await agenda.DoIntervaloAsync(agora, agora.AddDays(7));
+                var r = await busca;
                 if (r.Status is MeetingRecorder.Agenda.StatusDaAgenda.Ok or MeetingRecorder.Agenda.StatusDaAgenda.SemEvento)
                 {
                     agendaStatus = "ok";
                     var eventos = r.Eventos.Where(e => e.Inicio is not null)
-                        .Select(e => new MeetingApp.Nucleo.Projeto.EventoParaOPainel(e.Id, e.Titulo, e.Inicio!.Value));
-                    proximas = MeetingApp.Nucleo.Projeto.ResumoDoProjeto.ProximaPorProjeto(eventos, e =>
+                        .Select(e => new MeetingApp.Nucleo.Projeto.EventoParaOPainel(e.Id, e.Titulo, e.Inicio!.Value)).ToList();
+                    // Achar varre a pasta das gravações a cada chamada: uma vez por
+                    // (id, título) basta, e fora da thread da mensagem.
+                    proximas = await Task.Run(() =>
                     {
-                        var achado = MeetingApp.Nucleo.Projeto.ProjetoDaAgenda.Achar(pastaDasGravacoes, e.Id, e.Titulo);
-                        if (achado is not null)
-                            linkados[(MeetingApp.Nucleo.Projeto.ArquivoDoProjeto.Chave(achado.Cliente),
-                                      MeetingApp.Nucleo.Projeto.ArquivoDoProjeto.Chave(achado.Projeto))] = achado;
-                        return achado;
+                        var memo = new Dictionary<(string, string), MeetingApp.Nucleo.Projeto.ProjetoDoEvento?>();
+                        return MeetingApp.Nucleo.Projeto.ResumoDoProjeto.ProximaPorProjeto(eventos, e =>
+                        {
+                            if (!memo.TryGetValue((e.Id, e.Titulo), out var achado))
+                                memo[(e.Id, e.Titulo)] = achado =
+                                    MeetingApp.Nucleo.Projeto.ProjetoDaAgenda.Achar(pastaDasGravacoes, e.Id, e.Titulo);
+                            if (achado is not null) extras[Chave(achado.Cliente, achado.Projeto)] = achado;
+                            return achado;
+                        });
                     });
                 }
                 else agendaStatus = "falhou";
@@ -2124,30 +2160,34 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
             {
                 agendaStatus = "falhou";
             }
+            finally
+            {
+                orcamento!.Dispose();
+                agenda!.Dispose();
+            }
         }
 
-        var pares = new List<(string Cliente, string Projeto)>();
-        foreach (string c in _projetos.ListarClientes())
-            foreach (string pr in _projetos.ListarProjetos(c))
-                pares.Add((c, pr));
-        foreach (var (chave, achado) in linkados)
-            if (!pares.Any(x => (MeetingApp.Nucleo.Projeto.ArquivoDoProjeto.Chave(x.Cliente),
-                                 MeetingApp.Nucleo.Projeto.ArquivoDoProjeto.Chave(x.Projeto)) == chave))
-                pares.Add((achado.Cliente, achado.Projeto));
-
         var projetos = new List<ProjetoDoPainel>();
-        foreach (var (c, pr) in pares)
+        var vistos = new HashSet<(string, string)>();
+        ProjetoDoPainel Montar(string c, string pr, MeetingApp.Nucleo.Projeto.ResumoDoProjeto resumo, (string, string) chave) => new()
         {
-            var resumo = MeetingApp.Nucleo.Projeto.ResumoDoProjeto.De(
-                MeetingApp.Nucleo.Projeto.LeitorDoProjeto.Ler(pastaDasGravacoes, c, pr), hoje);
-            var chave = (MeetingApp.Nucleo.Projeto.ArquivoDoProjeto.Chave(c), MeetingApp.Nucleo.Projeto.ArquivoDoProjeto.Chave(pr));
-            projetos.Add(new ProjetoDoPainel
-            {
-                Cliente = c, Projeto = pr,
-                AbertasCliente = resumo.AbertasCliente, AbertasNossas = resumo.AbertasNossas, Vencidas = resumo.Vencidas,
-                Proxima = proximas.TryGetValue(chave, out var quando)
-                    ? quando.ToString("yyyy-MM-ddTHH:mm:sszzz", System.Globalization.CultureInfo.InvariantCulture) : null,
-            });
+            Cliente = c, Projeto = pr,
+            AbertasCliente = resumo.AbertasCliente, AbertasNossas = resumo.AbertasNossas, Vencidas = resumo.Vencidas,
+            Proxima = proximas.TryGetValue(chave, out var quando)
+                ? quando.ToString("yyyy-MM-ddTHH:mm:sszzz", System.Globalization.CultureInfo.InvariantCulture) : null,
+        };
+        foreach (var (c, pr, resumo) in lidos)
+        {
+            var chave = Chave(c, pr);
+            vistos.Add(chave);
+            projetos.Add(Montar(c, pr, resumo, chave));
+        }
+        // Os que só um evento aponta: leitura do disco também, e de novo fora da thread da mensagem.
+        foreach (var (chave, achado) in extras.Where(x => !vistos.Contains(x.Key)).ToList())
+        {
+            var resumo = await Task.Run(() => MeetingApp.Nucleo.Projeto.ResumoDoProjeto.De(
+                MeetingApp.Nucleo.Projeto.LeitorDoProjeto.Ler(pastaDasGravacoes, achado.Cliente, achado.Projeto), hoje));
+            projetos.Add(Montar(achado.Cliente, achado.Projeto, resumo, chave));
         }
         return new Resposta { Id = id, Agenda = agendaStatus, Projetos = projetos };
     }
