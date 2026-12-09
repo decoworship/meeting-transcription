@@ -19,7 +19,7 @@ import { separarTermos, estadoDasEtapas, resumoDoMotor, opcoesDeModelo } from "/
  * sabe de si: título e convidados vêm da agenda, e cliente/projeto vêm do
  * último uso. O que o usuário faz aqui é conferir, não digitar do zero.
  */
-export async function telaDePreparo(g, { cabecalho, tela, navegar, acoesDaBarra, aoTerminar }) {
+export async function telaDePreparo(g, { cabecalho, tela, navegar, acoesDaBarra, aoTerminar, voltar = null }) {
   navegar();
   // A escolha do projeto, carregada com as preferências e repassada intacta.
   let modeloDeDiarizacao = null;
@@ -39,7 +39,7 @@ export async function telaDePreparo(g, { cabecalho, tela, navegar, acoesDaBarra,
   // — que chega depois, por não haver ordem garantida — pisar na de agora.
   let cargaDeProjeto = 0;
 
-  cabecalho(tituloDe(g), [duracao(g.duracao_s), diaDe(g.nome) ? quando(g.nome) : null], true);
+  cabecalho(tituloDe(g), [duracao(g.duracao_s), diaDe(g.nome) ? quando(g.nome) : null], voltar ?? true);
   // Apagar a gravação mora no ⋯ da barra, longe do Transcrever, que se clica
   // sem pensar: a ação mais destrutiva do app não divide mais a linha dele.
   acoesDaBarra(menuDeAcoes("Mais ações da gravação", [

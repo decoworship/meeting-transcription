@@ -45,7 +45,8 @@ let mostrarAba = null;
  *   o painel de Reuniões promete "Conferir a ata", e chegar só na leitura
  *   deixaria o passo pela metade. Vai pelo mesmo caminho do principal.
  */
-export function telaDaReuniao(g, dados, { cabecalho, tela, aba = "transcricao", acao: acaoInicial = null, aoRefazer }) {
+export function telaDaReuniao(g, dados, { cabecalho, tela, aba = "transcricao", acao: acaoInicial = null, aoRefazer,
+  voltar = null }) {
   const raiz = document.createElement("div");
   raiz.className = "reuniao-aberta";
 
@@ -135,7 +136,7 @@ export function telaDaReuniao(g, dados, { cabecalho, tela, aba = "transcricao", 
   const pintarCabecalho = () => cabecalho(tituloDe(g), [
     diaDe(g.nome) ? quando(g.nome) : null, duracao(g.duracao_s), chip.raiz,
     g.convidados > 0 ? `${g.convidados} convidados` : null,
-  ], true);
+  ], voltar ?? true);
   pintarCabecalho();
 
   // Falantes é da reunião, e não de uma aba: nomear quem falou serve à ata e às

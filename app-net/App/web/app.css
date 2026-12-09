@@ -219,7 +219,16 @@ html {
   border-bottom: 1px solid var(--cor-borda);
 }
 
-.barra__voltar { grid-area: voltar; padding-left: 0; }
+/* O rótulo pode ser o nome de um projeto ("← Faturamento B2B semanal"): corta
+   com reticência antes de espremer o título. */
+.barra__voltar {
+  grid-area: voltar;
+  padding-left: 0;
+  max-width: calc(var(--espaco-8) * 4);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 .barra__titulo {
   grid-area: titulo;

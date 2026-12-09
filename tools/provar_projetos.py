@@ -71,6 +71,9 @@ PONTE_FALSA = r"""
     P("Nova", "Sem Reunião"),
   ] };
   window.__painel = painel;
+  // O cadastro, para Ajustes › Clientes: os mesmos projetos do painel.
+  const clientes = {};
+  for (const x of painel.projetos) (clientes[x.cliente] ??= []).push(x.projeto);
   window.chrome = { webview: {
     _ouvintes: [],
     addEventListener(_, f) { this._ouvintes.push(f); },
@@ -98,7 +101,20 @@ PONTE_FALSA = r"""
         case "config": r = { config: {} }; break;
         case "atualizacao": r = { atualizacao: { nova: null, versao_instalada: "0.7.1" } }; break;
         case "prefs": r = { prefs: null }; break;
-        case "clientes": r = { clientes: {} }; break;
+        case "clientes": r = { clientes }; break;
+        case "vozes": r = { vozes: [], parecidos: [] }; break;
+        case "gravador": r = { gravador: {} }; break;
+        case "dispositivos": r = { dispositivos: null }; break;
+        // Como o núcleo: renomear troca o nome no cadastro e não religa as
+        // reuniões. O painel passa a trazer os dois — o nome novo, do cadastro e
+        // sem reunião, e o antigo, que as gravações continuam conhecendo.
+        case "renomear-projeto": {
+          const l = clientes[q.cliente];
+          l[l.indexOf(q.projeto)] = q.nome;
+          painel.projetos.push(P(q.cliente, q.nome));
+          r = { clientes };
+          break;
+        }
       }
       r = Object.assign({ id: q.id }, r);
       const atraso = (window.__atrasoPorOp && window.__atrasoPorOp[q.op]) || 0;
@@ -446,6 +462,83 @@ def prova_janela_atualiza_as_reunioes(pagina) -> None:
     conferir(True, "a reunião que chegou com a janela de lado entra na aba Reuniões")
 
 
+def prova_projeto_so_nas_gravacoes(pagina) -> None:
+    # Um projeto que o cadastro não tem (renomeado, apagado, posto pelo chip) e
+    # que as gravações conhecem: o núcleo o conta, e a vencida dele puxa.
+    pagina.wait_for_function("() => document.querySelector('#subtitulo').textContent.includes('com reunião')")
+    frete = linha(pagina, "Frete (antigo)")
+    conferir(frete[2:4] == ["2 · 0", "1 vencida"], f"o projeto só das gravações traz as abertas e a vencida ({frete})")
+    grupo = pagina.evaluate("""() => {
+      const l = [...document.querySelectorAll('.projetos__linha')]
+        .find((r) => r.querySelector('.projetos__abrir').textContent === 'Frete (antigo)');
+      return l.closest('tbody').querySelector('.projetos__grupo td').textContent; }""")
+    conferir(grupo.startswith("Precisa de você"), f"e cai em 'Precisa de você' ({grupo!r})")
+
+
+prova_projeto_so_nas_gravacoes.antes = """
+  window.__gravacoes.push(Object.assign({}, window.__gravacoes[6], {
+    nome: window.__gravacoes[6].nome.slice(0, 11) + '15-00-00', caminho: 'C:\\Rec\\frete',
+    cliente: 'Ponte Logística', projeto: 'Frete (antigo)' }));
+  window.__painel.projetos.push({ cliente: 'Ponte Logística', projeto: 'Frete (antigo)',
+    abertas_cliente: 2, abertas_nossas: 0, vencidas: 1, proxima: null });
+"""
+
+
+def prova_renomear_pelo_ajustes(pagina) -> None:
+    pagina.wait_for_function("() => document.querySelector('#subtitulo').textContent.includes('com reunião')")
+    pagina.click("#ir-config")
+    pagina.click(".aba >> text=Clientes")
+    pagina.click(".clientes__cliente >> text=Grupo Vértice")
+    pagina.locator(".clientes__projeto", has=pagina.locator(".clientes__nome:text-is('Data Lake')")) \
+        .locator(".menu-acoes__gatilho").click()
+    pagina.click(".popover .menu-acoes__item:text-is('Renomear…')")
+    pagina.fill("dialog[open] input", "Data Lake 2")
+    pagina.keyboard.press("Enter")
+    pagina.wait_for_selector(".clientes__projeto .clientes__nome:text-is('Data Lake 2')", timeout=3000)
+    pagina.click("#ir-projetos")
+    pagina.wait_for_function("() => document.querySelector('#subtitulo').textContent.includes('com reunião')")
+    novo, antigo = linha(pagina, "Data Lake 2"), linha(pagina, "Data Lake")
+    conferir(bool(novo) and novo[2] == "—", f"a lista de Projetos mostra o nome novo, ainda sem reunião ({novo})")
+    conferir(bool(antigo) and antigo[2] == "1 · 0",
+             f"e o nome antigo continua com as reuniões e as abertas, como o núcleo deixa ({antigo})")
+    pagina.click(".projetos__abrir:text-is('Data Lake 2')")
+    pagina.wait_for_selector(".projeto", timeout=5000)
+    conferir(pagina.inner_text("#titulo") == "Grupo Vértice › Data Lake 2", "a página do projeto tem o nome novo")
+    # O endereço antigo (#projeto=Grupo Vértice/Data Lake) abre a página do nome
+    # antigo, com as reuniões que ficaram nele, e não uma tela em branco.
+    pagina.evaluate("() => import('/app.js').then((m) => m.abrirProjeto('Grupo Vértice', 'Data Lake'))")
+    pagina.wait_for_function("() => document.querySelector('#titulo').textContent === 'Grupo Vértice › Data Lake'")
+    pagina.click(".barra [data-aba=reunioes]")
+    pagina.wait_for_selector(".projeto .reuniao-linha", timeout=5000)
+    conferir(pagina.locator(".projeto .reuniao-linha").count() == 3,
+             "o endereço antigo não deixa a tela em branco: abre o nome antigo, com as três reuniões")
+
+
+def prova_reuniao_volta_ao_projeto(pagina) -> None:
+    abrir_o_projeto(pagina, "Data Lake")
+    pagina.click(".barra [data-aba=reunioes]")
+    pagina.wait_for_selector(".projeto .reuniao-linha", timeout=5000)
+    pagina.click(".projeto .reuniao-linha >> nth=0")
+    pagina.wait_for_selector(".reuniao-aberta", timeout=5000)
+    conferir(pagina.inner_text("#voltar") == "← Data Lake",
+             f"a reunião aberta pelo projeto volta para ele ({pagina.inner_text('#voltar')!r})")
+    conferir(pagina.get_attribute("#ir-projetos", "aria-current") == "page", "e o trilho continua em Projetos")
+    pagina.click("#voltar")
+    pagina.wait_for_selector(".projeto", timeout=5000)
+    conferir(pagina.inner_text("#titulo") == "Grupo Vértice › Data Lake" and aba_selecionada(pagina) == "reunioes",
+             f"o ← leva à aba Reuniões do projeto ({pagina.inner_text('#titulo')!r}, {aba_selecionada(pagina)})")
+    # Do "Conferir agora" da Visão geral, a volta é para a Visão geral.
+    pagina.click("#voltar")
+    abrir_o_projeto(pagina, "Roteirização")
+    pagina.click(".projeto__conferir")
+    pagina.wait_for_selector(".conferencia-seq", timeout=5000)
+    pagina.click("[data-acao=sair-da-sequencia]")
+    pagina.wait_for_function("() => document.querySelector('#voltar').textContent === '← Roteirização'", timeout=5000)
+    pagina.click("#voltar")
+    pagina.wait_for_selector(".projeto", timeout=5000)
+    conferir(aba_selecionada(pagina) == "geral", "e de 'Conferir agora' volta à Visão geral do projeto")
+
+
 def prova_linha_no_projeto(pagina) -> None:
     abrir_o_projeto(pagina, "Data Lake")
     pagina.click(".barra [data-aba=reunioes]")
@@ -465,7 +558,8 @@ PROVAS = [prova_grupos_e_linhas, prova_cabe_em_945, prova_clicar_abre_o_projeto,
           prova_tres_abas_na_barra, prova_reunioes_do_projeto, prova_parametros, prova_parametros_em_duas_colunas,
           prova_sem_reuniao_abre_em_parametros, prova_aba_pedida_pelo_endereco, prova_preparar_o_briefing,
           prova_conferir_agora, prova_pendentes_e_marcos_continuam, prova_janela_nao_redesenha_a_pagina_velha,
-          prova_janela_atualiza_as_reunioes, prova_linha_no_projeto]
+          prova_janela_atualiza_as_reunioes, prova_linha_no_projeto, prova_projeto_so_nas_gravacoes,
+          prova_renomear_pelo_ajustes, prova_reuniao_volta_ao_projeto]
 
 
 def main() -> int:
@@ -512,6 +606,15 @@ def main() -> int:
                         pagina.wait_for_selector("#projeto-painel" if aba == "parametros" else ".projeto h2", timeout=5000)
                         pagina.screenshot(path=str(args.fotos / f"projeto-{aba}-claro-{largura}.png"))
                         pagina.close()
+                # A reunião aberta pela aba Reuniões do projeto: o ← diz o projeto.
+                pagina, _ = abrir(navegador, porta, 945, 610, "claro")
+                abrir_o_projeto(pagina, "Data Lake")
+                pagina.click(".barra [data-aba=reunioes]")
+                pagina.click(".projeto .reuniao-linha >> nth=0")
+                pagina.wait_for_selector(".reuniao-aberta", timeout=5000)
+                pagina.wait_for_timeout(300)
+                pagina.screenshot(path=str(args.fotos / "reuniao-pelo-projeto-claro-945.png"))
+                pagina.close()
                 pagina, _ = abrir(navegador, porta, 945, 610, "claro",
                                   antes="window.__painel.agenda = 'desconectada';")
                 pagina.wait_for_selector("text=não está conectada", timeout=4000)

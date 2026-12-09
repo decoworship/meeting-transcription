@@ -148,11 +148,15 @@ const chaveDoNome = (t) => (t || "").normalize("NFD").replace(/[\u0300-\u036f]/g
  * @param aba "geral", "reunioes" ou "parametros". Sem ela, o projeto que ainda não
  *   tem reunião abre em Parâmetros — é o que há para fazer nele —, e o resto, na Visão geral.
  */
-export async function telaDoProjeto(cliente, projeto, { cabecalho, tela, voltarAosProjetos, abrirGravacao,
-  abasDaBarra, acoesDaBarra, briefing: aviso = null, aba: abaPedida = null, ativa = () => true }) {
+export async function telaDoProjeto(cliente, projeto, { cabecalho, tela, voltarAosProjetos, voltarAoProjeto,
+  abrirGravacao, abasDaBarra, acoesDaBarra, briefing: aviso = null, aba: abaPedida = null, ativa = () => true }) {
   // O voltar mora na barra, como o da reunião: um jeito só, com o rótulo dizendo
   // para onde leva.
   const voltarDaBarra = { rotulo: "← Projetos", ir: voltarAosProjetos };
+  // A reunião aberta daqui volta para cá, na aba de onde se saiu: o "← Reuniões"
+  // de sempre levaria à lista global, com o trilho ainda em Projetos.
+  const abrirReuniao = (g, abaDeVolta, opcoes = {}) => abrirGravacao(g, {
+    ...opcoes, voltar: { rotulo: `← ${projeto}`, ir: () => voltarAoProjeto(abaDeVolta) } });
   cabecalho(`${cliente} › ${projeto}`, "carregando…", voltarDaBarra);
   let painel, gravacoes, proposto;
   try {
@@ -428,7 +432,7 @@ export async function telaDoProjeto(cliente, projeto, { cabecalho, tela, voltarA
       if (g) {
         const ir = el("button", "projeto__reuniao", `na reunião de ${dm(g.nome.slice(0, 10))}${g.titulo ? ` · ${g.titulo}` : ""}`);
         ir.type = "button";
-        ir.addEventListener("click", () => abrirGravacao(g, { aba: "ata" }));
+        ir.addEventListener("click", () => abrirReuniao(g, "geral", { aba: "ata" }));
         o.appendChild(ir);
       }
       for (const f of p.falas || []) {
@@ -656,6 +660,7 @@ export async function telaDoProjeto(cliente, projeto, { cabecalho, tela, voltarA
           g.tipo_de_reuniao = entrada.value.trim() || null;
           editor = null;   // a lista de tipos do editor de parâmetros mudou
           ({ painel } = await pedir("projeto", { cliente, projeto }));
+          if (!ativa()) return;   // o querySelector abaixo acharia a lista de outro projeto
           desenhar();
           tela.querySelector(".projeto__reunioes")?.setAttribute("open", "");
         } catch (e) {
@@ -697,7 +702,7 @@ export async function telaDoProjeto(cliente, projeto, { cabecalho, tela, voltarA
       const lista = el("div", "reunioes__lista");
       for (const grupo of agruparPorDia(doProjeto, hojeLocal())) {
         lista.appendChild(el("h3", "reunioes__dia", grupo.rotulo));
-        for (const g of grupo.itens) lista.appendChild(linhaDaReuniao(g, { aoClicar: () => abrirGravacao(g), abreNoClique: true, semVinculo: true, tabIndex: 0 }));
+        for (const g of grupo.itens) lista.appendChild(linhaDaReuniao(g, { aoClicar: () => abrirReuniao(g, "reunioes"), abreNoClique: true, semVinculo: true, tabIndex: 0 }));
       }
       s.appendChild(lista);
     }
@@ -713,12 +718,16 @@ export async function telaDoProjeto(cliente, projeto, { cabecalho, tela, voltarA
       .map((r) => porNome.get(r.reuniao)).find(Boolean);
     if (primeira) {
       a.appendChild(botao("Conferir agora", "aa-btn-secundario aa-btn--pequeno projeto__conferir",
-        () => abrirGravacao(primeira, { aba: "ata", acao: "conferir-ata" })));
+        () => abrirReuniao(primeira, "geral", { aba: "ata", acao: "conferir-ata" })));
     }
     return a;
   }
 
+  // As duas guardas cobrem todo desenho que vem depois de um await (agir,
+  // abrirBriefing, a troca de tipo de uma reunião): se a pessoa já navegou, a
+  // resposta não pinta a barra nem a tela de quem está lá agora.
   function barra() {
+    if (!ativa()) return;
     cabecalho(`${cliente} › ${projeto}`, subtitulo(), voltarDaBarra);
     const lista = el("div", "reuniao-aberta__abas");
     lista.setAttribute("role", "tablist");
@@ -755,6 +764,7 @@ export async function telaDoProjeto(cliente, projeto, { cabecalho, tela, voltarA
   }
 
   function desenhar() {
+    if (!ativa()) return;
     barra();
     const raiz = el("div", "projeto");
     if (erro) raiz.appendChild(alerta(erro, "erro"));

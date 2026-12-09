@@ -137,6 +137,7 @@ function cabecalho(t, sub, comVoltar) {
   // O rótulo e o destino se reescrevem a cada chamada, para que o "← Projetos"
   // da página do projeto não vaze para a reunião que se abre dali.
   voltar.textContent = comVoltar?.rotulo ?? "← Reuniões";
+  voltar.title = voltar.textContent;
   irParaVoltar = comVoltar?.ir ?? (() => telaDeLista());
 
   // **O foco vai para o título, e é a metade do FE-3 que faltava.** Trocar o
@@ -275,17 +276,18 @@ async function apagarSemTrava(g) {
 // ───────────────────────────────────────────── preparar / transcrever
 
 /** O preparo mora em preparo.js; daqui ele leva a moldura e o que fazer no fim. */
-function telaDePreparo(g) {
-  return montarPreparo(g, { cabecalho, tela, navegar, acoesDaBarra, aoTerminar: abrirResultado });
+function telaDePreparo(g, voltar = null) {
+  return montarPreparo(g, { cabecalho, tela, navegar, acoesDaBarra, voltar,
+                            aoTerminar: (x) => abrirResultado(x, voltar) });
 }
 
 /** Abre a revisão do que acabou de ficar pronto, lendo o que foi salvo em disco. */
-async function abrirResultado(g) {
+async function abrirResultado(g, voltar = null) {
   try {
     const r = await pedir("transcricao", { gravacao: g.caminho });
     if (!r.transcricao) throw new Error("a transcrição não foi encontrada");
     g.transcrita = true;
-    telaDaReuniao(g, JSON.parse(r.transcricao), { cabecalho, tela });
+    telaDaReuniao(g, JSON.parse(r.transcricao), { cabecalho, tela, voltar });
   } catch (e) {
     tela.replaceChildren(alerta(e.message, "erro"));
   }
@@ -298,11 +300,14 @@ async function abrirResultado(g) {
  * @param aba qual aba da reunião abrir — "transcricao" (o padrão), "ata" ou
  *   "notas". O painel de Reuniões pede "ata" para o próximo passo da ata.
  * @param acao o passo a dar ao abrir ("conferir-ata"), ver telaDaReuniao.
+ * @param voltar `{ rotulo, ir }` do ← da barra, para quem abre a reunião de fora
+ *   da lista (a página do projeto volta para si, na aba de onde veio). Sem ele,
+ *   "← Reuniões". O trilho não muda: continua no destino de onde se veio.
  */
-export async function abrirGravacao(g, { aba = "transcricao", acao = null } = {}) {
+export async function abrirGravacao(g, { aba = "transcricao", acao = null, voltar = null } = {}) {
   navegar();
   const minha = navegacao;
-  if (!g.transcrita) return telaDePreparo(g);
+  if (!g.transcrita) return telaDePreparo(g, voltar);
 
   // Refazer é ação de exceção: some da tela a menos que tenha sido ligada nas
   // configurações. Ver ConfiguracoesDoApp.PermitirRetranscrever.
@@ -312,17 +317,17 @@ export async function abrirGravacao(g, { aba = "transcricao", acao = null } = {}
     const r = await pedir("transcricao", { gravacao: g.caminho });
     if (minha !== navegacao) return;
     if (r.transcricao) {
-      cabecalho(tituloDe(g), "carregando…", true);
+      cabecalho(tituloDe(g), "carregando…", voltar ?? true);
       tela.replaceChildren();
       telaDaReuniao(g, JSON.parse(r.transcricao), {
-        cabecalho, tela, aba, acao,
-        aoRefazer: () => { g.transcrita = false; telaDePreparo(g); },
+        cabecalho, tela, aba, acao, voltar,
+        aoRefazer: () => { g.transcrita = false; telaDePreparo(g, voltar); },
       });
       return;
     }
   }
 
-  cabecalho(tituloDe(g), "carregando a transcrição…", true);
+  cabecalho(tituloDe(g), "carregando a transcrição…", voltar ?? true);
   tela.replaceChildren();
   const r = await pedir("transcricao", { gravacao: g.caminho });
   if (minha !== navegacao) return;
@@ -331,7 +336,7 @@ export async function abrirGravacao(g, { aba = "transcricao", acao = null } = {}
     return;
   }
   telaDaReuniao(g, JSON.parse(r.transcricao), {
-    cabecalho, tela, aba, acao,
+    cabecalho, tela, aba, acao, voltar,
   });
 }
 
@@ -374,6 +379,7 @@ export function abrirProjeto(cliente, projeto, { briefing = null, aba = null } =
     cabecalho, tela, briefing, aba, abasDaBarra, acoesDaBarra,
     ativa: () => minha === navegacao,
     voltarAosProjetos: () => abrirProjetos(),
+    voltarAoProjeto: (abaDeVolta) => abrirProjeto(cliente, projeto, { aba: abaDeVolta }),
     abrirGravacao: (g, opcoes) => abrirGravacao(g, opcoes),
   });
 }
