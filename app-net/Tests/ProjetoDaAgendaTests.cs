@@ -51,4 +51,13 @@ public sealed class ProjetoDaAgendaTests : IDisposable
     [InlineData(null, null)]
     public void SemSerieNemTituloConhecidoNaoHaProjeto(string? evento, string? titulo) =>
         Assert.Null(ProjetoDaAgenda.Achar(_raiz, evento, titulo));
+
+    [Theory]
+    [InlineData("abc_20261104T143000Z", "Outro título")]
+    [InlineData("avulso1", "Comitê – de Preços")]
+    [InlineData("zzz_20261104T143000Z", "Reunião nova")]
+    [InlineData(null, null)]
+    public void SobreAsReunioesJaListadasOCasamentoEOMesmoDoDisco(string? evento, string? titulo) =>
+        Assert.Equal(ProjetoDaAgenda.Achar(_raiz, evento, titulo),
+                     ProjetoDaAgenda.Achar(new MeetingApp.Nucleo.Claude.Acervo(_raiz).Listar(), evento, titulo));
 }

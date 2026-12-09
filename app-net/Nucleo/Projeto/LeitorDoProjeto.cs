@@ -3,6 +3,9 @@ using MeetingApp.Nucleo.Claude;
 
 namespace MeetingApp.Nucleo.Projeto;
 
+/// <summary>Um projeto e o registro dele, como o painel dos projetos o lê.</summary>
+public sealed record ProjetoLido(string Cliente, string Projeto, RegistroDoProjeto Registro);
+
 /// <summary>Do acervo no disco ao <see cref="RegistroDoProjeto"/>.</summary>
 /// <remarks>
 /// O projeto é o par cliente e projeto do vínculo, <b>sem acento e sem caixa</b>:
@@ -13,13 +16,62 @@ namespace MeetingApp.Nucleo.Projeto;
 public static class LeitorDoProjeto
 {
     /// <param name="semAReuniao">Uma reunião a deixar de fora — a que está sendo ligada ao resto.</param>
-    public static RegistroDoProjeto Ler(string raiz, string cliente, string projeto, string? semAReuniao = null)
+    public static RegistroDoProjeto Ler(string raiz, string cliente, string projeto, string? semAReuniao = null) =>
+        Ler(raiz, new Acervo(raiz).Listar(), cliente, projeto, semAReuniao);
+
+    /// <summary>O mesmo, sobre as reuniões já listadas: quem lê vários projetos lista o acervo uma vez só.</summary>
+    public static RegistroDoProjeto Ler(string raiz, IEnumerable<ReuniaoNoAcervo> reunioes, string cliente,
+                                        string projeto, string? semAReuniao = null)
     {
         var chave = Chave(cliente, projeto);
-        var atas = new Acervo(raiz).Listar()
+        var atas = reunioes
             .Where(r => r.Id != semAReuniao && Chave(r.Cliente ?? "", r.Projeto ?? "") == chave)
             .Select(Ata);
         return RegistroDoProjeto.Montar(atas, ArquivoDoProjeto.Ler(raiz, cliente, projeto));
+    }
+
+    /// <summary>
+    /// Os projetos do cadastro e os que só as gravações conhecem, cada um com o
+    /// seu registro, de uma lista de reuniões já lida.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// É o painel dos projetos: uma leitura do acervo para todos, e não uma por
+    /// projeto. No acervo do dono (251 reuniões, 24 projetos cadastrados, 14
+    /// eventos), pelo WSL, foram 268 s contra 17 s (09/12/2026).
+    /// </para>
+    /// <para>
+    /// <b>As gravações também dizem que projetos existem.</b> Renomear um projeto
+    /// não religa as reuniões, apagá-lo deixa as reuniões onde estão, e o chip da
+    /// reunião aceita um nome que o cadastro não tem: em todos esses casos as
+    /// pendências moram num nome que só as gravações conhecem, e contá-las só
+    /// pelo cadastro as escondia. O cadastro manda no nome quando os dois
+    /// conhecem o projeto; sem cadastro, vale o nome da reunião mais recente.
+    /// </para>
+    /// </remarks>
+    /// <param name="cadastrados">Os projetos do cadastro (<c>projects.json</c>), na ordem em que devem vir.</param>
+    public static List<ProjetoLido> PorProjeto(string raiz, IReadOnlyList<ReuniaoNoAcervo> reunioes,
+                                               IEnumerable<(string Cliente, string Projeto)> cadastrados)
+    {
+        var grupos = reunioes
+            .Where(r => r.Cliente is { Length: > 0 } || r.Projeto is { Length: > 0 })
+            .GroupBy(r => Chave(r.Cliente ?? "", r.Projeto ?? ""))
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        var nomes = new List<(string Chave, string Cliente, string Projeto)>();
+        var vistos = new HashSet<string>();
+        foreach (var (c, p) in cadastrados)
+            if (vistos.Add(Chave(c, p))) nomes.Add((Chave(c, p), c, p));
+        foreach (var (chave, g) in grupos)
+        {
+            if (!vistos.Add(chave)) continue;
+            var ultima = g.MaxBy(r => (r.Quando, r.Id))!;
+            nomes.Add((chave, ultima.Cliente ?? "", ultima.Projeto ?? ""));
+        }
+
+        return [.. nomes.Select(x => new ProjetoLido(x.Cliente, x.Projeto, RegistroDoProjeto.Montar(
+            grupos.TryGetValue(x.Chave, out var g) ? g.Select(Ata) : [],
+            ArquivoDoProjeto.Ler(raiz, x.Cliente, x.Projeto))))];
     }
 
     /// <summary>

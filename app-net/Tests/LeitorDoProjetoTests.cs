@@ -44,4 +44,28 @@ public sealed class LeitorDoProjetoTests : IDisposable
         Assert.Equal(2, abertas[ProjetoDeExemplo.R2]);        // o rateio e o item sem alvo
         Assert.False(abertas.ContainsKey(ProjetoDeExemplo.R3));
     }
+
+    [Fact]
+    public void OPainelContaOProjetoQueSoAsGravacoesConhecemEMostraOCadastradoSemReuniao()
+    {
+        // "Portal de Pedidos" foi renomeado para "Portal" no cadastro: as reuniões
+        // ficam no nome antigo, e as pendências delas não podem sumir do painel.
+        var atas = ProjetoDeExemplo.Atas();
+        Gravar(atas[0], "Acme Bebidas", "Portal de Pedidos");
+        Gravar(atas[1], "acme bebidas", "PORTAL DE PEDIDOS");
+        AcervoTests.Gravar(_raiz, "2026-10-22_09-00-00", "Outra", cliente: "Vivo", projeto: "URA", ata: "x");
+        var reunioes = new MeetingApp.Nucleo.Claude.Acervo(_raiz).Listar();
+
+        var lidos = LeitorDoProjeto.PorProjeto(_raiz, reunioes,
+            [("Acme Bebidas", "Portal"), ("Vivo", "ura"), ("Vivo", "Sem Reunião")]);
+
+        Assert.Equal([("Acme Bebidas", "Portal"), ("Vivo", "ura"), ("Vivo", "Sem Reunião"), ("acme bebidas", "PORTAL DE PEDIDOS")],
+                     lidos.Select(x => (x.Cliente, x.Projeto)));            // o cadastro manda no nome; fora dele, a mais recente
+        var antigo = lidos[3].Registro;
+        Assert.Equal(3, antigo.Itens.Count(i => i.Tipo == ItemDoProjeto.Pendencia && i.Estado == "aberta"));
+        Assert.Equal(ResumoDoProjeto.De(LeitorDoProjeto.Ler(_raiz, "Acme Bebidas", "Portal de Pedidos"), new DateOnly(2026, 12, 1)),
+                     ResumoDoProjeto.De(antigo, new DateOnly(2026, 12, 1)));
+        Assert.Empty(lidos[0].Registro.Itens);
+        Assert.Equal(new ResumoDoProjeto(0, 0, 0), ResumoDoProjeto.De(lidos[2].Registro, new DateOnly(2026, 12, 1)));
+    }
 }

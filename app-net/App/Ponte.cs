@@ -2087,10 +2087,17 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
     /// por causa dela.
     /// </summary>
     /// <remarks>
-    /// Uma busca só cobre os 7 dias (<c>DoIntervaloAsync</c>). Entram todos os
-    /// projetos do cadastro e também os que só aparecem como destino de um
-    /// evento: o cadastro é a única lista de projetos que o modelo tem, e uma
-    /// reunião marcada num projeto fora dele não pode sumir do painel.
+    /// Uma busca só cobre os 7 dias (<c>DoIntervaloAsync</c>). Entram os projetos
+    /// do cadastro, os que só as gravações conhecem (renomeado, apagado com as
+    /// reuniões ficando, posto pelo chip da reunião) e os que um evento aponta —
+    /// e estes saem das gravações, então já estão entre aqueles.
+    /// <para>
+    /// <b>O acervo é lido uma vez</b> (<see cref="MeetingApp.Nucleo.Claude.Acervo.Listar"/>):
+    /// as contagens de todos os projetos e o casamento da agenda correm sobre a
+    /// mesma lista em memória. Uma leitura por projeto e uma varredura por evento
+    /// custavam 268 s no acervo do dono, pelo WSL; uma leitura só, 17 s
+    /// (<see cref="MeetingApp.Nucleo.Projeto.LeitorDoProjeto.PorProjeto"/>).
+    /// </para>
     /// <para>
     /// A agenda tem orçamento próprio: as contagens são locais, e um Google
     /// pendurado (o <c>_http</c> espera 10 s) não pode segurar o painel. A
@@ -2116,19 +2123,21 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
             busca = agenda.DoIntervaloAsync(agora, agora.AddDays(7), orcamento.Token);
         }
 
-        var lidos = await Task.Run(() =>
+        var (reunioes, lidos) = await Task.Run(() =>
         {
-            var pares = new List<(string Cliente, string Projeto)>();
+            var lista = new MeetingApp.Nucleo.Claude.Acervo(pastaDasGravacoes).Listar();
+            var cadastrados = new List<(string Cliente, string Projeto)>();
             foreach (string c in _projetos.ListarClientes())
                 foreach (string pr in _projetos.ListarProjetos(c))
-                    pares.Add((c, pr));
-            return pares.Select(x => (x.Cliente, x.Projeto, Resumo: MeetingApp.Nucleo.Projeto.ResumoDoProjeto.De(
-                MeetingApp.Nucleo.Projeto.LeitorDoProjeto.Ler(pastaDasGravacoes, x.Cliente, x.Projeto), hoje))).ToList();
+                    cadastrados.Add((c, pr));
+            return (lista, MeetingApp.Nucleo.Projeto.LeitorDoProjeto.PorProjeto(pastaDasGravacoes, lista, cadastrados)
+                .Select(x => (x.Cliente, x.Projeto, Resumo: MeetingApp.Nucleo.Projeto.ResumoDoProjeto.De(x.Registro, hoje)))
+                .ToList());
         });
 
         string agendaStatus = "desconectada";
         Dictionary<(string, string), DateTimeOffset> proximas = [];
-        var extras = new Dictionary<(string, string), MeetingApp.Nucleo.Projeto.ProjetoDoEvento>();
+        var apontados = new Dictionary<(string, string), MeetingApp.Nucleo.Projeto.ProjetoDoEvento>();
         if (busca is not null)
         {
             try
@@ -2139,8 +2148,8 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                     agendaStatus = "ok";
                     var eventos = r.Eventos.Where(e => e.Inicio is not null)
                         .Select(e => new MeetingApp.Nucleo.Projeto.EventoParaOPainel(e.Id, e.Titulo, e.Inicio!.Value)).ToList();
-                    // Achar varre a pasta das gravações a cada chamada: uma vez por
-                    // (id, título) basta, e fora da thread da mensagem.
+                    // Sobre a lista já lida; o memo poupa a série da reunião achada,
+                    // que é a única leitura do disco do casamento.
                     proximas = await Task.Run(() =>
                     {
                         var memo = new Dictionary<(string, string), MeetingApp.Nucleo.Projeto.ProjetoDoEvento?>();
@@ -2148,8 +2157,8 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                         {
                             if (!memo.TryGetValue((e.Id, e.Titulo), out var achado))
                                 memo[(e.Id, e.Titulo)] = achado =
-                                    MeetingApp.Nucleo.Projeto.ProjetoDaAgenda.Achar(pastaDasGravacoes, e.Id, e.Titulo);
-                            if (achado is not null) extras[Chave(achado.Cliente, achado.Projeto)] = achado;
+                                    MeetingApp.Nucleo.Projeto.ProjetoDaAgenda.Achar(reunioes, e.Id, e.Titulo);
+                            if (achado is not null) apontados[Chave(achado.Cliente, achado.Projeto)] = achado;
                             return achado;
                         });
                     });
@@ -2182,13 +2191,12 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
             vistos.Add(chave);
             projetos.Add(Montar(c, pr, resumo, chave));
         }
-        // Os que só um evento aponta: leitura do disco também, e de novo fora da thread da mensagem.
-        foreach (var (chave, achado) in extras.Where(x => !vistos.Contains(x.Key)).ToList())
-        {
-            var resumo = await Task.Run(() => MeetingApp.Nucleo.Projeto.ResumoDoProjeto.De(
-                MeetingApp.Nucleo.Projeto.LeitorDoProjeto.Ler(pastaDasGravacoes, achado.Cliente, achado.Projeto), hoje));
-            projetos.Add(Montar(achado.Cliente, achado.Projeto, resumo, chave));
-        }
+        // O projeto que um evento aponta sai de uma gravação, e o PorProjeto já o
+        // trouxe; isto só guarda a promessa de que ele não some se um dia o
+        // casamento achar projeto por outro caminho. Em memória: não relê o acervo.
+        foreach (var (chave, achado) in apontados.Where(x => !vistos.Contains(x.Key)))
+            projetos.Add(Montar(achado.Cliente, achado.Projeto, MeetingApp.Nucleo.Projeto.ResumoDoProjeto.De(
+                MeetingApp.Nucleo.Projeto.LeitorDoProjeto.Ler(pastaDasGravacoes, reunioes, achado.Cliente, achado.Projeto), hoje), chave));
         return new Resposta { Id = id, Agenda = agendaStatus, Projetos = projetos };
     }
 
