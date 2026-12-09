@@ -50,6 +50,12 @@ internal sealed class GravadorDeTela : IDisposable
     /// <summary>A janela da reunião no último quadro; ver <see cref="FonteDaTela.Alvo"/>.</summary>
     public AlvoDoPrint? Alvo => _fonte.Alvo;
 
+    /// <summary>
+    /// A fonte procura a reunião (a janela dela, o Zoom, o automático), e não
+    /// é um monitor fixo: só então o <see cref="Alvo"/> responde pelo print.
+    /// </summary>
+    public bool DaReuniao => _fonte is not FonteDoMonitor;
+
     /// <summary>Por que o vídeo parou antes da hora, ou nulo.</summary>
     public string? Falha { get; private set; }
 

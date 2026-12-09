@@ -562,19 +562,22 @@ internal sealed class Gravador(Action<Action> naUi) : IDisposable
     /// A janela da reunião de onde o print sai, ou nulo — o monitor em foco.
     /// </summary>
     /// <remarks>
-    /// Com o vídeo da janela ligado, é a que ele grava (<c>_tela.Alvo</c> tem
-    /// precedência: é a mesma decisão). Sem ele, procura agora no navegador e no
-    /// Zoom, pelas mesmas regras do vídeo; com as duas abertas decide
-    /// <see cref="FonteAutomatica.EscolherParaOPrint"/>.
+    /// Com o vídeo de uma fonte de reunião ligado, é a janela que ele grava
+    /// (<c>_tela.Alvo</c> tem precedência: é a mesma decisão). Sem ele, ou com o
+    /// vídeo num monitor fixo — que não procura reunião nenhuma —, procura agora
+    /// no navegador e no Zoom, pelas mesmas regras do vídeo; com as duas abertas
+    /// decide <see cref="FonteAutomatica.EscolherParaOPrint"/>. Gravando, com ou
+    /// sem vídeo, o print procura a reunião (desenho da revisão, §5.3).
     /// </remarks>
     public AlvoDoPrint? AcharAlvoDoPrint()
     {
-        // Com vídeo, o print é a mesma decisão dele.
-        if (_tela is { } tela) return tela.Alvo;
+        // Com vídeo da reunião, o print é a mesma decisão dele.
+        if (_tela is { DaReuniao: true } tela) return tela.Alvo;
         if (!Estado.Gravando) return null;
         try
         {
-            // Sem vídeo ninguém olha a janela a cada quadro: procura agora, uma vez.
+            // Sem vídeo da reunião ninguém olha a janela a cada quadro: procura
+            // agora, uma vez.
             // Chamado da thread da UI, a mesma que escreve _abaDaReuniao.
             var aba = _abaDaReuniao;
             IntPtr hwnd = IntPtr.Zero;
