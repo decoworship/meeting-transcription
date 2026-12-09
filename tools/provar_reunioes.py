@@ -1349,10 +1349,32 @@ def prova_conferencia_conferida_abre_o_email(pagina) -> None:
     pagina.wait_for_function("() => window.__pedidos.some((q) => q.op === 'abrir-no-email')", timeout=5000)
     conferir(pagina.evaluate(ABA_ESCOLHIDA) == "ata", "o principal mostra a aba Ata e aciona o e-mail")
     conferir(pagina.is_visible("#painel-ata [data-acao='abrir-no-email']"), "que tem o seu 'Abrir no e-mail'")
-    conferir(pagina.locator(".conferencia-seq").count() == 0, "sem sequência: a ata conferida não se confere de novo")
+    conferir(pagina.locator(".conferencia-seq").count() == 0, "sem sequência: o principal da conferida abre o e-mail, e não a conferência")
     conferir(pagina.is_visible("#painel-ata .ata__texto"), "e com a ata para ler")
     pagina.wait_for_selector("#painel-ata .conferencia__email", timeout=5000)
     conferir(True, "e o aviso de colar o texto no e-mail")
+
+
+def prova_conferida_reve_os_itens(pagina) -> None:
+    # Achado da revisão do ramo: conferida, a aba perdia o caminho para corrigir
+    # um item antes de enviar — e o núcleo aceita corrigir numa conferida.
+    abrir_reuniao(pagina, "Ata conferida")
+    pagina.click(".barra [data-aba='ata']")
+    rever = "#painel-ata [data-acao='rever-itens']"
+    pagina.wait_for_selector(rever, timeout=5000)
+    conferir(pagina.text_content(rever) == "Rever os itens", "a ata conferida tem 'Rever os itens' na linha da ata")
+    pagina.click(rever)
+    pagina.wait_for_selector(".conferencia-seq", timeout=5000)
+    conferir(pagina.evaluate(CARTAO_ATUAL) == "fim", "que entra na sequência, no fim: tudo já foi visto")
+    pagina.click(".conferencia-seq__mapa >> text=O piloto segue em Campinas.")
+    esperar_cartao(pagina, "c1")
+    pagina.click(".conferencia-seq__palco >> text=Corrigir")
+    campo = ".conferencia-seq__palco .conferencia__editor textarea"
+    pagina.wait_for_selector(campo, timeout=5000)
+    pagina.fill(campo, "O piloto segue em Campinas e Sorocaba.")
+    pagina.click(".conferencia-seq__palco .conferencia__editor >> text=Salvar")
+    pagina.wait_for_function("() => window.__pedidos.some((q) => q.op === 'conferencia')", timeout=5000)
+    conferir(mudancas(pagina) == [["corrigir", "c1"]], f"e salvar pede 'conferencia' com 'corrigir' ({mudancas(pagina)})")
 
 
 def prova_principal_nao_refaz_ata_de_fora(pagina) -> None:
@@ -1391,6 +1413,8 @@ prova_conferencia_geracao_no_meio.janela = (945, 610)
 prova_conferencia_tudo_visto_abre_no_fim.extras = True
 prova_conferencia_tudo_visto_abre_no_fim.janela = (945, 610)
 prova_conferencia_conferida_abre_o_email.janela = (945, 610)
+prova_conferida_reve_os_itens.extras = True
+prova_conferida_reve_os_itens.janela = (945, 610)
 
 
 # Uma reunião de verdade tem centenas de trechos: é nela que se perde o lugar.
@@ -2297,7 +2321,7 @@ def prova_meta_conta_itens_na_ata(pagina) -> None:
 
 
 PROVAS = [prova_reuniao_cabe_em_945, prova_proximo_passo_na_reuniao, prova_conferencia_em_sequencia,
-          prova_conferencia_conferida_abre_o_email, prova_conferencia_geracao_no_meio,
+          prova_conferencia_conferida_abre_o_email, prova_conferida_reve_os_itens, prova_conferencia_geracao_no_meio,
           prova_conferencia_tudo_visto_abre_no_fim, prova_principal_nao_refaz_ata_de_fora, prova_selo_das_notas, prova_projeto_volta_pela_barra, prova_grupos, prova_busca, prova_filtros, prova_filtro_de_data, prova_calendario, prova_calendario_cabe_na_janela,
           prova_calendario_atravessa_o_mes, prova_calendario_sobrevive_a_tarefa,
           prova_sem_resultado, prova_criterios_sobrevivem,

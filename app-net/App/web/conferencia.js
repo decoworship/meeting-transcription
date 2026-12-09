@@ -2,7 +2,7 @@
 //
 // Dois modos. **Na aba**, a ata para ler, com em cima o estado e o próximo
 // passo: "Conferir a ata" enquanto é rascunho, "Abrir no e-mail" depois de
-// conferida. **Na sequência** (prancha 3B, docs/superpowers/specs/
+// conferida (e "Rever os itens", que volta à sequência para corrigir). **Na sequência** (prancha 3B, docs/superpowers/specs/
 // 2026-12-08-revisao-ui-design.md §5.4), um item por vez: o cartão com a fala
 // de onde saiu, tocando sozinha, Aprovar (Enter), Corrigir (C), Tirar (T), e o
 // mapa ao lado. No fim, os itens do projeto que a ata não citou e "Concluir e
@@ -164,6 +164,12 @@ export function montarConferencia(corpo, g, resposta,
       abrir.dataset.acao = "abrir-no-email";
       linha.append(abrir, botao("Marcar como enviada", "aa-btn-secundario", () => mudar(
         emailAberto ? { acao: "enviada", modo: "mailto", para: emailAberto.para } : { acao: "enviada" })));
+      // Conferida ainda se corrige antes de enviar: o núcleo aceita corrigir,
+      // tirar e repor numa conferida. Com tudo visto, a sequência abre no fim,
+      // e "Concluir e abrir no e-mail" conclui de novo.
+      const rever = botao("Rever os itens", "aa-btn-secundario", () => entrar());
+      rever.dataset.acao = "rever-itens";
+      linha.appendChild(rever);
     }
     raiz.appendChild(linha);
     if (c.estado === "conferida" && emailAberto) raiz.appendChild(avisoDoEmail());
