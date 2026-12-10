@@ -886,7 +886,10 @@ export function linhaDaReuniao(g, { aoClicar, aoTeclar = null, tabIndex = 0, abr
   b.dataset.gravacao = g.caminho;
   b.tabIndex = tabIndex;
   preencherLinha(b, g, semVinculo);
-  b.setAttribute("aria-pressed", "false");
+  // aria-pressed é estado de escolha: só a lista, que tem uma linha escolhida
+  // (marcarEscolhida), o tem. Onde a linha só abre a reunião, ele anunciaria um
+  // botão de alternar que não alterna nada.
+  if (!abreNoClique) b.setAttribute("aria-pressed", "false");
   b.addEventListener("click", aoClicar);
   // Quem já abre no clique não precisa do duplo clique: ele abriria a reunião
   // mais duas vezes (clique, clique, duplo clique).

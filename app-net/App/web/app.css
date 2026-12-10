@@ -3301,9 +3301,11 @@ textarea.modelos-ata__texto {
   padding-top: var(--espaco-5);
 }
 .projetos { display: grid; gap: var(--espaco-3); }
+/* Sem border-radius: com border-collapse o raio é ignorado (o canto sai reto de
+ * qualquer jeito), e a regra só prometia o que a tabela não faz. */
 .projetos__tabela {
   width: 100%; border-collapse: collapse; font-size: var(--texto-pequeno);
-  background: var(--cor-superficie); border: 1px solid var(--cor-borda); border-radius: var(--raio-medio);
+  background: var(--cor-superficie); border: 1px solid var(--cor-borda);
 }
 .projetos__tabela th {
   text-align: left; vertical-align: bottom; padding: var(--espaco-2) var(--espaco-3);

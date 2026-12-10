@@ -728,6 +728,10 @@ export async function telaDoProjeto(cliente, projeto, { cabecalho, tela, voltarA
   // resposta não pinta a barra nem a tela de quem está lá agora.
   function barra() {
     if (!ativa()) return;
+    // A barra é refeita a cada desenho, e o botão que se acabou de clicar some
+    // com ela: quem o tinha em foco (o "Preparar o briefing", que redesenha ao
+    // terminar) o recebe de volta no botão novo.
+    const focoNoPreparar = document.activeElement?.dataset?.acao === "preparar-briefing";
     cabecalho(`${cliente} › ${projeto}`, subtitulo(), voltarDaBarra);
     const lista = el("div", "reuniao-aberta__abas");
     lista.setAttribute("role", "tablist");
@@ -761,6 +765,7 @@ export async function telaDoProjeto(cliente, projeto, { cabecalho, tela, voltarA
     preparar.title = "O texto para mandar antes da reunião. Escolha a série no filtro da Visão geral para o briefing dela.";
     preparar.dataset.acao = "preparar-briefing";
     acoesDaBarra(preparar);
+    if (focoNoPreparar) preparar.focus();
   }
 
   function desenhar() {

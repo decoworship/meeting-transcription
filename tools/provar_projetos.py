@@ -237,10 +237,18 @@ def prova_clicar_abre_o_projeto(pagina) -> None:
 
 
 def prova_teclado_abre_o_projeto(pagina) -> None:
+    esperado = pagina.evaluate("""() => {
+      const l = document.querySelector('.projetos__linha');
+      return { projeto: l.querySelector('.projetos__abrir').firstChild.textContent.trim(),
+               cliente: l.querySelector('.projetos__cliente').textContent.trim() };
+    }""")
+    pagina.evaluate("() => { window.__pedidos.length = 0; }")
     pagina.focus(".projetos__linha .projetos__abrir")
     pagina.keyboard.press("Enter")
     pagina.wait_for_selector(".projeto", timeout=5000)
-    conferir(True, "o nome da linha é um botão: Enter abre o projeto")
+    pedidos = pagina.evaluate("() => window.__pedidos.filter((q) => q.op === 'projeto')")
+    conferir(any(q.get("cliente") == esperado["cliente"] and q.get("projeto") == esperado["projeto"] for q in pedidos),
+             f"o nome da linha é um botão: Enter abre o projeto dela ({esperado}, pedido {pedidos[:1]})")
 
 
 def prova_sem_agenda(pagina) -> None:
@@ -323,6 +331,8 @@ def prova_reunioes_do_projeto(pagina) -> None:
     conferir(titulos == ["Revisão do modelo", "Desenho do lake", "Kickoff"],
              f"as reuniões do projeto, a mais recente em cima ({titulos})")
     conferir(pagina.locator(".projeto .reuniao-linha").count() == 3, "só as reuniões deste projeto")
+    conferir(pagina.locator(".projeto .reuniao-linha[aria-pressed]").count() == 0,
+             "e as linhas não têm aria-pressed: aqui clicar abre, e não escolhe")
     conferir(pagina.locator(".projeto .reuniao-linha .reuniao-linha__hora").count() == 3
              and pagina.locator(".projeto .reuniao-linha [data-estado]").count() == 3,
              "com o desenho da lista de Reuniões: hora, título e etiqueta de estado")
@@ -409,6 +419,8 @@ def prova_preparar_o_briefing(pagina) -> None:
              f"pede o briefing do projeto ({pedido})")
     conferir(aba_selecionada(pagina) == "geral", "e leva à Visão geral, onde o texto aparece")
     conferir(pagina.locator(".projeto >> text=Preparar o briefing").count() == 0, "a página não tem um segundo botão igual")
+    conferir(pagina.evaluate("() => document.activeElement?.dataset?.acao") == "preparar-briefing",
+             "e o foco continua no botão, mesmo com a barra refeita")
 
 
 def prova_conferir_agora(pagina) -> None:
