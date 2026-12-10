@@ -25,6 +25,13 @@
     <ProjectReference Include="..\Gravacao\MeetingRecorder.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- JuncaoDeProjetos.SomarArquivoDoProjeto é interno, mas apaga o arquivo da
+         origem no fim: a guarda do mesmo arquivo dos dois lados só se prova
+         chamando-o direto, porque a Juntar recusa antes o mesmo projeto. -->
+    <InternalsVisibleTo Include="MeetingApp.Tests" />
+  </ItemGroup>
+
 
   <!-- ── O token do HuggingFace saiu daqui na Fase 4 ────────────────────────
 

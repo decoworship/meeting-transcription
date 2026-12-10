@@ -147,6 +147,10 @@ ESTADO = r"""
         if (clientes[q.nome]) return { erro: "já existe um cliente com esse nome" };
         clientes[q.nome] = clientes[q.cliente]; delete clientes[q.cliente]; return { clientes };
       case "apagar-cliente": delete clientes[q.cliente]; return { clientes };
+      // Como o núcleo: as reuniões mudam de projeto, e a resposta diz quantas.
+      case "juntar-projetos":
+        clientes[q.cliente] = clientes[q.cliente].filter((p) => p !== q.projeto);
+        return { clientes, texto: "2 reuniões mudaram de projeto." };
       default: return null;
     }
   };
@@ -434,6 +438,46 @@ def prova_juntar_pelo_menu(pagina) -> None:
     pagina.keyboard.press("Escape")
     pagina.wait_for_timeout(100)
     conferir(pedidos(pagina, "juntar-projetos") == [], "e cancelar não junta nada")
+
+
+def prova_juntar_diz_quantas_foram(pagina) -> None:
+    escolher_cliente(pagina, "Vivo")
+    abrir_menu(pagina, "URA")
+    item_do_menu(pagina, "Juntar com outro projeto…")
+    pagina.wait_for_selector("dialog[open] select", timeout=3000)
+    pagina.click("dialog[open] .aa-btn-primario")            # o destino sugerido
+    pagina.wait_for_selector("dialog[open] input", timeout=3000)
+    pagina.click("dialog[open] .aa-btn-primario")            # o tipo sugerido
+    pagina.wait_for_selector("dialog[open] >> text=As atas não mudam", timeout=3000)
+    pagina.click("dialog[open] .aa-btn-primario")            # confirmar
+    pagina.wait_for_function("() => !document.querySelector('.clientes__projeto .clientes__nome')"
+                             "|| ![...document.querySelectorAll('.clientes__projeto .clientes__nome')].some((e) => e.textContent === 'URA')",
+                             timeout=3000)
+    conferir(len(pedidos(pagina, "juntar-projetos")) == 1, "juntar pede juntar-projetos")
+    recado = pagina.inner_text(".ajustes__estado")
+    conferir(recado == "2 reuniões mudaram de projeto.",
+             f"e a tela diz quantas reuniões mudaram, como o renomear ({recado!r})")
+
+
+def prova_renomear_com_arquivo_preso(pagina) -> None:
+    # O núcleo deixa o cadastro no nome antigo e diz para tentar de novo; a tela
+    # mostra a frase e recarrega, porque parte das reuniões já mudou de nome.
+    pagina.evaluate("""() => { const c = window.__responder;
+      window.__responder = (q) => q.op === 'renomear-projeto'
+        ? { erro: 'Algumas reuniões não puderam ser religadas (um arquivo estava em uso). Tente renomear de novo.' }
+        : c(q); }""")
+    escolher_cliente(pagina, "Vivo")
+    lidas = len(pedidos(pagina, "clientes"))
+    abrir_menu(pagina, "URA")
+    item_do_menu(pagina, "Renomear…")
+    pagina.fill("dialog[open] input", "URA nova")
+    pagina.keyboard.press("Enter")
+    pagina.wait_for_selector("dialog[open] >> text=Tente renomear de novo", timeout=3000)
+    conferir(True, "um arquivo preso aparece como a frase do núcleo, em português, dizendo o que fazer")
+    pagina.click("dialog[open] button")
+    pagina.wait_for_function(f"() => window.__pedidos.filter((q) => q.op === 'clientes').length > {lidas}", timeout=3000)
+    conferir(True, "e fechar o aviso recarrega a tela, que relê o cadastro")
+    conferir("URA" in textos(pagina, ".clientes__projeto .clientes__nome"), "com o projeto ainda no nome antigo")
 
 
 def prova_lado_a_lado(pagina) -> None:
@@ -735,7 +779,8 @@ prova_vozes_lado_a_lado_em_945.janela = (945, 610)
 
 PROVAS = [prova_mestre, prova_projeto_na_lista, prova_sem_parametros_em_ajustes,
           prova_parametros_na_pagina_do_projeto, prova_lado_a_lado, prova_juntar_pelo_menu, prova_busca, prova_gravar, prova_criar,
-          prova_renomear_e_apagar, prova_renomear_cliente_sem_reuniao, prova_limpar, prova_renomear_para_nome_existente,
+          prova_renomear_e_apagar, prova_renomear_cliente_sem_reuniao, prova_renomear_com_arquivo_preso,
+          prova_juntar_diz_quantas_foram, prova_limpar, prova_renomear_para_nome_existente,
           prova_cliente_existente, prova_acabamento, prova_sem_rolagem_lateral_em_945, prova_estreita,
           prova_vozes_mestre, prova_vozes_fila, prova_vozes_tocar, prova_vozes_respostas,
           prova_vozes_sugestao, prova_vozes_juntar_sugerido, prova_vozes_perfil, prova_vozes_renomear,

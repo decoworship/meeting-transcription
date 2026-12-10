@@ -52,13 +52,20 @@ function botao(rotulo, classe, aoClicar) {
   return b;
 }
 
-/** Roda a op e recarrega; se falhar, diz por quê e não recarrega. */
-async function executar(titulo, op, recarregar, aoDarCerto = () => {}) {
+/**
+ * Roda a op e recarrega; se falhar, diz por quê e não recarrega.
+ *
+ * @param opcoes.recarregarNoErro recarrega também depois do erro. É o caso de
+ *   renomear: um arquivo preso no meio deixa parte das reuniões já no nome
+ *   novo, e a tela sem recarregar mostraria as contagens de antes.
+ */
+async function executar(titulo, op, recarregar, aoDarCerto = () => {}, { recarregarNoErro = false } = {}) {
   let r;
   try {
     r = await op();
   } catch (e) {
     await avisar(e.message, { titulo });
+    if (recarregarNoErro) recarregar();
     return;
   }
   aoDarCerto(r);
@@ -193,7 +200,8 @@ function detalheDoCliente(cliente, projetos, ctx) {
       if (existente) { await jaExiste("o cliente", existente); return; }
       executar("Não deu para renomear",
                () => pedir("renomear-cliente", { cliente, nome: para }), recarregar,
-               (r) => { escolha.cliente = para; escolha.recado = r?.texto ?? null; });
+               (r) => { escolha.cliente = para; escolha.recado = r?.texto ?? null; },
+               { recarregarNoErro: true });
     });
     const apagar = botao("Apagar cliente", "aa-btn-texto clientes__perigo", async () => {
       fechar();
@@ -276,7 +284,7 @@ function linhaDeProjeto(cliente, projeto, ctx) {
       if (existente) { await jaExiste("o projeto", existente); return; }
       executar("Não deu para renomear",
                () => pedir("renomear-projeto", { cliente, projeto, nome: para }), recarregar,
-               (r) => { escolha.recado = r?.texto ?? null; });
+               (r) => { escolha.recado = r?.texto ?? null; }, { recarregarNoErro: true });
     } },
     // Para desfazer os projetos que eram tipos de reunião disfarçados
     // ("Faturamento B2B semanal"): as reuniões vão para o outro, com o tipo.
@@ -308,7 +316,7 @@ function linhaDeProjeto(cliente, projeto, ctx) {
       escolha.cliente = destinoCliente;
       executar("Não deu para juntar", () => pedir("juntar-projetos", {
         cliente, projeto, destino_cliente: destinoCliente, destino_projeto: destinoProjeto, tipo_de_reuniao: tipoDeReuniao,
-      }), recarregar);
+      }), recarregar, (r) => { escolha.recado = r?.texto ?? null; });
     } },
     "-",
     { rotulo: "Apagar projeto…", perigo: true, acao: async () => {

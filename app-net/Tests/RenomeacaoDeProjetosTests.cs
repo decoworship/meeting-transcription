@@ -177,6 +177,16 @@ public sealed class RenomeacaoDeProjetosTests : IDisposable
             RenomeacaoDeProjetos.RenomearCliente(_raiz, cadastro, "Vivo", "Algar"));
         Assert.Throws<InvalidOperationException>(() =>
             RenomeacaoDeProjetos.RenomearProjeto(_raiz, cadastro, "Vivo", "Fantasma", "Outro"));
+        // As recusas que eram só do cadastro: ele agora é escrito por último, e
+        // elas têm de vir antes do disco.
+        Assert.Throws<InvalidOperationException>(() =>
+            RenomeacaoDeProjetos.RenomearProjeto(_raiz, cadastro, "Vivo", "Sherlock", "   "));
+        Assert.Throws<InvalidOperationException>(() =>
+            RenomeacaoDeProjetos.RenomearProjeto(_raiz, cadastro, "Vivo", "Sherlock", "Sherlock"));
+        Assert.Throws<InvalidOperationException>(() =>
+            RenomeacaoDeProjetos.RenomearCliente(_raiz, cadastro, "Vivo", ""));
+        Assert.Throws<InvalidOperationException>(() =>
+            RenomeacaoDeProjetos.RenomearCliente(_raiz, cadastro, "Fantasma", "Outro"));
 
         Assert.Equal(antes, Fotografia());
         Assert.Equal(("Vivo", "Sherlock", null), Vinculo(a));
@@ -219,6 +229,112 @@ public sealed class RenomeacaoDeProjetosTests : IDisposable
         Assert.Equal("Fica", ArquivoDoProjeto.Ler(_raiz, "Vivo", "Pônte").Itens.Single().Texto);
         Assert.Single(Directory.EnumerateFiles(Path.Combine(_raiz, ArquivoDoProjeto.Pasta)));
         Assert.Equal(["Pônte"], cadastro.ListarProjetos("Vivo"));
+    }
+
+    [Fact]
+    public void ArquivoPresoNoMeioDeixaOCadastroNoNomeAntigoERenomearDeNovoTermina()
+    {
+        var cadastro = Cadastro(("Vivo", "Sherlock"));
+        string[] pastas =
+        [
+            AcervoTests.Gravar(_raiz, "2026-10-14_10-00-00", "A", cliente: "Vivo", projeto: "Sherlock"),
+            AcervoTests.Gravar(_raiz, "2026-10-15_10-00-00", "B", cliente: "Vivo", projeto: "Sherlock"),
+            AcervoTests.Gravar(_raiz, "2026-10-16_10-00-00", "C", cliente: "Vivo", projeto: "Sherlock"),
+        ];
+        var arquivo = ArquivoDoProjeto.Ler(_raiz, "Vivo", "Sherlock");
+        arquivo.Itens.Add(new() { Id = "m1", Tipo = "pendente", Texto = "Fica um só", Lado = "nosso", CriadoEm = "2026-10-01T09:00:00-03:00" });
+        arquivo.Salvar(_raiz);
+        // O do meio preso, como o OneDrive o deixa enquanto sincroniza.
+        string preso = Path.Combine(pastas[1], DadosDaReuniao.NomeDoArquivo);
+        File.SetAttributes(preso, FileAttributes.ReadOnly);
+
+        var e = Assert.Throws<InvalidOperationException>(() =>
+            RenomeacaoDeProjetos.RenomearProjeto(_raiz, cadastro, "Vivo", "Sherlock", "Sherlock B2B"));
+
+        Assert.Equal(RenomeacaoDeProjetos.ArquivoEmUso, e.Message);
+        Assert.Equal(["Sherlock"], cadastro.ListarProjetos("Vivo"));      // dá para tentar de novo
+        Assert.Equal("Sherlock", DadosDaReuniao.Ler(pastas[1]).Projeto);
+
+        File.SetAttributes(preso, FileAttributes.Normal);
+        RenomeacaoDeProjetos.RenomearProjeto(_raiz, cadastro, "Vivo", "Sherlock", "Sherlock B2B");
+
+        Assert.All(pastas, p => Assert.Equal(("Vivo", "Sherlock B2B", null), Vinculo(p)));
+        Assert.Equal(["Sherlock B2B"], cadastro.ListarProjetos("Vivo"));
+        Assert.Equal(["Fica um só"], ArquivoDoProjeto.Ler(_raiz, "Vivo", "Sherlock B2B").Itens.Select(i => i.Texto));
+        Assert.False(File.Exists(ArquivoDoProjeto.Caminho(_raiz, "Vivo", "Sherlock")));
+    }
+
+    [Fact]
+    public void TrocarSoACaixaDoClienteFunciona()
+    {
+        var cadastro = Cadastro(("Vivo", "Sherlock"));
+        string a = AcervoTests.Gravar(_raiz, "2026-10-14_10-00-00", "A", cliente: "Vivo", projeto: "Sherlock");
+        var arquivo = ArquivoDoProjeto.Ler(_raiz, "Vivo", "Sherlock");
+        arquivo.Itens.Add(new() { Id = "m1", Tipo = "pendente", Texto = "Fica", Lado = "nosso", CriadoEm = "2026-10-01T09:00:00-03:00" });
+        arquivo.Salvar(_raiz);
+
+        Assert.Equal(1, RenomeacaoDeProjetos.RenomearCliente(_raiz, cadastro, "Vivo", "vivo"));
+
+        Assert.Equal(("vivo", "Sherlock", null), Vinculo(a));
+        var levado = ArquivoDoProjeto.Ler(_raiz, "vivo", "Sherlock");
+        Assert.Equal(("vivo", "Fica"), (levado.Cliente, levado.Itens.Single().Texto));
+        Assert.Single(Directory.EnumerateFiles(Path.Combine(_raiz, ArquivoDoProjeto.Pasta)));
+        Assert.Equal(["vivo"], cadastro.ListarClientes());
+    }
+
+    [Fact]
+    public void ArquivoAntigoIlegivelComONomeNovoJaOcupadoFicaDeLadoEmVezDeApagado()
+    {
+        var cadastro = Cadastro(("Vivo", "Sherlock"));
+        var orfao = ArquivoDoProjeto.Ler(_raiz, "Vivo", "B2B");
+        orfao.Itens.Add(new() { Id = "m1", Tipo = "pendente", Texto = "Do B2B apagado", Lado = "nosso", CriadoEm = "2026-09-01T09:00:00-03:00" });
+        orfao.Salvar(_raiz);
+        string velho = ArquivoDoProjeto.Caminho(_raiz, "Vivo", "Sherlock");
+        File.WriteAllText(velho, "{ \"versao\": 9, quebrado");
+
+        RenomeacaoDeProjetos.RenomearProjeto(_raiz, cadastro, "Vivo", "Sherlock", "B2B");
+
+        Assert.False(File.Exists(velho));
+        string deLado = Assert.Single(Directory.EnumerateFiles(Path.Combine(_raiz, ArquivoDoProjeto.Pasta), Path.GetFileNameWithoutExtension(velho) + ".nao-lido-*.json"));
+        Assert.Equal("{ \"versao\": 9, quebrado", File.ReadAllText(deLado));
+        Assert.Equal(["Do B2B apagado"], ArquivoDoProjeto.Ler(_raiz, "Vivo", "B2B").Itens.Select(i => i.Texto));
+    }
+
+    [Fact]
+    public void SomarUmArquivoNeleMesmoNaoMexeEmNada()
+    {
+        // "Pónte" e "Ponte" dão o mesmo caminho: a chave é minúscula e sem acento.
+        var arquivo = ArquivoDoProjeto.Ler(_raiz, "Vivo", "Ponte");
+        arquivo.Itens.Add(new() { Id = "m1", Tipo = "pendente", Texto = "Fica", Lado = "nosso", CriadoEm = "2026-10-01T09:00:00-03:00" });
+        arquivo.Salvar(_raiz);
+        string antes = File.ReadAllText(ArquivoDoProjeto.Caminho(_raiz, "Vivo", "Ponte"));
+
+        JuncaoDeProjetos.SomarArquivoDoProjeto(_raiz, ("Vivo", "Pónte"), ("Vivo", "Ponte"));
+
+        Assert.Equal(antes, File.ReadAllText(ArquivoDoProjeto.Caminho(_raiz, "Vivo", "Ponte")));
+    }
+
+    [Fact]
+    public void SomarDeNovoDepoisDeUmApagarQueFalhouNaoDuplicaOsItens()
+    {
+        // O destino já foi gravado com os itens da origem, e o apagar da origem
+        // não aconteceu: repetir não pode pô-los de novo.
+        var item = new ItemManual { Id = "m1", Tipo = "pendente", Texto = "Um só", Lado = "nosso", CriadoEm = "2026-10-01T09:00:00-03:00" };
+        var origem = ArquivoDoProjeto.Ler(_raiz, "Vivo", "Sherlock");
+        origem.Itens.Add(item);
+        origem.Acontecimentos.Add(new() { Em = "2026-10-02T09:00:00-03:00", Reuniao = "", Item = "m1", Tipo = "nota", Texto = "uma nota" });
+        origem.Salvar(_raiz);
+        var destino = ArquivoDoProjeto.Ler(_raiz, "Vivo", "B2B");
+        destino.Itens.Add(new ItemManual { Id = "m4", Tipo = "pendente", Texto = "Um só", Lado = "nosso", CriadoEm = "2026-10-01T09:00:00-03:00" });
+        destino.Acontecimentos.Add(new() { Em = "2026-10-02T09:00:00-03:00", Reuniao = "", Item = "m4", Tipo = "nota", Texto = "uma nota" });
+        destino.Salvar(_raiz);
+
+        JuncaoDeProjetos.SomarArquivoDoProjeto(_raiz, ("Vivo", "Sherlock"), ("Vivo", "B2B"));
+
+        var junto = ArquivoDoProjeto.Ler(_raiz, "Vivo", "B2B");
+        Assert.Equal(["m4"], junto.Itens.Select(i => i.Id));
+        Assert.Single(junto.Acontecimentos);
+        Assert.False(File.Exists(ArquivoDoProjeto.Caminho(_raiz, "Vivo", "Sherlock")));
     }
 
     /// <summary>Cada arquivo do acervo e o que ele tem — para conferir que nada mudou.</summary>

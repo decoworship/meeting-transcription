@@ -175,7 +175,11 @@ Origem: revisão final do plano 4a (`superpowers/plans/2026-09-25-ui-04a-cliente
 reuniões"): `RenomeacaoDeProjetos` leva, junto com o cadastro, o
 `reuniao.json` de cada reunião, o arquivo do projeto em `_projetos/` e a
 proposta do Claude — e a tela diz quantas reuniões foram. Recusado o nome,
-nada no disco muda; a transcrição e a ata não são reescritas.
+nada no disco muda; a transcrição e a ata não são reescritas. O cadastro é
+escrito por último: um arquivo preso no meio deixa o nome antigo, e renomear
+de novo termina o serviço. A "lista delas na confirmação" do gatilho virou um
+aviso fixo no pedido do nome ("as reuniões já feitas vão junto") e a contagem
+depois de feito.
 
 ---
 

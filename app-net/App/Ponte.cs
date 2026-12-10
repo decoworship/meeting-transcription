@@ -1511,11 +1511,17 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                 // arquivo do projeto e a proposta do Claude. Recusado — nome em uso,
                 // alvo sumido —, a exceção diz por quê e nada no disco mudou; não
                 // responder "ok" com nada feito é o que impede a tela de ir para o
-                // outro (revisão final do 4a).
+                // outro (revisão final do 4a). Um arquivo preso no meio vira a frase
+                // RenomeacaoDeProjetos.ArquivoEmUso, e o cadastro fica no nome antigo
+                // para a pessoa tentar de novo.
                 case "renomear-cliente":
                 {
                     int movidas = MeetingApp.Nucleo.Projeto.RenomeacaoDeProjetos.RenomearCliente(
                         pastaDasGravacoes, _projetos, p.Cliente ?? "", p.Nome ?? "");
+                    // O painel compartilhado de cada projeto passa a sair com o nome novo.
+                    string novoCliente = (p.Nome ?? "").Trim();
+                    foreach (string projeto in _projetos.ListarProjetos(novoCliente))
+                        AtualizarOPainel(novoCliente, projeto);
                     Responder(new Resposta { Id = p.Id, Clientes = MapaDeClientes(), Texto = ReunioesQueForamJunto(movidas) });
                     break;
                 }
@@ -1524,6 +1530,7 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                 {
                     int movidas = MeetingApp.Nucleo.Projeto.RenomeacaoDeProjetos.RenomearProjeto(
                         pastaDasGravacoes, _projetos, p.Cliente ?? "", p.Projeto ?? "", p.Nome ?? "");
+                    AtualizarOPainel(p.Cliente, (p.Nome ?? "").Trim());
                     Responder(new Resposta { Id = p.Id, Clientes = MapaDeClientes(), Texto = ReunioesQueForamJunto(movidas) });
                     break;
                 }

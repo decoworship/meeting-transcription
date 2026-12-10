@@ -92,20 +92,35 @@ public sealed class ArquivoDoProjeto
     }
 
     /// <summary>O arquivo do projeto, ou um vazio se não existe ou é ilegível. Nunca lança.</summary>
-    public static ArquivoDoProjeto Ler(string raiz, string cliente, string projeto)
+    public static ArquivoDoProjeto Ler(string raiz, string cliente, string projeto) =>
+        TentarLer(Caminho(raiz, cliente, projeto), out var lido) && lido is not null
+            ? lido
+            : new ArquivoDoProjeto { Cliente = cliente?.Trim() ?? "", Projeto = projeto?.Trim() ?? "" };
+
+    /// <summary>
+    /// Falso só quando o arquivo existe e não se consegue lê-lo — corrompido, ou
+    /// de uma versão mais nova. Não existir é verdadeiro, com <paramref name="lido"/> nulo.
+    /// </summary>
+    /// <remarks>
+    /// O <see cref="Ler"/> trata os dois casos como "vazio", que é o certo para
+    /// mostrar; quem vai <b>apagar</b> o arquivo depois de ler precisa saber a
+    /// diferença, senão apaga bytes que não leu (<see cref="JuncaoDeProjetos"/>).
+    /// </remarks>
+    internal static bool TentarLer(string caminho, out ArquivoDoProjeto? lido)
     {
+        lido = null;
         try
         {
-            string caminho = Caminho(raiz, cliente, projeto);
-            if (File.Exists(caminho)
-                && JsonSerializer.Deserialize(File.ReadAllText(caminho), ProjetoJson.Default.ArquivoDoProjeto) is { Versao: <= 1 } lido)
-                return lido;
+            if (!File.Exists(caminho)) return true;
+            // Ilegível é como não existir para quem mostra: o que veio das atas continua lá.
+            lido = JsonSerializer.Deserialize(File.ReadAllText(caminho), ProjetoJson.Default.ArquivoDoProjeto) is { Versao: <= 1 } a
+                ? a : null;
+            return lido is not null;
         }
         catch (Exception)
         {
-            // Ilegível é como não existir: o que veio das atas continua lá.
+            return false;
         }
-        return new ArquivoDoProjeto { Cliente = cliente?.Trim() ?? "", Projeto = projeto?.Trim() ?? "" };
     }
 
     /// <summary>Escreve num <c>.tmp</c> e troca; cria a pasta.</summary>

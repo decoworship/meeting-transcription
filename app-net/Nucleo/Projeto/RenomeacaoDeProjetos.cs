@@ -17,10 +17,13 @@ namespace MeetingApp.Nucleo.Projeto;
 /// vocabulário para elas.
 /// </para>
 /// <para>
-/// <b>A ordem é a segurança.</b> Primeiro o que pode recusar — o nome em uso,
-/// o alvo que sumiu —, e o cadastro, que é a última palavra sobre isso; só
-/// depois de ele aceitar é que o disco muda. Recusado, nenhum arquivo foi
-/// tocado.
+/// <b>A ordem é a segurança.</b> Primeiro tudo o que o cadastro recusaria — o
+/// nome vazio ou igual, o nome em uso, o alvo que sumiu —, sem tocar em nada;
+/// depois o disco; e o cadastro por último. Assim um arquivo preso no meio do
+/// disco deixa o cadastro com o nome antigo, e a mesma renomeação, repetida,
+/// termina o serviço. Com o cadastro primeiro, o nome antigo já não existia na
+/// segunda tentativa, e as reuniões que faltaram ficavam num projeto sem
+/// caminho de volta (revisão, 10/12/2026).
 /// </para>
 /// <para>
 /// <b>O que não muda:</b> a transcrição e a ata. A transcrição guarda o
@@ -37,50 +40,99 @@ namespace MeetingApp.Nucleo.Projeto;
 /// </remarks>
 public static class RenomeacaoDeProjetos
 {
+    /// <summary>O que a tela mostra quando um arquivo não deixou terminar.</summary>
+    public const string ArquivoEmUso =
+        "Algumas reuniões não puderam ser religadas (um arquivo estava em uso). Tente renomear de novo.";
+
     /// <returns>Quantas reuniões foram junto para o nome novo.</returns>
-    /// <exception cref="InvalidOperationException">O nome está em uso, ou o projeto não existe mais. Nada mudou.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// O nome está em uso, ou o projeto não existe mais — e nada mudou. Ou um
+    /// arquivo estava em uso (<see cref="ArquivoEmUso"/>): o cadastro ainda tem o
+    /// nome antigo, e renomear de novo termina o que faltou.
+    /// </exception>
     public static int RenomearProjeto(string raiz, Projetos cadastro, string cliente, string de, string para)
     {
         para = para?.Trim() ?? "";
         var projetos = cadastro.ListarProjetos(cliente);
         if (!projetos.Contains(de))
             throw new InvalidOperationException("não deu para renomear: o projeto não existe mais");
-        RecusarXara(projetos, de, para, "projeto");
+        RecusarNome(projetos, de, para, "projeto");
+
+        int movidas = NoDisco(() =>
+        {
+            var reunioes = ReunioesOnde(raiz, v => Chave(v.Cliente) == Chave(cliente) && Chave(v.Projeto) == Chave(de));
+            LevarArquivos(raiz, (cliente, de), (cliente, para));
+            foreach (var (pasta, v) in reunioes)
+                new DadosDaReuniao { Cliente = cliente, Projeto = para, Tipo = v.Tipo }.Salvar(pasta);
+            return reunioes.Count;
+        });
+        // Por último: enquanto o cadastro tiver o nome antigo, renomear de novo
+        // é possível, e é o que conserta um disco que parou no meio.
         if (!cadastro.RenomearProjeto(cliente, de, para))
             throw new InvalidOperationException("não deu para renomear: já existe um projeto com esse nome, ou o projeto não existe mais");
-
-        var reunioes = ReunioesOnde(raiz, v => Chave(v.Cliente) == Chave(cliente) && Chave(v.Projeto) == Chave(de));
-        LevarArquivos(raiz, (cliente, de), (cliente, para));
-        foreach (var (pasta, v) in reunioes)
-            new DadosDaReuniao { Cliente = cliente, Projeto = para, Tipo = v.Tipo }.Salvar(pasta);
-        return reunioes.Count;
+        return movidas;
     }
 
     /// <returns>Quantas reuniões foram junto para o nome novo.</returns>
-    /// <exception cref="InvalidOperationException">O nome está em uso, ou o cliente não existe mais. Nada mudou.</exception>
+    /// <exception cref="InvalidOperationException">Como em <see cref="RenomearProjeto"/>.</exception>
     public static int RenomearCliente(string raiz, Projetos cadastro, string de, string para)
     {
         para = para?.Trim() ?? "";
         var clientes = cadastro.ListarClientes();
         if (!clientes.Contains(de))
             throw new InvalidOperationException("não deu para renomear: o cliente não existe mais");
-        RecusarXara(clientes, de, para, "cliente");
-        // Lidos antes de o cadastro mudar de nome: depois, "de" não lista mais nada.
+        RecusarNome(clientes, de, para, "cliente");
         var doCadastro = cadastro.ListarProjetos(de);
+
+        int movidas = NoDisco(() =>
+        {
+            var reunioes = ReunioesOnde(raiz, v => Chave(v.Cliente) == Chave(de));
+            // Os arquivos de cada projeto do cliente — os do cadastro e os que só
+            // existem nas reuniões (o projeto que saiu do cadastro continua tendo
+            // reunião, e o arquivo dele iria ficar órfão no nome antigo).
+            var vistos = new HashSet<string>();
+            foreach (string projeto in doCadastro.Concat(reunioes.Select(r => r.Vinculo.Projeto ?? "")))
+                if (vistos.Add(Chave(projeto)))
+                    LevarArquivos(raiz, (de, projeto), (para, projeto));
+            foreach (var (pasta, v) in reunioes)
+                new DadosDaReuniao { Cliente = para, Projeto = v.Projeto, Tipo = v.Tipo }.Salvar(pasta);
+            return reunioes.Count;
+        });
         if (!cadastro.RenomearCliente(de, para))
             throw new InvalidOperationException("não deu para renomear: já existe um cliente com esse nome, ou o cliente não existe mais");
+        return movidas;
+    }
 
-        var reunioes = ReunioesOnde(raiz, v => Chave(v.Cliente) == Chave(de));
-        // Os arquivos de cada projeto do cliente — os do cadastro e os que só
-        // existem nas reuniões (o projeto que saiu do cadastro continua tendo
-        // reunião, e o arquivo dele iria ficar órfão no nome antigo).
-        var vistos = new HashSet<string>();
-        foreach (string projeto in doCadastro.Concat(reunioes.Select(r => r.Vinculo.Projeto ?? "")))
-            if (vistos.Add(Chave(projeto)))
-                LevarArquivos(raiz, (de, projeto), (para, projeto));
-        foreach (var (pasta, v) in reunioes)
-            new DadosDaReuniao { Cliente = para, Projeto = v.Projeto, Tipo = v.Tipo }.Salvar(pasta);
-        return reunioes.Count;
+    /// <summary>
+    /// A parte do disco, com o erro de arquivo dito em português.
+    /// </summary>
+    /// <remarks>
+    /// Cada passo procura pelo nome antigo e pula o que já foi feito: o que
+    /// mudou de nome não é mais achado, e o arquivo que já foi levado não está
+    /// mais lá. Por isso repetir a mesma renomeação depois de um arquivo preso
+    /// (o OneDrive sincronizando, o app aberto em outra tela) termina o serviço
+    /// em vez de duplicá-lo.
+    /// </remarks>
+    private static int NoDisco(Func<int> fazer)
+    {
+        try { return fazer(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw new InvalidOperationException(ArquivoEmUso, e);
+        }
+    }
+
+    /// <summary>
+    /// As recusas do cadastro, feitas antes de tudo — o cadastro só é escrito no
+    /// fim, e uma recusa lá deixaria o disco já mexido.
+    /// </summary>
+    private static void RecusarNome(IEnumerable<string> nomes, string de, string para, string oQue)
+    {
+        if (para.Length == 0)
+            throw new InvalidOperationException($"não deu para renomear: o {oQue} precisa de um nome");
+        if (para == de)
+            throw new InvalidOperationException("não deu para renomear: o nome novo é igual ao de agora");
+        RecusarXara(nomes, de, para, oQue);
     }
 
     /// <summary>
@@ -90,14 +142,13 @@ public static class RenomeacaoDeProjetos
     /// O cadastro aceitaria ("Kenan" e "kênan" são chaves diferentes no JSON),
     /// mas os dois dividiriam o arquivo em <c>_projetos/</c> e as reuniões: seria
     /// uma junção escondida atrás de um renomear. Trocar a caixa ou o acento do
-    /// <b>próprio</b> nome passa — é o mesmo projeto, escrito de outro jeito.
-    /// A caixa conta aqui, embora a chave a preserve, porque no Windows os
-    /// arquivos "Kenan.json" e "kenan.json" são um só.
+    /// <b>próprio</b> nome passa — é o mesmo projeto, escrito de outro jeito, e
+    /// a chave (minúscula e sem acento) dá o mesmo arquivo.
     /// </remarks>
     private static void RecusarXara(IEnumerable<string> nomes, string de, string para, string oQue)
     {
         string? xara = nomes.FirstOrDefault(n => n != de
-            && string.Equals(ArquivoDoProjeto.Chave(n), ArquivoDoProjeto.Chave(para), StringComparison.OrdinalIgnoreCase));
+            && ArquivoDoProjeto.Chave(n) == ArquivoDoProjeto.Chave(para));
         if (xara is null) return;
         throw new InvalidOperationException(xara == para
             ? $"não deu para renomear: já existe um {oQue} com esse nome"
@@ -127,7 +178,7 @@ public static class RenomeacaoDeProjetos
             // O nome novo já tem arquivo — sobra de um projeto apagado com esse
             // nome. Sobrescrevê-lo perderia o que a pessoa anotou nele; soma, como
             // a junção.
-            if (!MesmoArquivo(velho, novo) && File.Exists(novo))
+            if (velho != novo && File.Exists(novo))
                 JuncaoDeProjetos.SomarArquivoDoProjeto(raiz, de, para);
             else
                 Mover(velho, novo);
@@ -151,21 +202,14 @@ public static class RenomeacaoDeProjetos
     /// versão não sabe ler — corrompido, ou de uma versão mais nova —, porque a
     /// leitura devolve um vazio no lugar.
     /// </summary>
+    /// <remarks>
+    /// O caminho sai da chave, que é minúscula e sem acento: trocar só a caixa ou
+    /// o acento do nome dá o mesmo caminho, e não há o que mover — só o nome de
+    /// dentro, que o <see cref="TrocarNomes"/> troca.
+    /// </remarks>
     private static void Mover(string velho, string novo)
     {
-        if (Path.GetFullPath(velho) == Path.GetFullPath(novo)) return;     // só o acento mudou
-        if (!MesmoArquivo(velho, novo))
-        {
-            File.Move(velho, novo, overwrite: true);
-            return;
-        }
-        // Só a caixa mudou: no Windows é o mesmo arquivo, e mover direto para o
-        // nome que "já existe" depende do sistema aceitar. Por um nome de passagem
-        // funciona nos dois — e se o segundo passo falhar, o arquivo volta.
-        string passagem = velho + ".renomeando";
-        File.Move(velho, passagem, overwrite: true);
-        try { File.Move(passagem, novo); }
-        catch (Exception) { File.Move(passagem, velho); throw; }
+        if (velho != novo) File.Move(velho, novo, overwrite: true);
     }
 
     /// <summary>
@@ -190,10 +234,6 @@ public static class RenomeacaoDeProjetos
         }));
         File.Move(tmp, caminho, overwrite: true);
     }
-
-    /// <summary>Os dois caminhos são o mesmo arquivo no Windows, que não vê caixa.</summary>
-    private static bool MesmoArquivo(string a, string b) =>
-        string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
 
     private static string Chave(string? nome) => ArquivoDoProjeto.Chave(nome ?? "");
 }

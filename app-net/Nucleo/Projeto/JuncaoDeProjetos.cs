@@ -92,17 +92,42 @@ public static class JuncaoDeProjetos
     /// depois dos dele, e o arquivo da origem some.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Também é o que o renomear usa quando o nome novo já tem arquivo — o que
     /// sobrou de um projeto apagado com esse nome (<see cref="RenomeacaoDeProjetos"/>).
-    /// Os dois caminhos têm de ser arquivos diferentes: com o mesmo, o apagar do
-    /// fim levaria o que acabou de ser gravado.
+    /// </para>
+    /// <para>
+    /// <b>Três cuidados, porque o fim apaga a origem:</b> o mesmo arquivo dos
+    /// dois lados ("Pónte" e "ponte" dão o mesmo caminho, e no Windows a caixa da
+    /// pasta também não conta) volta sem tocar em nada — senão seria lido duas
+    /// vezes, gravado e apagado, com todos os itens manuais. A <see cref="Juntar"/>
+    /// já recusa o mesmo projeto antes; a guarda é para quem chama direto; a origem que não se consegue ler vai para o lado, como
+    /// <c>&lt;nome&gt;.nao-lido-&lt;data&gt;.json</c>, em vez de virar "vazio" e
+    /// ser apagada; e o item que o destino já tem não entra de novo, para que
+    /// repetir depois de uma falha no apagar não duplique a lista.
+    /// </para>
     /// </remarks>
     internal static void SomarArquivoDoProjeto(string raiz, (string Cliente, string Projeto) de,
                                                (string Cliente, string Projeto) para)
     {
+        string arquivoDaOrigem = ArquivoDoProjeto.Caminho(raiz, de.Cliente, de.Projeto);
+        string arquivoDoDestino = ArquivoDoProjeto.Caminho(raiz, para.Cliente, para.Projeto);
+        if (string.Equals(Path.GetFullPath(arquivoDaOrigem), Path.GetFullPath(arquivoDoDestino),
+                          StringComparison.OrdinalIgnoreCase))
+            return;
+        // Sem a pasta _projetos, File.Delete lança — e a junção pararia no meio,
+        // com as reuniões já movidas e o cadastro por limpar.
+        if (!File.Exists(arquivoDaOrigem)) return;
+        if (!ArquivoDoProjeto.TentarLer(arquivoDaOrigem, out var origem) || origem is null)
+        {
+            string ao = Path.ChangeExtension(arquivoDaOrigem, null)
+                + $".nao-lido-{DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture)}.json";
+            File.Move(arquivoDaOrigem, ao);
+            return;
+        }
+
         // O que aconteceu fora de reunião: os itens manuais da origem ganham ids
         // depois dos do destino, e os acontecimentos deles acompanham.
-        var origem = ArquivoDoProjeto.Ler(raiz, de.Cliente, de.Projeto);
         if (origem.Itens.Count > 0 || origem.Acontecimentos.Count > 0)
         {
             var destino = ArquivoDoProjeto.Ler(raiz, para.Cliente, para.Projeto);
@@ -110,6 +135,8 @@ public static class JuncaoDeProjetos
             var novoId = new Dictionary<string, string>();
             foreach (var i in origem.Itens)
             {
+                var igual = destino.Itens.FirstOrDefault(d => d.Texto == i.Texto && d.CriadoEm == i.CriadoEm && d.Tipo == i.Tipo);
+                if (igual is not null) { novoId[i.Id] = igual.Id; continue; }
                 novoId[i.Id] = "m" + (++maior);
                 i.Id = novoId[i.Id];
                 destino.Itens.Add(i);
@@ -117,14 +144,14 @@ public static class JuncaoDeProjetos
             foreach (var a in origem.Acontecimentos)
             {
                 if (a.Reuniao.Length == 0 && novoId.TryGetValue(a.Item, out var id)) a.Item = id;
+                if (destino.Acontecimentos.Any(d => d.Em == a.Em && d.Reuniao == a.Reuniao && d.Item == a.Item
+                                                    && d.Tipo == a.Tipo && d.Texto == a.Texto))
+                    continue;
                 destino.Acontecimentos.Add(a);
             }
             destino.Salvar(raiz);
         }
-        // Sem a pasta _projetos, File.Delete lança — e a junção pararia no meio,
-        // com as reuniões já movidas e o cadastro por limpar.
-        string arquivoDaOrigem = ArquivoDoProjeto.Caminho(raiz, de.Cliente, de.Projeto);
-        if (File.Exists(arquivoDaOrigem)) File.Delete(arquivoDaOrigem);
+        File.Delete(arquivoDaOrigem);
     }
 
     /// <summary>"Sherlock, B2B" + "Sherlock, Kenan" = "Sherlock, B2B, Kenan".</summary>
