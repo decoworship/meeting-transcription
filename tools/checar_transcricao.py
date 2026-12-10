@@ -309,7 +309,7 @@ def main() -> int:
 
             # ---- o vínculo com cliente/projeto, que é anterior a transcrever
             abrir_da_lista(pagina, "C:/g/a")
-            pagina.wait_for_selector("#vocabulario")
+            pagina.wait_for_selector("#vocabulario", state="attached")
             pagina.fill("#cliente", "Vivo")
             pagina.dispatch_event("#cliente", "change")
             pagina.fill("#projeto", "Faturamento B2B")
@@ -323,7 +323,7 @@ def main() -> int:
                      meta.replace("\n", " | "))
 
             abrir_da_lista(pagina, "C:/g/a")
-            pagina.wait_for_selector("#vocabulario")
+            pagina.wait_for_selector("#vocabulario", state="attached")
             voltou = pagina.input_value("#cliente"), pagina.input_value("#projeto")
             conferir("sair da tela e voltar não apaga cliente/projeto",
                      voltou == ("Vivo", "Faturamento B2B"), str(voltou))
@@ -373,7 +373,7 @@ def main() -> int:
             pagina.click("#voltar")
             pagina.wait_for_selector(".reuniao-linha")
             abrir_da_lista(pagina, "C:/g/b")
-            pagina.wait_for_selector("#vocabulario")
+            pagina.wait_for_selector("#vocabulario", state="attached")
             pagina.click("text=Transcrever")
             pagina.wait_for_selector(".aa-alerta, .alerta")
             recusa = pagina.inner_text(".aa-pagina")
@@ -398,7 +398,7 @@ def main() -> int:
             pagina.click("#ir-reunioes")
             pagina.wait_for_selector(".reuniao-linha")
             abrir_da_lista(pagina, "C:/g/b")
-            pagina.wait_for_selector("#vocabulario")
+            pagina.wait_for_selector("#vocabulario", state="attached")
             pagina.click("text=Transcrever")
             pagina.wait_for_selector(".aa-progresso")
             pagina.click("#ir-gravador")
@@ -410,7 +410,7 @@ def main() -> int:
             pagina.click("#ir-reunioes")
             pagina.wait_for_selector(".reuniao-linha")
             abrir_da_lista(pagina, "C:/g/b")
-            pagina.wait_for_selector("#vocabulario")
+            pagina.wait_for_selector("#vocabulario", state="attached")
             pagina.wait_for_timeout(100)
             texto = pagina.inner_text(".aa-pagina")
             conferir("o erro espera na tela de preparo", "não respondeu" in texto)
@@ -430,7 +430,7 @@ def main() -> int:
             pagina.click("#ir-reunioes")
             pagina.wait_for_selector(".reuniao-linha")
             abrir_da_lista(pagina, "C:/g/c")
-            pagina.wait_for_selector("#vocabulario")
+            pagina.wait_for_selector("#vocabulario", state="attached")
             pagina.click("text=Transcrever")
             pagina.wait_for_selector(".aa-progresso")
             conferir("a transcrição em curso oferece parar",
@@ -490,6 +490,8 @@ def main() -> int:
                      pagina.locator(".sugestao").count() >= 2,
                      pagina.inner_text(".sugestoes").replace("\n", " "))
 
+            # O vocabulário mora no bloco dobrado de vocabulário e parâmetros.
+            pagina.click(".preparo__ajustes summary")
             pagina.click(".sugestao >> nth=0")
             pagina.wait_for_timeout(80)
             n_termos = pagina.locator("#vocabulario .etiquetas__termo").count()

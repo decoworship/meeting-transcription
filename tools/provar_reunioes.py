@@ -162,8 +162,10 @@ PONTE_FALSA = r"""
       case "prefs": return { prefs: window.__prefsPorProjeto
         ? (window.__prefsPorProjeto[`${q.cliente}::${q.projeto}`] ?? null)
         : (window.__prefs ?? null) };
+      // Os termos que o núcleo tira das notas (Ponte.cs, "notas"): só quando a
+      // prova os pede com `window.__termosDasNotas`.
       case "notas": return { notas: (window.__notasPorGravacao && window.__notasPorGravacao[q.gravacao])
-        ?? window.__notas ?? "" };
+        ?? window.__notas ?? "", termos: window.__termosDasNotas ?? [] };
       case "modelos-de-ata": return { tipos: [{ id: "geral", nome: "Reunião geral" }] };
       case "ata": if (q.gravacao.includes("Rec\\" + nome(3, 9, 15))) return { ata, ata_velha: false, conferencia: CONFERENCIA };
         if (q.gravacao.includes("Rec\\" + nome(3, 6, 40))) return { ata, ata_velha: false, conferencia: CONFERIDA };
@@ -853,7 +855,7 @@ def prova_barra_esvazia_no_preparo(pagina) -> None:
     pagina.click(MENU_DA_REUNIAO)
     pagina.click(".menu-acoes >> text=Transcrever de novo")
     pagina.click(".aa-btn-primario:has-text('Transcrever de novo')")
-    pagina.wait_for_selector("#vocabulario", timeout=5000)
+    pagina.wait_for_selector("#vocabulario", state="attached", timeout=5000)
     sobra = pagina.eval_on_selector_all("#acoes-da-barra > *", "els => els.map((e) => e.textContent.trim() || e.querySelector('button')?.getAttribute('aria-label'))")
     conferir(sobra == ["⋯"] and pagina.query_selector("#acoes-da-barra [data-acao='falantes']") is None,
              f"no preparo, a barra do topo só tem o ⋯ dele, sem o que era da reunião ({sobra})")
@@ -882,7 +884,17 @@ def prova_projeto_volta_pela_barra(pagina) -> None:
 def abrir_preparo(pagina) -> None:
     linha_por_titulo(pagina, "Semanal")
     pagina.evaluate("() => window.__linha.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))")
-    pagina.wait_for_selector("#vocabulario", timeout=5000)
+    # O vocabulário nasce dobrado (pedido do dono, 10/12/2026): o que se vê é a
+    # linha do bloco, e o campo existe sem estar à vista.
+    pagina.wait_for_selector(".preparo__ajustes summary", timeout=5000)
+    pagina.wait_for_selector("#vocabulario", state="attached", timeout=5000)
+
+
+def abrir_ajustes(pagina) -> None:
+    """Abre o bloco de vocabulário e parâmetros, se ainda estiver fechado."""
+    if not pagina.evaluate("() => document.querySelector('.preparo__ajustes').open"):
+        pagina.click(".preparo__ajustes summary")
+    pagina.wait_for_selector("#vocabulario-novo", timeout=2000)
 
 
 TERMOS = "() => [...document.querySelectorAll('#vocabulario .etiquetas__termo')].map((e) => e.firstChild.textContent)"
@@ -895,6 +907,7 @@ def prova_preparo_vocabulario(pagina) -> None:
     }""")
     abrir_preparo(pagina)
     pagina.wait_for_timeout(100)
+    abrir_ajustes(pagina)
     conferir(pagina.evaluate(TERMOS) == ["Beegol", "NOC", "CCIL"],
              f"o vocabulário do projeto vira etiquetas, sem repetir ({pagina.evaluate(TERMOS)})")
     pagina.click("#vocabulario-novo")
@@ -934,6 +947,7 @@ def prova_preparo_vocabulario_nao_atravessa_projeto(pagina) -> None:
     }""")
     abrir_preparo(pagina)
     pagina.wait_for_timeout(350)
+    abrir_ajustes(pagina)
     conferir(pagina.evaluate(TERMOS) == ["Beegol", "NOC"],
              f"carga inicial do projeto de sempre ({pagina.evaluate(TERMOS)})")
 
@@ -953,20 +967,83 @@ def prova_preparo_vocabulario_nao_atravessa_projeto(pagina) -> None:
              f"nenhum salvar-projeto grava o vocabulário do projeto antigo no novo ({salvos})")
 
 
+RESUMO_DOS_AJUSTES = "() => document.querySelector('.preparo__ajustes summary').textContent"
+
+
 def prova_preparo_curto(pagina) -> None:
     abrir_preparo(pagina)
-    conferir(not pagina.evaluate("() => document.querySelector('.preparo__motor').open"),
+    conferir(not pagina.evaluate("() => document.querySelector('.preparo__ajustes').open"),
              "as opções do motor vêm dobradas")
-    resumo = pagina.text_content(".preparo__motor summary")
-    conferir(resumo == "Motor · large-v3 · pt · separa os falantes", f"numa linha que diz o que escolhem ({resumo!r})")
-    pagina.click(".preparo__motor summary")
+    resumo = pagina.evaluate(RESUMO_DOS_AJUSTES)
+    conferir(resumo == "Vocabulário e parâmetros · sem vocabulário · large-v3 · pt · separa os falantes",
+             f"numa linha que diz o que escolhem ({resumo!r})")
+    pagina.click(".preparo__ajustes summary")
     pagina.select_option("#diarizacao", "não")
-    conferir(pagina.text_content(".preparo__motor summary").endswith("sem separar falantes"),
+    conferir(pagina.evaluate(RESUMO_DOS_AJUSTES).endswith("sem separar falantes"),
              "e a linha acompanha a escolha")
     conferir(pagina.evaluate("""() => {
         const y = (s) => document.querySelector(s).getBoundingClientRect().top;
-        return y('#vocabulario') < y('.preparo__motor') && y('#cliente') < y('#vocabulario');
-    }"""), "reunião, vocabulário, e o motor depois")
+        return y('#vocabulario') < y('#modelo') && y('#cliente') < y('.preparo__ajustes');
+    }"""), "reunião, depois o bloco: vocabulário em cima, o motor embaixo")
+
+
+def prova_preparo_ajustes_fechados(pagina) -> None:
+    # Pedido do dono (10/12/2026): vocabulário e parâmetros nascem dobrados, e a
+    # linha fechada diz o que o projeto carregou — termos e motor.
+    pagina.evaluate("""() => {
+        window.__vinculo = { cliente: 'Vivo', projeto: 'Sherlock' };
+        window.__prefs = { language: 'en', model_size: 'large-v3', diarization: false,
+                           initial_prompt: 'Beegol, NOC, CCIL' };
+    }""")
+    abrir_preparo(pagina)
+    pagina.wait_for_function("() => document.querySelector('.preparo__ajustes summary').textContent.includes('3 termos')",
+                             timeout=2000)
+    conferir(not pagina.evaluate("() => document.querySelector('.preparo__ajustes').open"),
+             "o bloco de vocabulário e parâmetros nasce fechado")
+    conferir(not pagina.is_visible("#vocabulario") and not pagina.is_visible("#modelo"),
+             "e fechado esconde o vocabulário e o motor")
+    conferir(pagina.evaluate("() => document.querySelector('.preparo__formulario .aa-btn-primario')"
+                             ".getBoundingClientRect().bottom <= innerHeight"),
+             "a 945x610, o Transcrever fica à vista sem rolar")
+    resumo = pagina.evaluate(RESUMO_DOS_AJUSTES)
+    conferir(resumo == "Vocabulário e parâmetros · 3 termos · large-v3 · en · sem separar falantes",
+             f"o resumo diz os termos e o motor do projeto carregado ({resumo!r})")
+    pagina.click(".preparo__ajustes summary")
+    conferir(pagina.is_visible("#vocabulario") and pagina.is_visible("#modelo")
+             and pagina.is_visible("#idioma") and pagina.is_visible("#diarizacao"),
+             "abrir mostra o vocabulário e os três campos do motor")
+    antes = len(pedidos(pagina, "salvar-projeto"))
+    pagina.click("#vocabulario .etiquetas__tirar[aria-label='Tirar CCIL']")
+    pagina.wait_for_timeout(50)
+    salvos = pedidos(pagina, "salvar-projeto")
+    conferir(len(salvos) == antes + 1 and salvos[-1]["prefs"]["initial_prompt"] == "Beegol, NOC",
+             f"mudar um termo ainda pede salvar-projeto ({salvos[antes:]})")
+    conferir("· 2 termos ·" in pagina.evaluate(RESUMO_DOS_AJUSTES), "e o resumo acompanha")
+
+
+prova_preparo_ajustes_fechados.janela = (945, 610)
+
+
+def prova_preparo_sugestoes_a_vista(pagina) -> None:
+    # As sugestões das notas moram dentro do bloco: fechado, ele não pode
+    # escondê-las em silêncio. A linha diz quantas.
+    pagina.evaluate("""() => {
+        window.__vinculo = { cliente: 'Vivo', projeto: 'Sherlock' };
+        window.__prefs = { language: 'pt', model_size: 'large-v3', initial_prompt: 'Beegol' };
+        window.__termosDasNotas = ['Vanessa', 'CCIL', 'beegol'];
+    }""")
+    abrir_preparo(pagina)
+    pagina.wait_for_selector(".preparo__ajustes-sugestoes", timeout=2000)
+    conferir(pagina.text_content(".preparo__ajustes-sugestoes") == "2 sugestões das notas",
+             f"fechado, a linha diz quantas sugestões há, sem contar o termo que já está ({pagina.text_content('.preparo__ajustes-sugestoes')!r})")
+    conferir(pagina.is_visible(".preparo__ajustes-sugestoes"), "e a etiqueta está à vista")
+    abrir_ajustes(pagina)
+    pagina.click(".sugestao >> nth=0")
+    conferir(pagina.text_content(".preparo__ajustes-sugestoes") == "1 sugestão das notas",
+             "acrescentar uma sugestão desconta da linha")
+    pagina.click(".sugestao >> nth=0")
+    conferir(pagina.query_selector(".preparo__ajustes-sugestoes") is None,
+             "e sem sugestão nenhuma a etiqueta sai")
 
 
 ETAPAS_DA_TELA = """() => [...document.querySelectorAll('.preparo__etapas li')]
@@ -2350,7 +2427,8 @@ PROVAS = [prova_reuniao_cabe_em_945, prova_proximo_passo_na_reuniao, prova_confe
           prova_reuniao_ata, prova_ata_usa_o_tipo_do_projeto, prova_rotulo_do_tipo_de_ata,
           prova_dica_do_tocador_so_na_transcricao, prova_momentos_a_vista, prova_reuniao_gerar_ata, prova_preparo_vocabulario,
           prova_preparo_vocabulario_nao_atravessa_projeto,
-          prova_preparo_curto, prova_preparo_andamento, prova_preparo_erro_devolve_o_formulario,
+          prova_preparo_curto, prova_preparo_ajustes_fechados, prova_preparo_sugestoes_a_vista,
+          prova_preparo_andamento, prova_preparo_erro_devolve_o_formulario,
           prova_reuniao_pelo_endereco, prova_trilho_sem_atas, prova_endereco_de_atas,
           prova_reuniao_rolagem, prova_tocador, prova_tocador_troca_de_reuniao, prova_ata_so_acompanha_a_ata,
           prova_notas_tocam,

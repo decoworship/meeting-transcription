@@ -837,8 +837,21 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 .preparo__etapas li[data-estado="feita"]::before { content: "✓ "; color: var(--cor-acao); }
 .preparo__etapas li[data-estado="atual"] { color: var(--cor-texto-forte); font-weight: 600; }
 .preparo__resumo { margin: 0 0 var(--espaco-4); color: var(--cor-texto-suave); font-size: var(--texto-pequeno); }
-.preparo__motor > summary { cursor: pointer; color: var(--cor-texto-suave); font-size: var(--texto-pequeno); }
-.preparo__motor[open] > summary { margin-bottom: var(--espaco-3); }
+/* Vocabulário e parâmetros dobrados: a linha fechada diz o que vale, e a
+ * etiqueta das sugestões das notas fica nela, à vista, para não sumirem com o
+ * bloco. */
+.preparo__ajustes > summary { cursor: pointer; color: var(--cor-texto-suave); font-size: var(--texto-pequeno); }
+.preparo__ajustes[open] > summary { margin-bottom: var(--espaco-3); }
+/* Fechado, o conteúdo escondido ainda conta como item da grade do .bloco, e o
+ * vão até ele deixava o cartão mais alto embaixo do que em cima. */
+.preparo__ajustes:not([open]) { gap: 0; }
+.preparo__ajustes-sugestoes { margin-left: var(--espaco-2); }
+/* A página da largura da janela, aberta ou fechada. Sem o width, a .aa-pagina
+ * (margin auto num item de grade) encolhia até o que estava à vista: com o
+ * bloco fechado o formulário ficava estreito, e abri-lo alargava a página
+ * inteira debaixo do mouse. Mesmo remendo de .aa-pagina:has(> .reunioes). */
+.aa-pagina:has(> .preparo__formulario) { box-sizing: border-box; width: 100%; }
+.preparo__vocabulario { display: grid; gap: var(--espaco-3); }
 
 /* ────────────────────────────────────────────────── notas da reunião */
 
