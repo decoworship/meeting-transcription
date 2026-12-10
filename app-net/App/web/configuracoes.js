@@ -1686,7 +1686,17 @@ export async function telaDeAjustes(ctx, aba = "geral") {
   const colunaAbas = document.createElement("div");
   colunaAbas.className = "abas";
   colunaAbas.setAttribute("role", "tablist");
-  colunaAbas.setAttribute("aria-orientation", "vertical");
+  // A orientação acompanha o CSS (coluna a partir de 1100 px, fileira abaixo):
+  // o leitor de tela diz quais setas usar, e o padrão do tablist é horizontal.
+  const estreita = window.matchMedia("(max-width: 1099px)");
+  const orientar = () => colunaAbas.setAttribute("aria-orientation", estreita.matches ? "horizontal" : "vertical");
+  // Quem sai da tela solta o ouvinte, que senão ficaria preso ao MediaQueryList.
+  const aoMudarALargura = () => {
+    if (colunaAbas.isConnected) orientar();
+    else estreita.removeEventListener("change", aoMudarALargura);
+  };
+  orientar();
+  estreita.addEventListener("change", aoMudarALargura);
 
   const painel = document.createElement("div");
 
@@ -1716,10 +1726,14 @@ export async function telaDeAjustes(ctx, aba = "geral") {
     botao.setAttribute("role", "tab");
     botao.textContent = rotulo;
     botao.setAttribute("aria-selected", String(id === atual));
+    // Tabindex móvel: só a aba ativa entra na ordem do Tab; as outras, pelas setas.
+    botao.tabIndex = id === atual ? 0 : -1;
     botao.addEventListener("click", () => {
       atual = id;
-      for (const outro of colunaAbas.children)
+      for (const outro of colunaAbas.querySelectorAll(".aba")) {
         outro.setAttribute("aria-selected", String(outro === botao));
+        outro.tabIndex = outro === botao ? 0 : -1;
+      }
       estado.textContent = "";
       // O trecho de voz que tocava não segue para a outra seção.
       pararAudio();
@@ -1728,14 +1742,16 @@ export async function telaDeAjustes(ctx, aba = "geral") {
     colunaAbas.appendChild(botao);
   }
 
-  // ← → (e ↑ ↓, que a coluna pede) andam pelas seções, nos dois leiautes.
+  // ← → (e ↑ ↓, que a coluna pede) andam pelas seções, nos dois leiautes;
+  // Home e End vão à primeira e à última.
   colunaAbas.addEventListener("keydown", (e) => {
     const passo = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
     const abas = [...colunaAbas.querySelectorAll(".aba")];
     const i = abas.indexOf(document.activeElement);
-    if (!passo || i < 0) return;
+    if ((!passo && e.key !== "Home" && e.key !== "End") || i < 0) return;
     e.preventDefault();
-    const proxima = abas[(i + passo + abas.length) % abas.length];
+    const proxima = e.key === "Home" ? abas[0] : e.key === "End" ? abas[abas.length - 1]
+      : abas[(i + passo + abas.length) % abas.length];
     proxima.focus();
     proxima.click();
   });

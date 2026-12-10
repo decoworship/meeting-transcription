@@ -979,6 +979,24 @@ def prova_secoes_no_topo_em_945(pagina) -> None:
     pagina.wait_for_timeout(100)
     conferir(pagina.inner_text(".aba[aria-selected='true']") == "Geral", "← volta")
     conferir(pagina.evaluate("() => document.documentElement.scrollWidth <= innerWidth"), "sem rolagem lateral")
+    # Teclado do tablist: tabindex móvel, Home/End, e a orientação que o CSS usa.
+    tabindex = pagina.eval_on_selector_all(".abas .aba", "els => els.map(e => e.tabIndex)")
+    conferir(tabindex.count(0) == 1 and tabindex.count(-1) == 6 and tabindex[0] == 0,
+             f"só a aba ativa tem tabindex 0 ({tabindex})")
+    conferir(pagina.get_attribute(".abas", "aria-orientation") == "horizontal", "a 945 o tablist é horizontal")
+    pagina.focus(".aba[aria-selected='true']")
+    pagina.keyboard.press("End")
+    pagina.wait_for_timeout(100)
+    conferir(pagina.inner_text(".aba[aria-selected='true']") == "Vozes", "End vai à última seção")
+    conferir(pagina.evaluate("() => document.activeElement.textContent") == "Vozes", "e leva o foco com ela")
+    tabindex = pagina.eval_on_selector_all(".abas .aba", "els => els.map(e => e.tabIndex)")
+    conferir(tabindex.count(0) == 1 and tabindex[-1] == 0, f"o tabindex 0 foi junto ({tabindex})")
+    pagina.keyboard.press("Home")
+    pagina.wait_for_timeout(100)
+    conferir(pagina.inner_text(".aba[aria-selected='true']") == "Geral", "Home volta à primeira")
+    topo = pagina.eval_on_selector(".abas .aba", "e => e.getBoundingClientRect().top")
+    print(f"         (top da fileira de abas a 945: {topo:.0f} px)")
+    conferir(topo <= 82, f"a fileira sobe: sem a faixa de respiro de página de trabalho ({topo:.0f} px)")
 prova_secoes_no_topo_em_945.janela = (945, 610)
 
 
@@ -988,6 +1006,7 @@ def prova_secoes_na_coluna_em_1280(pagina) -> None:
     conferir(max(caixas) - min(caixas) <= 1, "a 1280 as seções seguem numa coluna à esquerda")
     tops = pagina.evaluate("() => [...document.querySelectorAll('.abas .aba')].map(a => a.getBoundingClientRect().top)")
     conferir(tops == sorted(tops) and tops[-1] > tops[0] + 100, "uma embaixo da outra")
+    conferir(pagina.get_attribute(".abas", "aria-orientation") == "vertical", "a 1280 o tablist é vertical")
 
 
 PROVAS += [prova_secoes_no_topo_em_945, prova_secoes_na_coluna_em_1280, prova_gravador_dispositivos, prova_gravador_travado_gravando,

@@ -1777,6 +1777,9 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
  * na horizontal em vez de quebrar, e a versão fecha a fileira. */
 @media (max-width: 1099px) {
   .ajustes { grid-template-columns: minmax(0, 1fr); gap: var(--espaco-4); }
+  /* Com a fileira de abas no topo, o respiro de página de trabalho sobrava:
+   * eram ~35 px de nada entre a barra do app e as abas. */
+  .aa-pagina:has(> .ajustes) { padding-top: var(--espaco-2); }
   .abas {
     display: flex;
     align-items: center;
