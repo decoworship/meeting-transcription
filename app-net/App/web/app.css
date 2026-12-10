@@ -7,6 +7,14 @@
  * na tela mesmo escondido. */
 [hidden] { display: none !important; }
 
+/* Só para o leitor de tela: some da vista e continua na árvore de acessibilidade.
+ * O único lugar desta receita; o rótulo estreito do Gravador (.grav-rotulo-largo)
+ * é o mesmo corte, mas só abaixo de uma largura, e por isso mora no @media dele. */
+.so-leitor {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}
+
 /* A altura da barra do topo, num lugar só.
  *
  * Os blocos que grudam abaixo dela — os controles da revisão, as abas da
@@ -2404,7 +2412,6 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 }
 /* O Marcar momento das notas mora na faixa enquanto grava. */
 .grav-abas .notas__acoes { display: none; }
-.grav-abas .perguntar > .bloco__titulo { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .grav-abas__dica {
   display: flex; justify-content: space-between; align-items: center; gap: var(--espaco-3);
   margin: var(--espaco-2) 0 0; font-size: var(--texto-rotulo); color: var(--cor-texto-suave);
@@ -2441,6 +2448,8 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
   /* Mesma altura dos botões normais, um degrau a menos de lado. */
   .grav-faixa__acoes > .aa-btn { padding-inline: var(--espaco-3); }
   .grav-faixa__medidores .medidor { width: var(--espaco-6); }
+  /* A receita de .so-leitor, só nesta largura: acima dela o rótulo aparece, e
+   * uma classe aplicada pelo CSS não se liga e desliga por container query. */
   .grav-rotulo-largo {
     position: absolute; width: 1px; height: 1px; overflow: hidden;
     clip: rect(0 0 0 0); white-space: nowrap;
@@ -2959,11 +2968,6 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
    46 px, e era ele que fazia cada linha passar de 64. */
 .clientes__projeto-acoes .menu-acoes__gatilho { padding-block: var(--espaco-1); }
 .clientes__projeto-acoes .popover { left: auto; right: 0; }
-/* O resumo do motor só para o leitor de tela: à vista, ele está na dica do nome. */
-.clientes__resumo {
-  position: absolute; width: 1px; height: 1px; overflow: hidden;
-  clip: rect(0 0 0 0); white-space: nowrap;
-}
 
 /* O editor de parâmetros (parametros-do-projeto.js): a mesma pilha que o corpo do projeto
    já era, para que montá-lo noutra tela não mude o espaçamento. */

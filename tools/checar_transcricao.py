@@ -19,6 +19,7 @@ Requer o Chromium do Playwright (ver tools/ui_check.py para a instalação).
 
 from __future__ import annotations
 
+import os
 import socketserver
 import sys
 import threading
@@ -292,7 +293,7 @@ def main() -> int:
         threading.Thread(target=srv.serve_forever, daemon=True).start()
 
         with sync_playwright() as pw:
-            navegador = pw.chromium.launch()
+            navegador = pw.chromium.launch(executable_path=os.environ.get("PROVA_CHROMIUM") or None)
             pagina = navegador.new_page(viewport={"width": 1280, "height": 800})
             # Um erro de JS não derruba a página: ele some no console e o teste
             # morre depois, esperando um seletor que nunca aparece. Repetir aqui
@@ -526,8 +527,8 @@ def main() -> int:
             pagina.wait_for_selector("#painel-ata .ata__texto", timeout=5000)
             conferir("a ata pronta aparece na aba",
                      "decidido" in pagina.inner_text("#painel-ata .ata__texto"))
-            conferir("o estado da ata conta as pendências",
-                     "pendência" in pagina.inner_text("#painel-ata .ata__estado"),
+            conferir("o estado da ata conta os itens na ata (1 item, no singular)",
+                     "1 item na ata" in pagina.inner_text("#painel-ata .ata__estado"),
                      pagina.inner_text("#painel-ata .ata__estado"))
             conferir("a bolinha de Reuniões apaga quando a ata fica pronta", estado() == "false")
 

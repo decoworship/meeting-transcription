@@ -254,7 +254,7 @@ function linhaDeProjeto(cliente, projeto, ctx) {
   // Para o leitor de tela, o resumo continua sendo texto: escondido da vista
   // e citado pelo "Abrir o projeto ›" (aria-describedby), que é por onde o
   // teclado passa — a dica do mouse não chega a quem não usa mouse.
-  const resumo = el("span", "clientes__resumo", "");
+  const resumo = el("span", "so-leitor", "");
   resumo.id = `clientes-resumo-${++linhasDesenhadas}`;
   esquerda.append(el("span", "clientes__nome", projeto), meta, resumo);
 
