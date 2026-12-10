@@ -2919,19 +2919,33 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 .clientes__menu .aa-btn { justify-content: flex-start; }
 .clientes__vazio { padding: var(--espaco-4) var(--espaco-5); }
 
-/* Uma linha por projeto: o nome e a linha de baixo à esquerda, as ações à
-   direita. Em grade, e não em flex com quebra: a 945 a quebra mandava as ações
-   para baixo e cada projeto gastava o dobro da altura. */
+/* Uma linha por projeto: o nome e a contagem à esquerda, as ações à direita.
+   Em grade, e não em flex com quebra: a 945 a quebra mandava as ações para
+   baixo e cada projeto gastava o dobro da altura. As ações ficam no topo, e não
+   no meio: quando o nome é longo e a contagem desce, o botão continua na
+   altura do nome, que é o que ele abre. */
 .clientes__projeto {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
+  align-items: start;
   gap: var(--espaco-3);
-  padding: var(--espaco-3) var(--espaco-5);
+  /* Respiro vertical de lista, e não de cartão: com a contagem embaixo do nome,
+     o de antes passava de 64 px por projeto a 945. */
+  padding: var(--espaco-2) var(--espaco-5);
   border-bottom: 1px solid var(--cor-borda);
 }
 .clientes__projeto:hover { background: var(--cor-superficie-2); }
-.clientes__projeto-nome { display: grid; gap: var(--espaco-1); min-width: 0; }
+/* Nome e contagem lado a lado quando cabem; senão a contagem desce, inteira,
+   colada no nome — a entrelinha já separa as duas. */
+.clientes__projeto-nome {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--espaco-3);
+  min-width: 0;
+  /* A primeira linha do texto na altura do rótulo do botão, que tem respiro em cima. */
+  padding-top: var(--espaco-1);
+}
 .clientes__projeto-meta {
   display: flex;
   flex-wrap: wrap;
@@ -2940,9 +2954,16 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 }
 /* O separador só entre o que tem texto: o tipo chega depois, com as preferências. */
 .clientes__projeto-meta > :not(:first-child):not(:empty)::before { content: "\00a0·\00a0"; }
-.clientes__projeto-acoes { display: flex; align-items: center; gap: var(--espaco-2); }
+.clientes__projeto-acoes { display: flex; align-items: flex-start; gap: var(--espaco-2); }
+/* O ⋯ na altura do "Abrir o projeto ›": com o respiro de botão grande ele tinha
+   46 px, e era ele que fazia cada linha passar de 64. */
+.clientes__projeto-acoes .menu-acoes__gatilho { padding-block: var(--espaco-1); }
 .clientes__projeto-acoes .popover { left: auto; right: 0; }
-.clientes__resumo { color: var(--cor-texto-suave); font-size: var(--texto-rotulo); opacity: .8; }
+/* O resumo do motor só para o leitor de tela: à vista, ele está na dica do nome. */
+.clientes__resumo {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}
 
 /* O editor de parâmetros (parametros-do-projeto.js): a mesma pilha que o corpo do projeto
    já era, para que montá-lo noutra tela não mude o espaçamento. */

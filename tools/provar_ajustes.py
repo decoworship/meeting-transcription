@@ -454,17 +454,35 @@ def prova_sem_rolagem_lateral_em_945(pagina) -> None:
     for nome in ["Agentes", "Agente de Crédito"]:
         conferir(linha_do_projeto(pagina, nome).get_by_text("Abrir o projeto ›").is_visible(),
                  f"o 'Abrir o projeto ›' de {nome} aparece a 945")
-    # Uma linha por projeto: as ações ao lado do nome, e não quebradas para baixo.
-    escolher_cliente(pagina, "Vivo")
-    for nome in ["Sherlock", "Portabilidade", "URA", "Ofertas"]:
-        linha = linha_do_projeto(pagina, nome)
-        caixa = linha.locator(".clientes__projeto-nome").bounding_box()
-        abrir = linha.get_by_text("Abrir o projeto ›").bounding_box()
-        conferir(caixa["y"] - 4 <= abrir["y"] <= caixa["y"] + caixa["height"],
-                 f"a 945 o 'Abrir o projeto ›' de {nome} fica na linha do nome "
-                 f"(botão {abrir['y']:.0f}, nome {caixa['y']:.0f}–{caixa['y'] + caixa['height']:.0f})")
-    alturas = pagina.eval_on_selector_all(".clientes__projeto", "els => els.map((e) => e.getBoundingClientRect().height)")
-    conferir(max(alturas) < 100, f"e nenhum projeto gasta a altura das ações quebradas, 126 px ({[round(a) for a in alturas]})")
+    # Uma linha por projeto (pedido do dono, 10/12/2026): o resumo do motor vira
+    # a dica do nome, e "Abrir o projeto ›" fica no topo, na altura do nome. O
+    # topo medido é o do texto do nome (.clientes__nome), e não o do bloco da
+    # esquerda: o bloco começa no topo da linha por construção, e a prova que o
+    # media passava mesmo com o botão descolado do nome.
+    pagina.wait_for_function("() => document.querySelector('.clientes__projeto-nome[title]')", timeout=3000)
+    dica = linha_do_projeto(pagina, "Agentes").locator(".clientes__projeto-nome").get_attribute("title")
+    conferir(dica == "large-v3 · pt · com falantes", f"o resumo do motor está na dica do nome ({dica!r})")
+    leitor = pagina.evaluate("""() => {
+      const b = [...document.querySelectorAll('.clientes__projeto')]
+        .find((l) => l.querySelector('.clientes__nome').textContent === 'Agentes').querySelector('.clientes__abrir');
+      const r = document.getElementById(b.getAttribute('aria-describedby'));
+      return [r?.textContent, r?.getBoundingClientRect().height];
+    }""")
+    conferir(leitor[0] == "large-v3 · pt · com falantes" and leitor[1] <= 1,
+             f"e o 'Abrir o projeto ›' o cita para o leitor de tela, sem ele ocupar a vista ({leitor})")
+    for cliente, nomes in [("Algar", ["Agentes", "Agente de Crédito"]),
+                           ("Vivo", ["Sherlock", "Portabilidade", "URA", "Ofertas"])]:
+        escolher_cliente(pagina, cliente)
+        for nome in nomes:
+            linha = linha_do_projeto(pagina, nome)
+            alto = linha.bounding_box()["height"]
+            texto = linha.locator(".clientes__nome").bounding_box()["y"]
+            abrir = linha.get_by_text("Abrir o projeto ›").bounding_box()["y"]
+            mais = linha.locator(".menu-acoes__gatilho").bounding_box()["y"]
+            conferir(alto <= 64, f"a 945 a linha de {nome} cabe em 64 px ({alto:.0f})")
+            conferir(abs(abrir - texto) <= 6 and abs(mais - texto) <= 6,
+                     f"e o 'Abrir o projeto ›' e o ⋯ ficam no topo, na altura do nome "
+                     f"(nome {texto:.0f}, botão {abrir:.0f}, ⋯ {mais:.0f})")
     conferir(pagina.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth"),
              "e Vivo, com quatro projetos, também não rola de lado")
 

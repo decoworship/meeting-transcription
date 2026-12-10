@@ -223,23 +223,31 @@ function detalheDoCliente(cliente, projetos, ctx) {
   return raiz;
 }
 
+// Para o id do resumo de cada linha, que o "Abrir o projeto ›" cita.
+let linhasDesenhadas = 0;
+
 /**
- * Um projeto: a linha com o resumo, "Abrir o projeto ›" e o ⋯ da administração.
- * Os parâmetros (D1 da revisão de dezembro) são editados só na página do
- * projeto; aqui ficam a lista e o que muda o projeto por inteiro.
+ * Um projeto: a linha com o nome e a contagem, "Abrir o projeto ›" e o ⋯ da
+ * administração. Os parâmetros (D1 da revisão de dezembro) são editados só na
+ * página do projeto; aqui ficam a lista e o que muda o projeto por inteiro.
  */
 function linhaDeProjeto(cliente, projeto, ctx) {
   const { contagem, tipos, recarregar } = ctx;
   const raiz = el("div", "clientes__projeto");
 
-  // Tudo do projeto embaixo do nome — a contagem e o tipo de ata, e o resumo
-  // numa linha própria —, e as ações ao lado: com o resumo à direita, a 945 as
-  // ações quebravam para a linha de baixo e cada projeto gastava o dobro da altura.
+  // O nome e a contagem com o tipo de ata, numa linha só quando cabem, e as
+  // ações ao lado. O resumo do motor (modelo, idioma, falantes) não ocupa
+  // linha: a 945 ele era a terceira de cada projeto, e o dono aceitou (10/12/2026)
+  // que ele viva na dica do nome — quem precisa dele abre o projeto.
   const esquerda = el("span", "clientes__projeto-nome");
   const tipo = el("span", "clientes__tipo", "");
-  const resumo = el("span", "clientes__resumo", "");
   const meta = el("span", "clientes__projeto-meta");
   meta.append(el("span", "clientes__sub", rotuloDoProjeto(contagem.projeto(cliente, projeto))), tipo);
+  // Para o leitor de tela, o resumo continua sendo texto: escondido da vista
+  // e citado pelo "Abrir o projeto ›" (aria-describedby), que é por onde o
+  // teclado passa — a dica do mouse não chega a quem não usa mouse.
+  const resumo = el("span", "clientes__resumo", "");
+  resumo.id = `clientes-resumo-${++linhasDesenhadas}`;
   esquerda.append(el("span", "clientes__nome", projeto), meta, resumo);
 
   const nomeDoTipo = (id) => (id ? tipos.find((t) => t.id === id)?.nome ?? `${id} (não existe mais)` : "Tipo padrão do app");
@@ -252,10 +260,12 @@ function linhaDeProjeto(cliente, projeto, ctx) {
       prefs.language || "idioma automático",
       prefs.diarization === false ? "sem falantes" : "com falantes",
     ].join(" · ");
+    esquerda.title = resumo.textContent;
   }
 
   const abrir = botao("Abrir o projeto ›", "aa-btn-secundario aa-btn--pequeno clientes__abrir",
                       () => abrirProjeto(cliente, projeto, { aba: "parametros" }));
+  abrir.setAttribute("aria-describedby", resumo.id);
 
   const mais = menuDeAcoes(`Mais ações de ${projeto}`, [
     { rotulo: "Renomear…", acao: async () => {
