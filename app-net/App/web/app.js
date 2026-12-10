@@ -95,11 +95,14 @@ function navegar() {
  *   do vínculo) que saem separadas por " · "; partes vazias somem.
  * @param comVoltar false/omitido (sem botão), true ("← Reuniões") ou
  *   <code>{ rotulo, ir }</code>: o rótulo do botão e para onde ele leva.
+ * @param opcoes <code>{ manterAudio }</code>: repintar o cabeçalho da <b>mesma</b>
+ *   tela (o "item 3 de 12" da conferência) não é trocar de tela, e não deve
+ *   cortar a fala que a própria tela acabou de pôr para tocar.
  */
-function cabecalho(t, sub, comVoltar) {
+function cabecalho(t, sub, comVoltar, { manterAudio = false } = {}) {
   // `comVoltar` é false/omitido (sem botão), true ("← Reuniões") ou
   // { rotulo, ir }: a tela que não é filha da lista diz para onde volta.
-  pararAudio();
+  if (!manterAudio) pararAudio();
   const mudou = titulo.textContent !== t;
   titulo.textContent = t;
   // Texto completo ao passar o mouse: o título corta com reticência.

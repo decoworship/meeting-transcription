@@ -271,11 +271,13 @@ export function telaDaReuniao(g, dados, { cabecalho, tela, aba = "transcricao", 
       const t = `Conferindo a ata · ${tituloDe(g)}`;
       const quantos = `${vistos} ${vistos === 1 ? "visto" : "vistos"}`;
       const sub = item ? `item ${item} de ${total} · ${quantos}` : `fim · ${vistos} de ${total} vistos`;
-      // cabecalho() para o áudio: repintar o mesmo texto cortaria a fala que
-      // acabou de começar a tocar.
+      // cabecalho() para o áudio, e a resposta do núcleo a um Aprovar que chega
+      // depois de um clique no mapa repinta o cabeçalho (mudou o "vistos"): sem
+      // manterAudio ela cortaria a fala do item que a pessoa acabou de abrir.
+      // Quem para a fala ao trocar de item é a conferência (ir()).
       if (naSequencia.pintado === `${t}\n${sub}`) return;
       naSequencia.pintado = `${t}\n${sub}`;
-      cabecalho(t, sub, false);
+      cabecalho(t, sub, false, { manterAudio: true });
     },
     aoSairDaSequencia: () => {
       naSequencia = null;

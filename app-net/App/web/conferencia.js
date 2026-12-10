@@ -16,7 +16,7 @@
 // Tudo com nós, nunca innerHTML: o texto vem de um modelo.
 
 import { pedir } from "/ponte.js";
-import { alerta, confirmar } from "/pecas.js";
+import { alerta, confirmar, pararAudio } from "/pecas.js";
 import { ouvir } from "/tocador.js";
 import { relogioDoTocador } from "/reuniao-regras.js";
 import { botoesDaAta, copiarAta, renderizar } from "/atas.js";
@@ -79,6 +79,11 @@ export function montarConferencia(corpo, g, resposta,
   let editando = null;          // id do item em edição, "abertura", ou "novo:resolvido" / "novo:pendente"
   let erro = null;              // { texto, frases? }
   let ocupado = false;
+  // A região que anuncia "Item 3 de 12" ao leitor de tela. Uma só, criada
+  // uma vez: uma região de leitura recriada a cada desenho não é anunciada.
+  const anuncio = el("div", "so-leitor");
+  anuncio.setAttribute("role", "status");
+  anuncio.setAttribute("aria-live", "polite");
 
   // O passo 2: o que está aberto no projeto e a data proposta de cada prazo.
   // Lido uma vez — o registro do projeto passa pelo acervo inteiro.
@@ -232,7 +237,12 @@ export function montarConferencia(corpo, g, resposta,
     document.removeEventListener("keydown", teclar);
     atual = editando = escolhendo = datando = null;
     erro = null;
+    anuncio.remove();
+    anuncio.textContent = "";
     desenhar();
+    // O botão que tinha o foco ("Sair da sequência", ou o mapa) sumiu: o foco
+    // volta ao botão que abriu a sequência, e não ao body.
+    corpo.querySelector('[data-acao="conferir"], [data-acao="rever-itens"]')?.focus({ preventScroll: true });
     aoSairDaSequencia?.();
   }
 
@@ -241,10 +251,28 @@ export function montarConferencia(corpo, g, resposta,
     atual = id;
     editando = escolhendo = datando = null;
     erro = null;
+    // O cabeçalho da reunião não para mais o áudio ao se repintar (ver
+    // aoMudarNaSequencia): quem troca de item é quem corta a fala do anterior,
+    // e antes de pedir a do novo — também o item sem fala, que fica mudo.
+    pararAudio();
     desenhar();
+    focarOCartao();
     corpo.closest(".conteudo")?.scrollTo({ top: 0 });
     const f = atual !== "fim" && atual !== "abertura" ? doId(atual)?.falas?.[0] : null;
     if (f) tocar(f);
+  }
+
+  /**
+   * O desenho trocou os nós e o foco caiu no body: leva-o ao cartão (ou ao
+   * editor, ou ao fim) do item, para o teclado e o leitor de tela seguirem dali.
+   * `preventScroll`: o ir() já rola o conteúdo ao topo, e o foco não deve puxar
+   * a página para outro lugar.
+   */
+  function focarOCartao() {
+    const alvo = corpo.querySelector(".conferencia-seq__cartao, .conferencia__editor");
+    if (!alvo) return;
+    alvo.tabIndex = -1;
+    alvo.focus({ preventScroll: true });
   }
 
   // Falhar o áudio é aviso, e não trava a conferência. O AbortError é o play
@@ -840,7 +868,9 @@ export function montarConferencia(corpo, g, resposta,
   function desenharSequencia(c) {
     // O item pode ter saído da sequência por baixo (a abertura esvaziada pelo
     // editor): volta-se ao primeiro a ver.
-    if (atual !== "fim" && !sequencia(c).includes(atual)) atual = primeiroAVer(c) ?? "fim";
+    // Por ir(), que toca a fala, rola ao topo e leva o foco: é o mesmo que a
+    // pessoa teria feito navegando até lá.
+    if (atual !== "fim" && !sequencia(c).includes(atual)) return ir(primeiroAVer(c) ?? "fim");
     if (atual === "fim" && naoFaladas === null && sugestoes) {
       // Só pendências do projeto — as decisões vigentes não "fecham", e
       // perguntar delas seria ruído.
@@ -859,10 +889,19 @@ export function montarConferencia(corpo, g, resposta,
 
     const raiz = el("div", "conferencia-seq");
     raiz.append(palco, mapa(c));
+    // O foco estava aqui dentro (um botão do cartão, um passo do mapa) e o
+    // replaceChildren o joga no body: quem redesenha por baixo (a resposta do
+    // núcleo, as sugestões do projeto) devolve-o ao cartão. Um editor que abre
+    // pede o foco ao seu campo logo depois e sobrepõe este.
+    const tinhaFoco = corpo.contains(document.activeElement);
     corpo.replaceChildren(raiz);
+    if (tinhaFoco) focarOCartao();
 
     const ids = sequencia(c);
     const { vistos, total } = andamentoDaSequencia(c);
+    if (!anuncio.isConnected) corpo.before(anuncio);
+    const fala = atual === "fim" ? `Fim da sequência: ${vistos} de ${total} vistos` : `Item ${ids.indexOf(atual) + 1} de ${ids.length}`;
+    if (anuncio.textContent !== fala) anuncio.textContent = fala;
     aoMudarNaSequencia?.({ item: atual === "fim" ? null : ids.indexOf(atual) + 1, total, vistos });
   }
 

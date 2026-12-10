@@ -28,12 +28,6 @@ test("as contagens deixam o retirado de fora", () => {
   assert.deepEqual(R.contagens(EXEMPLO), { itens: 4, vistos: 1, atencao: 2, faltam: 3 });
 });
 
-test("o filtro de atenção traz só o que tem aviso ou está a confirmar, e ainda não foi visto", () => {
-  assert.deepEqual(R.filtrar(EXEMPLO.itens, "atencao").map((i) => i.id), ["i3", "i4"]);
-  assert.deepEqual(R.filtrar(EXEMPLO.itens, "faltam").map((i) => i.id), ["i2", "i3", "i4"]);
-  assert.equal(R.filtrar(EXEMPLO.itens, "todos").length, 5);
-});
-
 test("os bloqueios são os do núcleo, e o resto vai em bloco", () => {
   assert.deepEqual(R.bloqueios(EXEMPLO), [
     "«Lista das lojas novas» tem aviso e ainda não foi visto",
@@ -50,16 +44,6 @@ test("o topo diz quem escreveu e o que falta", () => {
     concluida_em: "2026-10-21T12:19:00-03:00" }), "Conferida em 21/10 · 4 itens");
   assert.equal(R.estadoDoTopo({ ...EXEMPLO, estado: "conferida", concluida_em: "2026-10-21T12:19:00-03:00",
     envios: [{ em: "2026-10-21T14:02:00-03:00", modo: "manual" }] }), "Enviada em 21/10 · 4 itens");
-});
-
-test("a linha do item é a do ata.md", () => {
-  const nomes = { cliente: "Acme Bebidas", casa: "Casa" };
-  assert.equal(R.linhaDoItem(EXEMPLO.itens[0], nomes), "Corte de volume: 500 caixas por mês.");
-  assert.equal(R.linhaDoItem(EXEMPLO.itens[1], nomes), "Margem por cliente: Carla, hoje");
-  assert.equal(R.linhaDoItem(EXEMPLO.itens[2], nomes), "Lista das lojas novas");   // prazo com aviso, não visto
-  assert.equal(R.linhaDoItem({ ...EXEMPLO.itens[2], lado: "nosso", revisao: "aprovado" }, nomes),
-    "Lista das lojas novas: Casa, 28/10/2026");
-  assert.equal(R.linhaDoItem(EXEMPLO.itens[3], nomes), "Confirmar: O cálculo usa a média de três meses");
 });
 
 test("a fala longa é cortada na palavra, e a curta não", () => {

@@ -44,13 +44,6 @@ export function contagens(c) {
   };
 }
 
-/** `filtro`: "todos" | "atencao" | "faltam". Os retirados só aparecem em "todos". */
-export function filtrar(itens, filtro) {
-  if (filtro === "atencao") return itens.filter(pedeAtencao);
-  if (filtro === "faltam") return itens.filter((i) => !fora(i) && !visto(i));
-  return itens.slice();
-}
-
 /** O que impede concluir — as mesmas frases de RevisaoDaAta.Bloqueios. */
 export function bloqueios(c) {
   const frases = [];
@@ -87,25 +80,6 @@ export function estadoDoTopo(c) {
   const partes = ["Rascunho", quem, itens, plural(n.vistos, "visto", "vistos")];
   if (n.atencao > 0) partes.push(n.atencao === 1 ? "1 pede a sua atenção" : `${n.atencao} pedem a sua atenção`);
   return partes.join(" · ");
-}
-
-/**
- * O item como vai sair no ata.md — a mesma regra de Conferencia.ParaAta.
- * `nomes = { cliente, casa }`: como a ata chama o lado quando não há nome.
- */
-export function linhaDoItem(item, nomes = {}) {
-  const texto = (item.texto || "").trim();
-  if (item.tipo === "a_confirmar") return `Confirmar: ${texto}`;
-  if (item.tipo === "resolvido") {
-    const tema = (item.tema || "").trim().replace(/:+$/, "");
-    return tema ? `${tema}: ${texto}` : texto;
-  }
-  let resp = (item.responsavel || "").trim();
-  if (!resp) resp = ((item.lado === "cliente" ? nomes.cliente : item.lado === "nosso" ? nomes.casa : "") || "").trim();
-  const prazoSemConferir = !visto(item) && (item.avisos || []).some((a) => a.tipo === "prazo");
-  const prazo = prazoSemConferir ? "" : (item.prazo || "").trim();
-  const quem = [resp, prazo].filter((x) => x).join(", ");
-  return quem ? `${texto}: ${quem}` : texto;
 }
 
 /**

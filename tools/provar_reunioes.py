@@ -1317,6 +1317,17 @@ def prova_conferencia_em_sequencia(pagina) -> None:
     conferir(any("Revisar o teto" in t for t in riscado), f"o tirado aparece riscado no mapa ({riscado})")
     pagina.keyboard.press("ArrowRight")
     esperar_cartao(pagina, "a1")
+    # O foco acompanha a navegação (senão cai no body a cada →), e o leitor de
+    # tela ouve onde se está: a região aria-live diz o item novo.
+    dentro = pagina.evaluate("() => !!document.activeElement.closest('.conferencia-seq__cartao[data-id=\"a1\"]')")
+    conferir(dentro, "depois de →, o foco está dentro do cartão do item novo")
+    anuncio = pagina.evaluate("""() => {
+      const r = document.querySelector('[role=status][aria-live=polite].so-leitor');
+      return r && r.textContent;
+    }""")
+    conferir(anuncio == "Item 7 de 7", f"e a região aria-live diz o item novo ({anuncio!r})")
+    conferir(pagina.evaluate("() => document.activeElement.closest('.conteudo').scrollTop") == 0,
+             "sem rolar a página por causa do foco")
     conferir(pagina.locator(".conferencia-seq__palco >> text=Aprovar").count() == 0,
              "o a confirmar não tem Aprovar: tem 'Dar destino'")
 
