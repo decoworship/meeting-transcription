@@ -100,4 +100,32 @@ public sealed class TipoDeReuniaoTests : IDisposable
         Assert.Equal(("daily", null), (doTipo.TipoDeAta, doTipo.Language));     // só o que era diferente
         Assert.Equal("formalizacao", cadastro.Preferencias("Algar", "Agentes", null)!.TipoDeAta);
     }
+
+    [Fact]
+    public void ArquivoPresoNaJuncaoDaMensagemEmPortuguesEJuntarDeNovoTerminaSemDuplicar()
+    {
+        string a = AcervoTests.Gravar(_raiz, "2026-10-14_10-00-00", "A", cliente: "Vivo", projeto: "Faturamento B2B semanal");
+        var origem = ArquivoDoProjeto.Ler(_raiz, "Vivo", "Faturamento B2B semanal");
+        origem.Itens.Add(new() { Id = "m1", Tipo = "pendente", Texto = "Da semanal", Lado = "nosso", CriadoEm = "2026-10-01T09:00:00-03:00" });
+        origem.Salvar(_raiz);
+        var cadastro = new Projetos(Path.Combine(_raiz, "projects.json"));
+        cadastro.Salvar("Vivo", "Faturamento B2B semanal", new PreferenciasDoProjeto { InitialPrompt = "Kenan" });
+        cadastro.Salvar("Vivo", "Faturamento B2B", new PreferenciasDoProjeto { InitialPrompt = "B2B" });
+        string caminho = ArquivoDoProjeto.Caminho(_raiz, "Vivo", "Faturamento B2B semanal");
+
+        using (new FileStream(caminho, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var e = Assert.Throws<InvalidOperationException>(() =>
+                JuncaoDeProjetos.Juntar(_raiz, cadastro, ("Vivo", "Faturamento B2B semanal"), ("Vivo", "Faturamento B2B"), "Semanal"));
+            Assert.Equal(JuncaoDeProjetos.ArquivoEmUso, e.Message);   // em português, e não o texto cru do .NET
+        }
+        Assert.Contains("Faturamento B2B semanal", cadastro.ListarProjetos("Vivo"));   // o cadastro não mudou
+
+        JuncaoDeProjetos.Juntar(_raiz, cadastro, ("Vivo", "Faturamento B2B semanal"), ("Vivo", "Faturamento B2B"), "Semanal");
+
+        Assert.Equal(["Da semanal"], ArquivoDoProjeto.Ler(_raiz, "Vivo", "Faturamento B2B").Itens.Select(i => i.Texto));
+        Assert.False(File.Exists(caminho));
+        Assert.DoesNotContain("Faturamento B2B semanal", cadastro.ListarProjetos("Vivo"));
+        Assert.Equal("Faturamento B2B", DadosDaReuniao.Ler(a).Projeto);
+    }
 }

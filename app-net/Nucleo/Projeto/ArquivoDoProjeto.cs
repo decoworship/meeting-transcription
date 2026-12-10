@@ -91,7 +91,7 @@ public sealed class ArquivoDoProjeto
         return chave.Length > 0 ? chave : "sem-nome";
     }
 
-    /// <summary>O arquivo do projeto, ou um vazio se não existe ou é ilegível. Nunca lança.</summary>
+    /// <summary>O arquivo do projeto, ou um vazio se não existe, é ilegível ou está preso por outro processo. Não lança por falha de leitura.</summary>
     public static ArquivoDoProjeto Ler(string raiz, string cliente, string projeto)
     {
         try

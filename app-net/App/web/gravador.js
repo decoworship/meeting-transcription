@@ -395,7 +395,7 @@ export async function telaDoGravador(ctx) {
   });
   const perguntas = painelDePerguntas();
   // Na aba o nome da aba já diz "Perguntar": o título do bloco só fala ao leitor de tela.
-  perguntas.raiz.querySelector(".bloco__titulo").classList.add("so-leitor");
+  perguntas.raiz.querySelector(".bloco__titulo")?.classList.add("so-leitor");
   // A dica e o "salvo" das notas numa linha só, embaixo, como na prancha. O
   // atalho do print não se repete aqui: ele está no title do Capturar tela.
   const rodapeNotas = el("div", "grav-abas__dica");

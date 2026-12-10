@@ -366,21 +366,17 @@ internal sealed class Gravador(Action<Action> naUi) : IDisposable
                 if (descarte.IsFaulted)
                     MeetingApp.Nucleo.Registro.Escrever("extensao",
                         $"o descarte do servidor velho falhou: {descarte.Exception?.GetBaseException().Message}");
+                static void Falhou(Exception e) =>
+                    MeetingApp.Nucleo.Registro.Escrever("extensao", $"não religou a porta da extensão: {e.Message}");
                 try
                 {
                     naUi(() =>
                     {
                         try { if (_navegador == s) s.Ligar(); }
-                        catch (Exception e)
-                        {
-                            MeetingApp.Nucleo.Registro.Escrever("extensao", $"não religou a porta da extensão: {e.Message}");
-                        }
+                        catch (Exception e) { Falhou(e); }
                     });
                 }
-                catch (Exception e)
-                {
-                    MeetingApp.Nucleo.Registro.Escrever("extensao", $"não religou a porta da extensão: {e.Message}");
-                }
+                catch (Exception e) { Falhou(e); }
             });
             MeetingApp.Nucleo.Registro.Escrever("extensao", "porta da extensão aberta");
         }

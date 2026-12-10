@@ -21,10 +21,30 @@ namespace MeetingApp.Nucleo.Projeto;
 /// </remarks>
 public static class JuncaoDeProjetos
 {
+    /// <summary>O que a tela mostra quando um arquivo não deixou terminar a junção.</summary>
+    public const string ArquivoEmUso =
+        "Algumas reuniões não puderam ser juntadas (um arquivo estava em uso). Tente juntar de novo.";
+
     /// <param name="tipo">O tipo das reuniões da origem que ainda não têm um. Nulo, ficam sem.</param>
     /// <returns>Quantas reuniões mudaram de projeto.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// Pedido inválido, ou um arquivo em uso (<see cref="ArquivoEmUso"/>): o que já
+    /// foi religado fica, e juntar de novo termina o que faltou sem duplicar nada.
+    /// </exception>
     public static int Juntar(string raiz, Projetos cadastro, (string Cliente, string Projeto) de,
                              (string Cliente, string Projeto) para, string? tipo)
+    {
+        // Um arquivo preso (o OneDrive sincronizando, o app aberto em outra tela)
+        // não pode chegar à tela como a mensagem crua do .NET, em inglês.
+        try { return JuntarNoDisco(raiz, cadastro, de, para, tipo); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw new InvalidOperationException(ArquivoEmUso, e);
+        }
+    }
+
+    private static int JuntarNoDisco(string raiz, Projetos cadastro, (string Cliente, string Projeto) de,
+                                     (string Cliente, string Projeto) para, string? tipo)
     {
         string chaveDe = Chave(de.Cliente, de.Projeto), chavePara = Chave(para.Cliente, para.Projeto);
         if (chaveDe == chavePara) throw new InvalidOperationException("é o mesmo projeto");

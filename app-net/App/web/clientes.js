@@ -316,7 +316,7 @@ function linhaDeProjeto(cliente, projeto, ctx) {
       escolha.cliente = destinoCliente;
       executar("Não deu para juntar", () => pedir("juntar-projetos", {
         cliente, projeto, destino_cliente: destinoCliente, destino_projeto: destinoProjeto, tipo_de_reuniao: tipoDeReuniao,
-      }), recarregar, (r) => { escolha.recado = r?.texto ?? null; });
+      }), recarregar, (r) => { escolha.recado = r?.texto ?? null; }, { recarregarNoErro: true });
     } },
     "-",
     { rotulo: "Apagar projeto…", perigo: true, acao: async () => {

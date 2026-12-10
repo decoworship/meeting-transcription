@@ -301,6 +301,27 @@ public sealed class RenomeacaoDeProjetosTests : IDisposable
     }
 
     [Fact]
+    public void ArquivoDoProjetoPresoNoRenomearDaMensagemEmPortugues()
+    {
+        var cadastro = Cadastro(("Vivo", "Sherlock"));
+        // Com o nome novo já ocupado por um arquivo, o renomear tem de ler o antigo para somá-los.
+        var velho = ArquivoDoProjeto.Ler(_raiz, "Vivo", "Sherlock");
+        velho.Itens.Add(new() { Id = "m1", Tipo = "pendente", Texto = "Do velho", Lado = "nosso", CriadoEm = "2026-10-01T09:00:00-03:00" });
+        velho.Salvar(_raiz);
+        var orfao = ArquivoDoProjeto.Ler(_raiz, "Vivo", "B2B");
+        orfao.Itens.Add(new() { Id = "m1", Tipo = "pendente", Texto = "Do órfão", Lado = "nosso", CriadoEm = "2026-09-01T09:00:00-03:00" });
+        orfao.Salvar(_raiz);
+
+        using (new FileStream(ArquivoDoProjeto.Caminho(_raiz, "Vivo", "Sherlock"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var e = Assert.Throws<InvalidOperationException>(() =>
+                RenomeacaoDeProjetos.RenomearProjeto(_raiz, cadastro, "Vivo", "Sherlock", "B2B"));
+            Assert.Equal(RenomeacaoDeProjetos.ArquivoEmUso, e.Message);
+        }
+        Assert.Equal(["Sherlock"], cadastro.ListarProjetos("Vivo"));
+    }
+
+    [Fact]
     public void SomarUmArquivoNeleMesmoNaoMexeEmNada()
     {
         // "Pónte" e "Ponte" dão o mesmo caminho: a chave é minúscula e sem acento.
