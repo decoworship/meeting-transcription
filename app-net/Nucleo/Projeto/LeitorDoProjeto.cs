@@ -41,8 +41,9 @@ public static class LeitorDoProjeto
     /// eventos), pelo WSL, foram 268 s contra 17 s (09/12/2026).
     /// </para>
     /// <para>
-    /// <b>As gravações também dizem que projetos existem.</b> Renomear um projeto
-    /// não religa as reuniões, apagá-lo deixa as reuniões onde estão, e o chip da
+    /// <b>As gravações também dizem que projetos existem.</b> Apagar um projeto
+    /// deixa as reuniões onde estão, renomear religava só o cadastro até o UI-10
+    /// (10/12/2026) — e há acervo renomeado antes disso —, e o chip da
     /// reunião aceita um nome que o cadastro não tem: em todos esses casos as
     /// pendências moram num nome que só as gravações conhecem, e contá-las só
     /// pelo cadastro as escondia. O cadastro manda no nome quando os dois

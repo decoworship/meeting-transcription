@@ -45,31 +45,7 @@ public static class JuncaoDeProjetos
                 movidas++;
             }
 
-        // O que aconteceu fora de reunião: os itens manuais da origem ganham ids
-        // depois dos do destino, e os acontecimentos deles acompanham.
-        var origem = ArquivoDoProjeto.Ler(raiz, de.Cliente, de.Projeto);
-        if (origem.Itens.Count > 0 || origem.Acontecimentos.Count > 0)
-        {
-            var destino = ArquivoDoProjeto.Ler(raiz, para.Cliente, para.Projeto);
-            int maior = destino.Itens.Select(i => Numero(i.Id)).DefaultIfEmpty(0).Max();
-            var novoId = new Dictionary<string, string>();
-            foreach (var i in origem.Itens)
-            {
-                novoId[i.Id] = "m" + (++maior);
-                i.Id = novoId[i.Id];
-                destino.Itens.Add(i);
-            }
-            foreach (var a in origem.Acontecimentos)
-            {
-                if (a.Reuniao.Length == 0 && novoId.TryGetValue(a.Item, out var id)) a.Item = id;
-                destino.Acontecimentos.Add(a);
-            }
-            destino.Salvar(raiz);
-        }
-        // Sem a pasta _projetos, File.Delete lança — e a junção pararia no meio,
-        // com as reuniões já movidas e o cadastro por limpar.
-        string arquivoDaOrigem = ArquivoDoProjeto.Caminho(raiz, de.Cliente, de.Projeto);
-        if (File.Exists(arquivoDaOrigem)) File.Delete(arquivoDaOrigem);
+        SomarArquivoDoProjeto(raiz, de, para);
         EstadoPropostoDoProjeto.Descartar(raiz, de.Cliente, de.Projeto);
 
         // O cadastro: o vocabulário da origem soma ao do destino, e a origem sai.
@@ -109,6 +85,46 @@ public static class JuncaoDeProjetos
             cadastro.ApagarProjeto(cOrigem!, pOrigem!);
         }
         return movidas;
+    }
+
+    /// <summary>
+    /// Os itens manuais da origem passam para o arquivo do destino, com ids
+    /// depois dos dele, e o arquivo da origem some.
+    /// </summary>
+    /// <remarks>
+    /// Também é o que o renomear usa quando o nome novo já tem arquivo — o que
+    /// sobrou de um projeto apagado com esse nome (<see cref="RenomeacaoDeProjetos"/>).
+    /// Os dois caminhos têm de ser arquivos diferentes: com o mesmo, o apagar do
+    /// fim levaria o que acabou de ser gravado.
+    /// </remarks>
+    internal static void SomarArquivoDoProjeto(string raiz, (string Cliente, string Projeto) de,
+                                               (string Cliente, string Projeto) para)
+    {
+        // O que aconteceu fora de reunião: os itens manuais da origem ganham ids
+        // depois dos do destino, e os acontecimentos deles acompanham.
+        var origem = ArquivoDoProjeto.Ler(raiz, de.Cliente, de.Projeto);
+        if (origem.Itens.Count > 0 || origem.Acontecimentos.Count > 0)
+        {
+            var destino = ArquivoDoProjeto.Ler(raiz, para.Cliente, para.Projeto);
+            int maior = destino.Itens.Select(i => Numero(i.Id)).DefaultIfEmpty(0).Max();
+            var novoId = new Dictionary<string, string>();
+            foreach (var i in origem.Itens)
+            {
+                novoId[i.Id] = "m" + (++maior);
+                i.Id = novoId[i.Id];
+                destino.Itens.Add(i);
+            }
+            foreach (var a in origem.Acontecimentos)
+            {
+                if (a.Reuniao.Length == 0 && novoId.TryGetValue(a.Item, out var id)) a.Item = id;
+                destino.Acontecimentos.Add(a);
+            }
+            destino.Salvar(raiz);
+        }
+        // Sem a pasta _projetos, File.Delete lança — e a junção pararia no meio,
+        // com as reuniões já movidas e o cadastro por limpar.
+        string arquivoDaOrigem = ArquivoDoProjeto.Caminho(raiz, de.Cliente, de.Projeto);
+        if (File.Exists(arquivoDaOrigem)) File.Delete(arquivoDaOrigem);
     }
 
     /// <summary>"Sherlock, B2B" + "Sherlock, Kenan" = "Sherlock, B2B, Kenan".</summary>

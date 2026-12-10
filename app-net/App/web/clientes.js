@@ -27,12 +27,16 @@ async function jaExiste(oQue, nome) {
   await avisar(`Já existe ${oQue} "${nome}". Escolha outro nome.`, { titulo: "Esse nome já existe" });
 }
 
-const AVISO_DO_NOME = "As reuniões já feitas continuam com o nome antigo: renomear "
-  + "aqui leva o vocabulário e as preferências, e não religa as reuniões.";
+// Desde 10/12/2026 (UI-10) renomear religa as reuniões: antes elas ficavam no
+// nome antigo, e este aviso existia para dizer isso.
+const AVISO_DO_NOME = "As reuniões já feitas vão junto para o nome novo, com o "
+  + "vocabulário e as preferências. As atas e as transcrições não mudam.";
 
 // A escolha mora no módulo: criar, renomear ou apagar recarrega a tela, e
-// quem estava num projeto tem de continuar nele.
-const escolha = { cliente: null, busca: "" };
+// quem estava num projeto tem de continuar nele. O recado também: é o que o
+// núcleo respondeu ("3 reuniões foram junto…"), e a tela que o mostra é a
+// redesenhada depois da operação.
+const escolha = { cliente: null, busca: "", recado: null };
 
 const el = (tag, classe, texto) => {
   const e = document.createElement(tag);
@@ -50,13 +54,14 @@ function botao(rotulo, classe, aoClicar) {
 
 /** Roda a op e recarrega; se falhar, diz por quê e não recarrega. */
 async function executar(titulo, op, recarregar, aoDarCerto = () => {}) {
+  let r;
   try {
-    await op();
+    r = await op();
   } catch (e) {
     await avisar(e.message, { titulo });
     return;
   }
-  aoDarCerto();
+  aoDarCerto(r);
   recarregar();
 }
 
@@ -68,6 +73,9 @@ async function executar(titulo, op, recarregar, aoDarCerto = () => {}) {
 export function abaClientes({ clientes, gravacoes, catalogo, diarizadores, tipos }, recarregar, estado) {
   const nomes = ordenar(Object.keys(clientes));
   const contagem = contar(gravacoes);
+  // No parágrafo de estado da tela, que é role=status: quem usa leitor de tela
+  // ouve, e ele some na próxima ação como o "salvo".
+  if (escolha.recado) { estado.textContent = escolha.recado; escolha.recado = null; }
   if (!nomes.includes(escolha.cliente)) escolha.cliente = nomes[0] ?? null;
 
   const painel = el("div", "painel");
@@ -146,8 +154,8 @@ export function abaClientes({ clientes, gravacoes, catalogo, diarizadores, tipos
   painel.appendChild(b);
   painel.appendChild(el("p", "campo__dica",
     "Cliente e projeto novos também nascem na tela de preparo: digite um nome que "
-    + "ainda não existe e ele passa a valer. Renomear leva junto o vocabulário e as "
-    + "preferências do projeto."));
+    + "ainda não existe e ele passa a valer. Renomear leva junto as reuniões, o "
+    + "vocabulário e as preferências do projeto."));
   return painel;
 }
 
@@ -185,7 +193,7 @@ function detalheDoCliente(cliente, projetos, ctx) {
       if (existente) { await jaExiste("o cliente", existente); return; }
       executar("Não deu para renomear",
                () => pedir("renomear-cliente", { cliente, nome: para }), recarregar,
-               () => { escolha.cliente = para; });
+               (r) => { escolha.cliente = para; escolha.recado = r?.texto ?? null; });
     });
     const apagar = botao("Apagar cliente", "aa-btn-texto clientes__perigo", async () => {
       fechar();
@@ -257,7 +265,8 @@ function linhaDeProjeto(cliente, projeto, ctx) {
       const existente = emUso(ctx.projetos.filter((n) => n !== projeto), para);
       if (existente) { await jaExiste("o projeto", existente); return; }
       executar("Não deu para renomear",
-               () => pedir("renomear-projeto", { cliente, projeto, nome: para }), recarregar);
+               () => pedir("renomear-projeto", { cliente, projeto, nome: para }), recarregar,
+               (r) => { escolha.recado = r?.texto ?? null; });
     } },
     // Para desfazer os projetos que eram tipos de reunião disfarçados
     // ("Faturamento B2B semanal"): as reuniões vão para o outro, com o tipo.

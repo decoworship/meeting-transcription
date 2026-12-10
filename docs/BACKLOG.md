@@ -159,7 +159,7 @@ transcrevendo, e o destino de teste não tem os motores. Nenhum usa cor fora de
 token, mas a conferência é de olho e nunca foi feita.
 Origem: [FASE5-HANDOFF.md](FASE5-HANDOFF.md) §6.2.
 
-### UI-10 · Renomear projeto não religa as reuniões — `bug` · `espera`
+### UI-10 · Renomear projeto não religa as reuniões — `bug` · feito em 10/12/2026
 
 Renomear um cliente ou projeto em Ajustes leva o vocabulário e as
 preferências, mas cada reunião guarda o vínculo com o nome antigo
@@ -170,6 +170,12 @@ Gatilho: a primeira vez que alguém renomear e estranhar a contagem; aí,
 religar as reuniões do nome antigo na mesma operação, com a lista delas na
 confirmação.
 Origem: revisão final do plano 4a (`superpowers/plans/2026-09-25-ui-04a-clientes.md`).
+
+**Feito em 10/12/2026**, a pedido do dono ("renomear deveria religar as
+reuniões"): `RenomeacaoDeProjetos` leva, junto com o cadastro, o
+`reuniao.json` de cada reunião, o arquivo do projeto em `_projetos/` e a
+proposta do Claude — e a tela diz quantas reuniões foram. Recusado o nome,
+nada no disco muda; a transcrição e a ata não são reescritas.
 
 ---
 

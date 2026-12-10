@@ -131,16 +131,18 @@ ESTADO = r"""
         if (!clientes[q.cliente].includes(q.projeto)) clientes[q.cliente].push(q.projeto);
         prefs[k] = { ...(prefs[k] ?? {}), ...q.prefs };
         return { clientes };
-      // Como o núcleo: nome em uso é erro, e não um "ok" que não fez nada.
+      // Como o núcleo: nome em uso é erro, e não um "ok" que não fez nada. Desde
+      // o UI-10 as reuniões vão junto, e a resposta diz quantas (RenomeacaoDeProjetos).
       case "renomear-projeto": {
         if (clientes[q.cliente].includes(q.nome)) return { erro: "já existe um projeto com esse nome" };
         const l = clientes[q.cliente]; l[l.indexOf(q.projeto)] = q.nome;
         prefs[`${q.cliente}::${q.nome}`] = prefs[k]; delete prefs[k];
-        return { clientes };
+        return { clientes, texto: "2 reuniões foram junto para o nome novo." };
       }
       case "apagar-projeto":
         clientes[q.cliente] = clientes[q.cliente].filter((p) => p !== q.projeto);
         return { clientes };
+      // Sem reunião nenhuma do cliente, o núcleo não manda texto.
       case "renomear-cliente":
         if (clientes[q.nome]) return { erro: "já existe um cliente com esse nome" };
         clientes[q.nome] = clientes[q.cliente]; delete clientes[q.cliente]; return { clientes };
@@ -339,6 +341,9 @@ def prova_renomear_e_apagar(pagina) -> None:
              f"Renomear pelo ⋯ pede renomear-projeto como sempre ({r})")
     conferir(pagina.locator(".clientes__cliente[aria-current='true']").inner_text().startswith("Vivo"),
              "renomear o projeto mantém o cliente escolhido")
+    recado = pagina.inner_text(".ajustes__estado")
+    conferir(recado == "2 reuniões foram junto para o nome novo.",
+             f"e a tela diz quantas reuniões foram junto, com o texto do núcleo ({recado!r})")
     abrir_menu(pagina, "URA nova")
     item_do_menu(pagina, "Apagar projeto…")
     pagina.click("dialog[open] button.aa-btn-primario")
@@ -348,6 +353,20 @@ def prova_renomear_e_apagar(pagina) -> None:
     pagina.click(".clientes__mais-cliente")
     conferir(pagina.is_visible(".popover >> text=Renomear cliente") and pagina.is_visible(".popover >> text=Apagar cliente"),
              "o ⋯ do cliente guarda renomear e apagar o cliente")
+
+
+def prova_renomear_cliente_sem_reuniao(pagina) -> None:
+    # O núcleo só manda texto quando alguma reunião foi junto: sem ele, a tela
+    # não inventa um recado.
+    pagina.click(".clientes__mais-cliente")
+    pagina.click(".popover >> text=Renomear cliente")
+    pagina.fill("dialog[open] input", "Algar Telecom")
+    pagina.keyboard.press("Enter")
+    pagina.wait_for_selector(".clientes__cliente[aria-current='true'] >> text=Algar Telecom", timeout=3000)
+    r = pedidos(pagina, "renomear-cliente")
+    conferir(len(r) == 1 and r[0]["cliente"] == "Algar" and r[0]["nome"] == "Algar Telecom",
+             f"Renomear cliente pede renomear-cliente, e a escolha vai para o nome novo ({r})")
+    conferir(pagina.inner_text(".ajustes__estado") == "", "sem reunião que tenha ido junto, nenhum recado")
 
 
 def prova_limpar(pagina) -> None:
@@ -371,7 +390,8 @@ def prova_renomear_para_nome_existente(pagina) -> None:
     abrir_menu(pagina, "Agentes")
     item_do_menu(pagina, "Renomear…")
     dica = pagina.inner_text("dialog[open]")
-    conferir("reuniões já feitas" in dica, f"o pedido de nome avisa que as reuniões guardam o nome antigo ({dica!r})")
+    conferir("reuniões já feitas vão junto para o nome novo" in dica and "nome antigo" not in dica,
+             f"o pedido de nome avisa que as reuniões vão junto (UI-10) ({dica!r})")
     pagina.fill("dialog[open] input", "Agente de Crédito")
     pagina.keyboard.press("Enter")
     pagina.wait_for_selector("dialog[open] >> text=já existe", timeout=3000)
@@ -697,7 +717,7 @@ prova_vozes_lado_a_lado_em_945.janela = (945, 610)
 
 PROVAS = [prova_mestre, prova_projeto_na_lista, prova_sem_parametros_em_ajustes,
           prova_parametros_na_pagina_do_projeto, prova_lado_a_lado, prova_juntar_pelo_menu, prova_busca, prova_gravar, prova_criar,
-          prova_renomear_e_apagar, prova_limpar, prova_renomear_para_nome_existente,
+          prova_renomear_e_apagar, prova_renomear_cliente_sem_reuniao, prova_limpar, prova_renomear_para_nome_existente,
           prova_cliente_existente, prova_acabamento, prova_sem_rolagem_lateral_em_945, prova_estreita,
           prova_vozes_mestre, prova_vozes_fila, prova_vozes_tocar, prova_vozes_respostas,
           prova_vozes_sugestao, prova_vozes_juntar_sugerido, prova_vozes_perfil, prova_vozes_renomear,

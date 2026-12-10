@@ -1507,21 +1507,26 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                     Responder(new Resposta { Id = p.Id, Pasta = EscolherPasta(p.Pasta) });
                     break;
 
+                // Renomear leva as reuniões junto (UI-10): o vínculo de cada uma, o
+                // arquivo do projeto e a proposta do Claude. Recusado — nome em uso,
+                // alvo sumido —, a exceção diz por quê e nada no disco mudou; não
+                // responder "ok" com nada feito é o que impede a tela de ir para o
+                // outro (revisão final do 4a).
                 case "renomear-cliente":
-                    // Falso é nome em uso (ou alvo sumido): dizer, e não responder "ok"
-                    // com nada feito — a tela iria para o outro. Revisão final do 4a.
-                    if (!_projetos.RenomearCliente(p.Cliente ?? "", p.Nome ?? ""))
-                        throw new InvalidOperationException("não deu para renomear: já existe um cliente com esse nome, ou o cliente não existe mais");
-                    Responder(new Resposta { Id = p.Id, Clientes = MapaDeClientes() });
+                {
+                    int movidas = MeetingApp.Nucleo.Projeto.RenomeacaoDeProjetos.RenomearCliente(
+                        pastaDasGravacoes, _projetos, p.Cliente ?? "", p.Nome ?? "");
+                    Responder(new Resposta { Id = p.Id, Clientes = MapaDeClientes(), Texto = ReunioesQueForamJunto(movidas) });
                     break;
+                }
 
                 case "renomear-projeto":
-                    // Falso é nome em uso (ou alvo sumido): dizer, e não responder "ok"
-                    // com nada feito — a tela iria para o outro. Revisão final do 4a.
-                    if (!_projetos.RenomearProjeto(p.Cliente ?? "", p.Projeto ?? "", p.Nome ?? ""))
-                        throw new InvalidOperationException("não deu para renomear: já existe um projeto com esse nome, ou o projeto não existe mais");
-                    Responder(new Resposta { Id = p.Id, Clientes = MapaDeClientes() });
+                {
+                    int movidas = MeetingApp.Nucleo.Projeto.RenomeacaoDeProjetos.RenomearProjeto(
+                        pastaDasGravacoes, _projetos, p.Cliente ?? "", p.Projeto ?? "", p.Nome ?? "");
+                    Responder(new Resposta { Id = p.Id, Clientes = MapaDeClientes(), Texto = ReunioesQueForamJunto(movidas) });
                     break;
+                }
 
                 // Junta um projeto em outro: as reuniões, o que aconteceu fora de
                 // reunião e o vocabulário; o nome do que some vira o tipo de reunião.
@@ -3233,6 +3238,14 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
         foreach (string c in _projetos.ListarClientes()) mapa[c] = _projetos.ListarProjetos(c);
         return mapa;
     }
+
+    /// <summary>A frase que a tela mostra depois de renomear; nenhuma quando nenhuma reunião foi junto.</summary>
+    private static string? ReunioesQueForamJunto(int movidas) => movidas switch
+    {
+        0 => null,
+        1 => "1 reunião foi junto para o nome novo.",
+        _ => $"{movidas} reuniões foram junto para o nome novo.",
+    };
 
     /// <summary>
     /// Escreve a transcrição no formato pedido, ao lado da gravação.

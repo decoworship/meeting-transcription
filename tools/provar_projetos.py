@@ -105,14 +105,19 @@ PONTE_FALSA = r"""
         case "vozes": r = { vozes: [], parecidos: [] }; break;
         case "gravador": r = { gravador: {} }; break;
         case "dispositivos": r = { dispositivos: null }; break;
-        // Como o núcleo: renomear troca o nome no cadastro e não religa as
-        // reuniões. O painel passa a trazer os dois — o nome novo, do cadastro e
-        // sem reunião, e o antigo, que as gravações continuam conhecendo.
+        // Como o núcleo (RenomeacaoDeProjetos, UI-10): o cadastro muda de nome
+        // e as reuniões vão junto — as gravações e o painel passam a conhecer só
+        // o nome novo, e a resposta diz quantas foram.
         case "renomear-projeto": {
           const l = clientes[q.cliente];
           l[l.indexOf(q.projeto)] = q.nome;
-          painel.projetos.push(P(q.cliente, q.nome));
+          let n = 0;
+          for (const g of gravacoes)
+            if (g.cliente === q.cliente && g.projeto === q.projeto) { g.projeto = q.nome; n++; }
+          for (const x of painel.projetos)
+            if (x.cliente === q.cliente && x.projeto === q.projeto) x.projeto = q.nome;
           r = { clientes };
+          if (n) r.texto = n === 1 ? "1 reunião foi junto para o nome novo." : `${n} reuniões foram junto para o nome novo.`;
           break;
         }
       }
@@ -495,23 +500,27 @@ def prova_renomear_pelo_ajustes(pagina) -> None:
     pagina.fill("dialog[open] input", "Data Lake 2")
     pagina.keyboard.press("Enter")
     pagina.wait_for_selector(".clientes__projeto .clientes__nome:text-is('Data Lake 2')", timeout=3000)
+    recado = pagina.inner_text(".ajustes__estado")
+    conferir(recado == "3 reuniões foram junto para o nome novo.",
+             f"a tela diz quantas reuniões foram junto, com o texto do núcleo ({recado!r})")
     pagina.click("#ir-projetos")
     pagina.wait_for_function("() => document.querySelector('#subtitulo').textContent.includes('com reunião')")
     novo, antigo = linha(pagina, "Data Lake 2"), linha(pagina, "Data Lake")
-    conferir(bool(novo) and novo[2] == "—", f"a lista de Projetos mostra o nome novo, ainda sem reunião ({novo})")
-    conferir(bool(antigo) and antigo[2] == "1 · 0",
-             f"e o nome antigo continua com as reuniões e as abertas, como o núcleo deixa ({antigo})")
+    conferir(bool(novo) and novo[2] == "1 · 0",
+             f"a lista de Projetos mostra o nome novo com as reuniões e as abertas (UI-10) ({novo})")
+    conferir(antigo == [], f"e o nome antigo sai da lista: não sobrou reunião nele ({antigo})")
     pagina.click(".projetos__abrir:text-is('Data Lake 2')")
     pagina.wait_for_selector(".projeto", timeout=5000)
     conferir(pagina.inner_text("#titulo") == "Grupo Vértice › Data Lake 2", "a página do projeto tem o nome novo")
-    # O endereço antigo (#projeto=Grupo Vértice/Data Lake) abre a página do nome
-    # antigo, com as reuniões que ficaram nele, e não uma tela em branco.
-    pagina.evaluate("() => import('/app.js').then((m) => m.abrirProjeto('Grupo Vértice', 'Data Lake'))")
-    pagina.wait_for_function("() => document.querySelector('#titulo').textContent === 'Grupo Vértice › Data Lake'")
     pagina.click(".barra [data-aba=reunioes]")
     pagina.wait_for_selector(".projeto .reuniao-linha", timeout=5000)
     conferir(pagina.locator(".projeto .reuniao-linha").count() == 3,
-             "o endereço antigo não deixa a tela em branco: abre o nome antigo, com as três reuniões")
+             "e as três reuniões, que foram junto para o nome novo")
+    # O endereço antigo (#projeto=Grupo Vértice/Data Lake), guardado de antes,
+    # abre a página do nome antigo — vazia, e não uma tela em branco.
+    pagina.evaluate("() => import('/app.js').then((m) => m.abrirProjeto('Grupo Vértice', 'Data Lake'))")
+    pagina.wait_for_function("() => document.querySelector('#titulo').textContent === 'Grupo Vértice › Data Lake'")
+    conferir(pagina.is_visible(".projeto"), "o endereço antigo não deixa a tela em branco")
 
 
 def prova_reuniao_volta_ao_projeto(pagina) -> None:
