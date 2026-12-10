@@ -32,6 +32,42 @@ public sealed class ArquivoDoProjetoTests : IDisposable
     }
 
     [Fact]
+    public void TentarLerSoChamaDeIlegivelOQueNaoEDoNossoFormato()
+    {
+        string caminho = ArquivoDoProjeto.Caminho(_raiz, "Acme Bebidas", "Portal de Pedidos");
+        Directory.CreateDirectory(Path.GetDirectoryName(caminho)!);
+
+        Assert.True(ArquivoDoProjeto.TentarLer(caminho, out var ausente));   // não existir não é ilegível
+        Assert.Null(ausente);
+
+        File.WriteAllText(caminho, "{ quebrado");
+        Assert.False(ArquivoDoProjeto.TentarLer(caminho, out _));
+        File.WriteAllText(caminho, """{ "versao": 9, "cliente": "x" }""");   // de uma versão mais nova
+        Assert.False(ArquivoDoProjeto.TentarLer(caminho, out _));
+        File.WriteAllText(caminho, "[1, 2]");                                // JSON são, tipo errado
+        Assert.False(ArquivoDoProjeto.TentarLer(caminho, out _));
+    }
+
+    [Fact]
+    public void ArquivoPresoPorOutroProcessoNaoViraIlegivelMasLerSegueNaoLancando()
+    {
+        var a = ArquivoDoProjeto.Ler(_raiz, "Acme Bebidas", "Portal de Pedidos");
+        a.Acontecimentos.Add(new() { Em = "2026-10-27T09:00:00-03:00", Reuniao = "2026-10-21_11-30-00", Item = "i2", Tipo = "concluida" });
+        a.Salvar(_raiz);
+        string caminho = ArquivoDoProjeto.Caminho(_raiz, "Acme Bebidas", "Portal de Pedidos");
+
+        using (new FileStream(caminho, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            // O arquivo é são: quem apagaria a origem depois de ler (a junção) recebe o erro de E/S,
+            // e não um "ilegível" que o mandaria para .nao-lido-*.
+            Assert.ThrowsAny<IOException>(() => ArquivoDoProjeto.TentarLer(caminho, out _));
+            // Para mostrar, preso é como vazio, como sempre foi.
+            Assert.Empty(ArquivoDoProjeto.Ler(_raiz, "Acme Bebidas", "Portal de Pedidos").Acontecimentos);
+        }
+        Assert.Single(ArquivoDoProjeto.Ler(_raiz, "Acme Bebidas", "Portal de Pedidos").Acontecimentos);
+    }
+
+    [Fact]
     public void QuandoAReuniaoMudaDeProjetoOsAcontecimentosDelaVaoJunto()
     {
         var de = ArquivoDoProjeto.Ler(_raiz, "Acme Bebidas", "Portal de Pedidos");

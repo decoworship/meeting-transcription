@@ -1710,8 +1710,7 @@ export async function telaDeAjustes(ctx, aba = "geral") {
       transcricao: () => abaTranscricao(config, gravar),
       atas: () => abaAtas(config, gravar, tipos ?? []),
       clientes: () => abaClientes({
-        clientes, catalogo, diarizadores: diarizadores ?? [],
-        gravacoes: gravacoes ?? [], tipos: tipos ?? [],
+        clientes, gravacoes: gravacoes ?? [], tipos: tipos ?? [],
       }, () => recarregar(), estado),
       vozes: () => abaVozes({ vozes, parecidos: parecidos ?? [] }, estado),
     }[atual]();

@@ -92,10 +92,18 @@ public sealed class ArquivoDoProjeto
     }
 
     /// <summary>O arquivo do projeto, ou um vazio se não existe ou é ilegível. Nunca lança.</summary>
-    public static ArquivoDoProjeto Ler(string raiz, string cliente, string projeto) =>
-        TentarLer(Caminho(raiz, cliente, projeto), out var lido) && lido is not null
-            ? lido
-            : new ArquivoDoProjeto { Cliente = cliente?.Trim() ?? "", Projeto = projeto?.Trim() ?? "" };
+    public static ArquivoDoProjeto Ler(string raiz, string cliente, string projeto)
+    {
+        try
+        {
+            if (TentarLer(Caminho(raiz, cliente, projeto), out var lido) && lido is not null) return lido;
+        }
+        // Preso por outro processo, ou sem permissão: para mostrar, é como vazio.
+        // O TentarLer deixa estes subirem, porque quem apaga depois de ler não
+        // pode confundir "não consegui abrir" com "não é um arquivo nosso".
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return new ArquivoDoProjeto { Cliente = cliente?.Trim() ?? "", Projeto = projeto?.Trim() ?? "" };
+    }
 
     /// <summary>
     /// Falso só quando o arquivo existe e não se consegue lê-lo — corrompido, ou
@@ -105,6 +113,12 @@ public sealed class ArquivoDoProjeto
     /// O <see cref="Ler"/> trata os dois casos como "vazio", que é o certo para
     /// mostrar; quem vai <b>apagar</b> o arquivo depois de ler precisa saber a
     /// diferença, senão apaga bytes que não leu (<see cref="JuncaoDeProjetos"/>).
+    /// <para>
+    /// Só o <b>formato</b> é "ilegível": JSON quebrado ou tipo que não é o nosso.
+    /// Um <see cref="IOException"/> (o arquivo preso por outro processo, a rede
+    /// que caiu) sobe: o arquivo pode estar são, e tratá-lo como ilegível o
+    /// mandaria para <c>.nao-lido-*</c> por um problema que passa.
+    /// </para>
     /// </remarks>
     internal static bool TentarLer(string caminho, out ArquivoDoProjeto? lido)
     {
@@ -117,7 +131,7 @@ public sealed class ArquivoDoProjeto
                 ? a : null;
             return lido is not null;
         }
-        catch (Exception)
+        catch (Exception e) when (e is JsonException or NotSupportedException)
         {
             return false;
         }

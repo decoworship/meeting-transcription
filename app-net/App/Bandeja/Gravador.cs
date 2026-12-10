@@ -357,7 +357,31 @@ internal sealed class Gravador(Action<Action> naUi) : IDisposable
             // presa e só tentaria de novo em 30 s, com a extensão fora nesse
             // meio-tempo. Liga depois do descarte, na UI, e só se ainda é ele.
             if (_descarteDoNavegador.IsCompleted) s.Ligar();
-            else _ = _descarteDoNavegador.ContinueWith(_ => naUi(() => { if (_navegador == s) s.Ligar(); }));
+            else _ = _descarteDoNavegador.ContinueWith(descarte =>
+            {
+                // Sem isto a falha some: ninguém espera esta continuação, e a
+                // extensão ficaria sem porta sem que o registro dissesse por quê.
+                // O descarte que falhou não impede de religar: o que ele soltava
+                // ou foi solto, ou o Ligar diz que a porta está presa.
+                if (descarte.IsFaulted)
+                    MeetingApp.Nucleo.Registro.Escrever("extensao",
+                        $"o descarte do servidor velho falhou: {descarte.Exception?.GetBaseException().Message}");
+                try
+                {
+                    naUi(() =>
+                    {
+                        try { if (_navegador == s) s.Ligar(); }
+                        catch (Exception e)
+                        {
+                            MeetingApp.Nucleo.Registro.Escrever("extensao", $"não religou a porta da extensão: {e.Message}");
+                        }
+                    });
+                }
+                catch (Exception e)
+                {
+                    MeetingApp.Nucleo.Registro.Escrever("extensao", $"não religou a porta da extensão: {e.Message}");
+                }
+            });
             MeetingApp.Nucleo.Registro.Escrever("extensao", "porta da extensão aberta");
         }
         else if (!QuerAExtensao && _navegador is { } velho)

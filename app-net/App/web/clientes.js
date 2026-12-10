@@ -73,11 +73,11 @@ async function executar(titulo, op, recarregar, aoDarCerto = () => {}, { recarre
 }
 
 /**
- * @param dados `{ clientes, gravacoes, catalogo, diarizadores, tipos }`
+ * @param dados `{ clientes, gravacoes, tipos }`
  * @param recarregar redesenha a tela de Ajustes inteira, relendo o núcleo.
  * @param estado o parágrafo "salvando… / salvo" da tela de Ajustes.
  */
-export function abaClientes({ clientes, gravacoes, catalogo, diarizadores, tipos }, recarregar, estado) {
+export function abaClientes({ clientes, gravacoes, tipos }, recarregar, estado) {
   const nomes = ordenar(Object.keys(clientes));
   const contagem = contar(gravacoes);
   // No parágrafo de estado da tela, que é role=status: quem usa leitor de tela
@@ -148,7 +148,7 @@ export function abaClientes({ clientes, gravacoes, catalogo, diarizadores, tipos
 
     function desenharDetalhe() {
       detalhe.replaceChildren(detalheDoCliente(escolha.cliente, clientes[escolha.cliente],
-        { contagem, catalogo, diarizadores, tipos, recarregar, estado, nomes, clientes, gravacoes }));
+        { contagem, tipos, recarregar, estado, nomes, clientes, gravacoes }));
     }
 
     mestre.append(busca, lista);

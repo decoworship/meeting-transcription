@@ -2148,7 +2148,6 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
 
         string agendaStatus = "desconectada";
         Dictionary<(string, string), DateTimeOffset> proximas = [];
-        var apontados = new Dictionary<(string, string), MeetingApp.Nucleo.Projeto.ProjetoDoEvento>();
         if (busca is not null)
         {
             try
@@ -2169,7 +2168,6 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                             if (!memo.TryGetValue((e.Id, e.Titulo), out var achado))
                                 memo[(e.Id, e.Titulo)] = achado =
                                     MeetingApp.Nucleo.Projeto.ProjetoDaAgenda.Achar(reunioes, e.Id, e.Titulo);
-                            if (achado is not null) apontados[Chave(achado.Cliente, achado.Projeto)] = achado;
                             return achado;
                         });
                     });
@@ -2188,7 +2186,6 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
         }
 
         var projetos = new List<ProjetoDoPainel>();
-        var vistos = new HashSet<(string, string)>();
         ProjetoDoPainel Montar(string c, string pr, MeetingApp.Nucleo.Projeto.ResumoDoProjeto resumo, (string, string) chave) => new()
         {
             Cliente = c, Projeto = pr,
@@ -2196,18 +2193,11 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
             Proxima = proximas.TryGetValue(chave, out var quando)
                 ? quando.ToString("yyyy-MM-ddTHH:mm:sszzz", System.Globalization.CultureInfo.InvariantCulture) : null,
         };
+        // Todo projeto que um evento aponta já está em `lidos`: o casamento
+        // (ProjetoDaAgenda.Achar) só devolve reunião com cliente e projeto, e é
+        // dessas mesmas reuniões, pela mesma chave, que o PorProjeto monta a lista.
         foreach (var (c, pr, resumo) in lidos)
-        {
-            var chave = Chave(c, pr);
-            vistos.Add(chave);
-            projetos.Add(Montar(c, pr, resumo, chave));
-        }
-        // O projeto que um evento aponta sai de uma gravação, e o PorProjeto já o
-        // trouxe; isto só guarda a promessa de que ele não some se um dia o
-        // casamento achar projeto por outro caminho. Em memória: não relê o acervo.
-        foreach (var (chave, achado) in apontados.Where(x => !vistos.Contains(x.Key)))
-            projetos.Add(Montar(achado.Cliente, achado.Projeto, MeetingApp.Nucleo.Projeto.ResumoDoProjeto.De(
-                MeetingApp.Nucleo.Projeto.LeitorDoProjeto.Ler(pastaDasGravacoes, reunioes, achado.Cliente, achado.Projeto), hoje), chave));
+            projetos.Add(Montar(c, pr, resumo, Chave(c, pr)));
         return new Resposta { Id = id, Agenda = agendaStatus, Projetos = projetos };
     }
 
