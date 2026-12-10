@@ -5,10 +5,15 @@ using System.Text.Json;
 namespace MeetingApp.Nucleo.Claude;
 
 /// <summary>Uma reunião como o Claude a vê na lista: o bastante para escolher qual ler.</summary>
+/// <param name="EventoDaAgenda">
+/// O <c>calendar_event_id</c> do <c>meta.json</c>: o painel dos projetos casa a
+/// agenda com o projeto sobre a lista já lida (<see cref="MeetingApp.Nucleo.Projeto.ProjetoDaAgenda"/>),
+/// em vez de abrir cada <c>meta.json</c> de novo.
+/// </param>
 public sealed record ReuniaoNoAcervo(
     string Id, string Pasta, string? Titulo, DateTime Quando, double DuracaoS,
     string? Cliente, string? Projeto, IReadOnlyList<string> Convidados,
-    bool Transcrita, bool TemAta, bool AtaVelha, bool TemNotas)
+    bool Transcrita, bool TemAta, bool AtaVelha, bool TemNotas, string? EventoDaAgenda = null)
 {
     /// <summary>"22/10/2026 09:00 · Semanal do Portal" — como a reunião é chamada numa linha.</summary>
     public string Rotulo => $"{Quando:dd/MM/yyyy HH:mm} · {Titulo ?? Id}";
@@ -275,6 +280,26 @@ public sealed class Acervo(string pastaDasGravacoes)
         return sb.ToString();
     }
 
+    /// <summary>
+    /// A versão da transcrição: a data do arquivo, em ISO 8601, ou nulo.
+    /// </summary>
+    /// <remarks>
+    /// Os números das falas que <c>preparar_ata</c> entrega só valem para a
+    /// transcrição que foi lida. Se alguém a corrigiu entre a leitura e a
+    /// proposta, a numeração andou, e <c>propor_ata</c> recusa em vez de gravar
+    /// uma prova que aponta a fala errada.
+    /// </remarks>
+    public static string? VersaoDaTranscricao(ReuniaoNoAcervo r)
+    {
+        string caminho = Path.Combine(r.Pasta, "transcricao.json");
+        try
+        {
+            return File.Exists(caminho)
+                ? File.GetLastWriteTimeUtc(caminho).ToString("o", CultureInfo.InvariantCulture) : null;
+        }
+        catch (Exception) { return null; }
+    }
+
     /// <summary>"Cliente › Projeto", só o que existir, ou nulo.</summary>
     public static string? Vinculo(ReuniaoNoAcervo r) =>
         (r.Cliente, r.Projeto) switch
@@ -449,12 +474,13 @@ public sealed class Acervo(string pastaDasGravacoes)
         double duracao = raiz.TryGetProperty("duration_s", out var d) && d.ValueKind == JsonValueKind.Number
             ? d.GetDouble() : 0;
 
-        string? titulo = null, inicio = null;
+        string? titulo = null, inicio = null, evento = null;
         var convidados = new List<string>();
         if (raiz.TryGetProperty("meeting", out var m) && m.ValueKind == JsonValueKind.Object)
         {
             titulo = Texto(m, "title");
             inicio = Texto(m, "start");
+            evento = Texto(m, "calendar_event_id");
             if (m.TryGetProperty("attendees", out var a) && a.ValueKind == JsonValueKind.Array)
                 foreach (var n in a.EnumerateArray())
                     if (n.ValueKind == JsonValueKind.String && n.GetString() is { Length: > 0 } nome)
@@ -470,7 +496,7 @@ public sealed class Acervo(string pastaDasGravacoes)
             vinculo.Cliente, vinculo.Projeto, convidados,
             File.Exists(Path.Combine(pasta, "transcricao.json")),
             File.Exists(Path.Combine(pasta, "ata.md")), EstadoDaAta.EstaVelha(pasta),
-            Notas.Existem(pasta));
+            Notas.Existem(pasta), evento);
     }
 
     /// <summary>

@@ -1,9 +1,12 @@
 import { pedir } from "/ponte.js";
 import { alerta, campo, secao, campoComSugestoes, preencherSugestoes, corDoFalante } from "/pecas.js";
+import { tiposDoProjeto } from "/projeto-regras.js";
 import { transcrever as pedirTranscricao, assinarTranscricoes, emCurso,
          ultimoResultado, cancelar } from "/transcricoes.js";
 import { blocoDeNotas } from "/notas.js";
-import { duracao, quando, tituloDe, botaoApagarGravacao } from "/app.js";
+import { duracao, quando, tituloDe, apagarGravacao } from "/app.js";
+import { menuDeAcoes } from "/menu.js";
+import { diaDe } from "/reunioes-regras.js";
 import { campoDeEtiquetas } from "/etiquetas.js";
 import { separarTermos, estadoDasEtapas, resumoDoMotor, opcoesDeModelo } from "/reuniao-regras.js";
 
@@ -16,7 +19,7 @@ import { separarTermos, estadoDasEtapas, resumoDoMotor, opcoesDeModelo } from "/
  * sabe de si: título e convidados vêm da agenda, e cliente/projeto vêm do
  * último uso. O que o usuário faz aqui é conferir, não digitar do zero.
  */
-export async function telaDePreparo(g, { cabecalho, tela, navegar, aoTerminar }) {
+export async function telaDePreparo(g, { cabecalho, tela, navegar, acoesDaBarra, aoTerminar, voltar = null }) {
   navegar();
   // A escolha do projeto, carregada com as preferências e repassada intacta.
   let modeloDeDiarizacao = null;
@@ -36,7 +39,12 @@ export async function telaDePreparo(g, { cabecalho, tela, navegar, aoTerminar })
   // — que chega depois, por não haver ordem garantida — pisar na de agora.
   let cargaDeProjeto = 0;
 
-  cabecalho(tituloDe(g), `${duracao(g.duracao_s)} · ${quando(g.nome)}`, true);
+  cabecalho(tituloDe(g), [duracao(g.duracao_s), diaDe(g.nome) ? quando(g.nome) : null], voltar ?? true);
+  // Apagar a gravação mora no ⋯ da barra, longe do Transcrever, que se clica
+  // sem pensar: a ação mais destrutiva do app não divide mais a linha dele.
+  acoesDaBarra(menuDeAcoes("Mais ações da gravação", [
+    { rotulo: "Apagar gravação…", perigo: true, acao: () => apagarGravacao(g) },
+  ]));
   tela.replaceChildren();
 
   // O vínculo vem junto: cliente e projeto escolhidos antes sobrevivem a sair
@@ -132,16 +140,50 @@ export async function telaDePreparo(g, { cabecalho, tela, navegar, aoTerminar })
     campoComSugestoes("Cliente", "cliente", Object.keys(clientes), vinculo.cliente ?? ""),
     campoComSugestoes("Projeto", "projeto", clientes[vinculo.cliente] ?? [],
                       vinculo.projeto ?? ""),
+    // O tipo separa as reuniões dentro do projeto (diária, semanal…), e manda na
+    // série da página do projeto. Opcional: sem ele, a série sai da agenda.
+    campoComSugestoes("Tipo de reunião", "tipo-de-reuniao", [], vinculo.tipo_de_reuniao ?? ""),
     campo("Data", "input", { id: "data", tipo: "date", valor: dataDe(g.nome) }),
   );
   reuniao.appendChild(linha1);
 
-  // ---- motor, dobrado: se mexe uma vez por projeto, e a linha fechada já diz
-  // o que ele escolhe. Os ids ficam os mesmos, e com eles tudo o que os lê.
-  const motor = document.createElement("details");
-  motor.className = "bloco preparo__motor";
-  const motorResumo = document.createElement("summary");
-  motorResumo.className = "preparo__motor-resumo";
+  // ---- vocabulário e parâmetros, dobrados juntos
+  //
+  // Os dois se acertam uma vez por projeto e depois só viajam: aberto, o bloco
+  // empurrava o Transcrever para baixo da dobra em toda reunião, para mostrar o
+  // que ninguém ia mexer. Fechado, a linha do resumo diz o que está valendo —
+  // quantos termos, qual motor — e abre quando a pessoa quer ajustar (pedido do
+  // dono, 10/12/2026). Os ids ficam os mesmos, e com eles tudo o que os lê.
+  const ajustes = document.createElement("details");
+  ajustes.className = "bloco preparo__ajustes";
+  const ajustesResumo = document.createElement("summary");
+  ajustesResumo.className = "preparo__ajustes-resumo";
+
+  const vocab = document.createElement("div");
+  vocab.className = "preparo__vocabulario";
+  const termos = campoDeEtiquetas({
+    id: "vocabulario", rotulo: "Termos do projeto",
+    // Cada termo posto ou tirado grava no projeto — o equivalente do blur da
+    // caixa de antes, que gravava ao sair dela.
+    aoMudar: () => { guardarVocabulario(); pintarResumo(); },
+  });
+  const dica = document.createElement("p");
+  dica.className = "campo__dica";
+  // O aviso de 224 tokens do app antigo morreu de propósito: a correção
+  // fonética a jusante recupera o termo mesmo quando o modelo erra a grafia,
+  // então a lista não tem mais teto (FASE0 5-A).
+  dica.textContent =
+    "Nomes de pessoas, jargão, nomes de sistemas — Enter ou vírgula separam. "
+    + "Sem limite de tamanho: o que o modelo escrever parecido é corrigido depois.";
+  // Os termos que as notas revelaram, oferecidos um a um.
+  //
+  // Sugestão e não injeção: o nome vai para o vocabulário quando a pessoa
+  // clica, porque quem escreveu a nota sabe o que é nome de sistema e o que é
+  // a primeira palavra de uma frase (FASE3.md §3).
+  const sugestoes = document.createElement("div");
+  sugestoes.className = "sugestoes";
+  vocab.append(termos.raiz, dica, sugestoes);
+
   const linha2 = document.createElement("div");
   linha2.className = "linha";
   const campoModelo = campo("Modelo", "select", { id: "modelo" });
@@ -169,75 +211,82 @@ export async function telaDePreparo(g, { cabecalho, tela, navegar, aoTerminar })
     // nem isso, era duas mentiras na mesma linha (FASE0-RESULTADOS).
     campo("Separar falantes", "select", { id: "diarizacao", opcoes: ["sim", "não"] }),
   );
-  motor.append(motorResumo, linha2);
+  ajustes.append(ajustesResumo, vocab, linha2);
 
+  // Lidos de dentro do bloco, e não do documento: as sugestões das notas
+  // podem chegar antes de o formulário estar na tela, e o resumo é pintado
+  // a cada uma.
   const escolhaDoMotor = () => ({
-    modelo: document.getElementById("modelo").value,
-    idioma: document.getElementById("idioma").value,
-    diarizar: document.getElementById("diarizacao").value === "sim",
+    modelo: seletorDeModelo.value,
+    idioma: ajustes.querySelector("#idioma").value,
+    diarizar: ajustes.querySelector("#diarizacao").value === "sim",
   });
-  const pintarMotor = () => { motorResumo.textContent = `Motor · ${resumoDoMotor(escolhaDoMotor())}`; };
+  const quantosTermos = () => separarTermos(termos.valor()).length;
+
+  /**
+   * A linha do bloco fechado: o que está valendo, sem precisar abrir.
+   *
+   * As sugestões das notas moram dentro do bloco, e fechado ele as esconderia
+   * em silêncio — quem anotou um nome de sistema não saberia que há o que
+   * acrescentar. Por isso, quando há sugestão, a linha ganha uma etiqueta que
+   * diz quantas.
+   */
+  function pintarResumo() {
+    const n = quantosTermos();
+    const linha = [
+      "Vocabulário e parâmetros",
+      n ? `${n} ${n === 1 ? "termo" : "termos"}` : "sem vocabulário",
+      resumoDoMotor(escolhaDoMotor()),
+    ];
+    const s = sugestoes.querySelectorAll(".sugestao").length;
+    const etiqueta = document.createElement("span");
+    etiqueta.className = "aa-etiqueta preparo__ajustes-sugestoes";
+    etiqueta.textContent = `${s} ${s === 1 ? "sugestão" : "sugestões"} das notas`;
+    ajustesResumo.replaceChildren(linha.join(" · "), ...(s ? [etiqueta] : []));
+  }
 
   // ---- notas escritas durante a reunião
   //
-  // Antes do vocabulário de propósito: é delas que saem os nomes próprios e as
-  // siglas que o vocabulário quer, e lê-las primeiro é a ordem em que a pessoa
-  // vai querer copiar.
+  // Elas abastecem as sugestões do vocabulário: é delas que saem os nomes
+  // próprios e as siglas que ele quer.
   const blocoNotas = secao("Notas");
   blocoNotas.id = "painel-preparo-notas";
   const notas = blocoDeNotas(g.caminho, { linhas: 5, aoMudar: (t) => sugerirTermos(t) });
   blocoNotas.appendChild(notas.raiz);
 
-  // ---- vocabulário
-  const vocab = secao("Vocabulário");
-  const termos = campoDeEtiquetas({
-    id: "vocabulario", rotulo: "Termos do projeto",
-    // Cada termo posto ou tirado grava no projeto — o equivalente do blur da
-    // caixa de antes, que gravava ao sair dela.
-    aoMudar: () => guardarVocabulario(),
-  });
-  const dica = document.createElement("p");
-  dica.className = "campo__dica";
-  // O aviso de 224 tokens do app antigo morreu de propósito: a correção
-  // fonética a jusante recupera o termo mesmo quando o modelo erra a grafia,
-  // então a lista não tem mais teto (FASE0 5-A).
-  dica.textContent =
-    "Nomes de pessoas, jargão, nomes de sistemas — Enter ou vírgula separam. "
-    + "Sem limite de tamanho: o que o modelo escrever parecido é corrigido depois.";
-  // Os termos que as notas revelaram, oferecidos um a um.
-  //
-  // Sugestão e não injeção: o nome vai para o vocabulário quando a pessoa
-  // clica, porque quem escreveu a nota sabe o que é nome de sistema e o que é
-  // a primeira palavra de uma frase (FASE3.md §3).
-  const sugestoes = document.createElement("div");
-  sugestoes.className = "sugestoes";
-  vocab.append(termos.raiz, dica, sugestoes);
+  // Os últimos termos que as notas deram, para refiltrar quando o vocabulário
+  // do projeto chega: as notas costumam carregar antes dele, e sem refiltrar a
+  // linha contava como sugestão o termo que o projeto já tinha.
+  let candidatosDasNotas = [];
 
   function sugerirTermos(candidatos) {
+    candidatosDasNotas = candidatos;
     sugestoes.replaceChildren();
 
     const jaTem = new Set(separarTermos(termos.valor()).map((t) => t.toLocaleLowerCase("pt-BR")));
     const novos = candidatos.filter((t) => !jaTem.has(t.toLocaleLowerCase("pt-BR")));
-    if (novos.length === 0) return;
+    if (novos.length > 0) {
+      const rotulo = document.createElement("span");
+      rotulo.className = "campo__dica";
+      rotulo.textContent = "Das suas notas:";
+      sugestoes.appendChild(rotulo);
 
-    const rotulo = document.createElement("span");
-    rotulo.className = "campo__dica";
-    rotulo.textContent = "Das suas notas:";
-    sugestoes.appendChild(rotulo);
-
-    for (const termo of novos.slice(0, 12)) {
-      const b = document.createElement("button");
-      b.className = "aa-etiqueta sugestao";
-      b.type = "button";
-      b.textContent = `+ ${termo}`;
-      b.title = "Acrescentar ao vocabulário";
-      b.addEventListener("click", () => {
-        termos.acrescentar(termo);
-        b.remove();
-        if (sugestoes.querySelectorAll(".sugestao").length === 0) sugestoes.replaceChildren();
-      });
-      sugestoes.appendChild(b);
+      for (const termo of novos.slice(0, 12)) {
+        const b = document.createElement("button");
+        b.className = "aa-etiqueta sugestao";
+        b.type = "button";
+        b.textContent = `+ ${termo}`;
+        b.title = "Acrescentar ao vocabulário";
+        b.addEventListener("click", () => {
+          termos.acrescentar(termo);
+          b.remove();
+          if (sugestoes.querySelectorAll(".sugestao").length === 0) sugestoes.replaceChildren();
+          pintarResumo();
+        });
+        sugestoes.appendChild(b);
+      }
     }
+    pintarResumo();
   }
 
   const acoes = document.createElement("div");
@@ -249,7 +298,7 @@ export async function telaDePreparo(g, { cabecalho, tela, navegar, aoTerminar })
 
   const aviso = document.createElement("span");
   aviso.className = "campo__dica";
-  acoes.append(botao, aviso, botaoApagarGravacao(g));
+  acoes.append(botao, aviso);
 
   const andamento = document.createElement("div");
   andamento.className = "preparo__andamento";
@@ -258,20 +307,27 @@ export async function telaDePreparo(g, { cabecalho, tela, navegar, aoTerminar })
   resumo.className = "preparo__resumo";
   resumo.hidden = true;
 
-  forma.append(reuniao, vocab, motor, acoes);
+  forma.append(reuniao, ajustes, acoes);
   // As notas ficam fora do formulário: não são mandadas ao motor, e anotar
   // enquanto a transcrição roda é uso normal — elas não se trancam com ele.
   tela.append(andamento, resumo, ...(legendaGravada ? [legendaGravada] : []), forma, blocoNotas);
-  pintarMotor();
+  pintarResumo();
 
   // ---- ligações entre os campos
   const campoCliente = document.getElementById("cliente");
   const campoProjeto = document.getElementById("projeto");
+  const campoTipo = document.getElementById("tipo-de-reuniao");
+  campoTipo.placeholder = "opcional: diária, semanal…";
+  // As sugestões são os tipos que o projeto já usa; a lista de gravações sai uma vez.
+  const gravacoesDoAcervo = pedir("gravacoes").then((r) => r.gravacoes).catch(() => []);
+  const sugerirTipos = async () => preencherSugestoes(document.getElementById("tipo-de-reuniao-lista"),
+    tiposDoProjeto(await gravacoesDoAcervo, campoCliente.value.trim(), campoProjeto.value.trim()));
+  sugerirTipos();
 
   // O que foi mandado, numa linha: é o que o formulário diz enquanto não se
   // pode mais editá-lo.
   const linhaDeResumo = () => {
-    const n = separarTermos(termos.valor()).length;
+    const n = quantosTermos();
     return [
       [campoCliente.value.trim(), campoProjeto.value.trim()].filter(Boolean).join(" › ") || null,
       resumoDoMotor(escolhaDoMotor()),
@@ -291,9 +347,11 @@ export async function telaDePreparo(g, { cabecalho, tela, navegar, aoTerminar })
   async function carregarPreferencias() {
     if (!campoCliente.value || !campoProjeto.value) return;
     const minhaCarga = ++cargaDeProjeto;
+    // Com tipo de reunião, as dele: o que ele sobrepõe, e o resto do projeto.
     const { prefs } = await pedir("prefs", {
       cliente: campoCliente.value,
       projeto: campoProjeto.value,
+      tipo_de_reuniao: campoTipo.value.trim(),
     });
 
     // Uma troca de projeto mais nova já começou enquanto esta resposta vinha:
@@ -318,7 +376,7 @@ export async function telaDePreparo(g, { cabecalho, tela, navegar, aoTerminar })
       // projeto novo, e a próxima etiqueta posta ou tirada gravava esses
       // termos velhos nele.
       termos.definir("");
-      pintarMotor();
+      sugerirTermos(candidatosDasNotas);
       return;
     }
     aviso.textContent = "preferências do projeto carregadas";
@@ -326,9 +384,9 @@ export async function telaDePreparo(g, { cabecalho, tela, navegar, aoTerminar })
     if (prefs.language) document.getElementById("idioma").value = prefs.language;
     document.getElementById("diarizacao").value = prefs.diarization === false ? "não" : "sim";
     termos.definir(prefs.initial_prompt ?? "");
-    pintarMotor();
-    // Qual pipeline separa os falantes não tem campo nesta tela — escolhe-se em
-    // Ajustes › Clientes, por projeto, e aqui ele só viaja. Guardá-lo é o que
+    sugerirTermos(candidatosDasNotas);
+    // Qual pipeline separa os falantes não tem campo nesta tela — escolhe-se na
+    // aba Parâmetros da página do projeto, e aqui ele só viaja. Guardá-lo é o que
     // impede as duas gravações abaixo de o substituírem por uma constante.
     modeloDeDiarizacao = prefs.diar_model ?? null;
   }
@@ -346,6 +404,7 @@ export async function telaDePreparo(g, { cabecalho, tela, navegar, aoTerminar })
         gravacao: g.caminho,
         cliente: campoCliente.value.trim(),
         projeto: campoProjeto.value.trim(),
+        tipo_de_reuniao: campoTipo.value.trim(),
       });
     } catch {
       // Não vale interromper o preparo por causa disto: o vínculo é gravado de
@@ -373,17 +432,14 @@ export async function telaDePreparo(g, { cabecalho, tela, navegar, aoTerminar })
     if (!prefsProntas) return;
 
     try {
-      await pedir("salvar-projeto", {
-        cliente, projeto,
-        prefs: {
-          language: document.getElementById("idioma").value.trim(),
-          model_size: document.getElementById("modelo").value,
-          engine: "faster-whisper",
-          diarization: document.getElementById("diarizacao").value === "sim",
-          diar_model: modeloDeDiarizacao,
-          condition_on_previous_text: false,
-          initial_prompt: termos.valor(),
-        },
+      await gravarPreferenciasDaTela(cliente, projeto, {
+        language: document.getElementById("idioma").value.trim(),
+        model_size: document.getElementById("modelo").value,
+        engine: "faster-whisper",
+        diarization: document.getElementById("diarizacao").value === "sim",
+        diar_model: modeloDeDiarizacao,
+        condition_on_previous_text: false,
+        initial_prompt: termos.valor(),
       });
     } catch {
       // O vocabulário é gravado de novo ao transcrever; falhar aqui não pode
@@ -417,7 +473,8 @@ export async function telaDePreparo(g, { cabecalho, tela, navegar, aoTerminar })
     atualizarProjetos(); carregarEliberar(); guardarVinculo();
   });
   campoCliente.addEventListener("input", atualizarProjetos);
-  campoProjeto.addEventListener("change", () => { carregarEliberar(); guardarVinculo(); });
+  campoProjeto.addEventListener("change", () => { carregarEliberar(); guardarVinculo(); sugerirTipos(); });
+  campoTipo.addEventListener("change", () => { guardarVinculo(); carregarEliberar(); });
   // O blur é a rede: grava de novo quando o campo perde o foco, inclusive nos
   // caminhos em que o change não chega a disparar. Gravar duas vezes o mesmo
   // valor não custa nada — são dois campos num JSON pequeno.
@@ -428,7 +485,7 @@ export async function telaDePreparo(g, { cabecalho, tela, navegar, aoTerminar })
   // sair do campo, e não só ao transcrever. O vocabulário grava a cada termo
   // posto ou tirado, pelo `aoMudar` do campo de etiquetas.
   for (const id of ["modelo", "idioma", "diarizacao"])
-    document.getElementById(id).addEventListener("change", () => { guardarVocabulario(); pintarMotor(); });
+    document.getElementById(id).addEventListener("change", () => { guardarVocabulario(); pintarResumo(); });
 
   // As preferências do projeto que já veio vinculado, lidas na montagem.
   //
@@ -605,21 +662,18 @@ async function transcrever(g, botao, partes, modeloDeDiarizacao = null, vocabula
     const cliente = document.getElementById("cliente").value.trim();
     const projeto = document.getElementById("projeto").value.trim();
     if (cliente && projeto) {
-      await pedir("salvar-projeto", {
-        cliente, projeto,
-        prefs: {
+      await gravarPreferenciasDaTela(cliente, projeto, {
           language: document.getElementById("idioma").value.trim(),
           model_size: document.getElementById("modelo").value,
           engine: "faster-whisper",
           diarization: diar === "sim",
           // Repassado como veio. Escrever uma constante aqui apagava, a cada
-          // transcrição, o que a pessoa tivesse escolhido em Ajustes › Clientes
-          // — e não se notava, porque o valor era ignorado adiante de qualquer
+          // transcrição, o que a pessoa tivesse escolhido nos Parâmetros do
+          // projeto — e não se notava, porque o valor era ignorado adiante de qualquer
           // jeito. Ver FASE6 §4.6.
           diar_model: modeloDeDiarizacao,
           condition_on_previous_text: false,
           initial_prompt: vocabulario,
-        },
       });
     }
 
@@ -650,4 +704,30 @@ async function transcrever(g, botao, partes, modeloDeDiarizacao = null, vocabula
     botao.textContent = "Tentar de novo";
     mostrarFim(partes, alerta(e.message, "erro"));
   }
+}
+
+/**
+ * Grava as preferências que a tela mostra — no projeto, ou no tipo de reunião.
+ *
+ * Sem tipo, tudo vai para o projeto, como sempre foi. Com tipo, os campos da tela
+ * mostram as preferências dele (herdadas do projeto, mais o que ele sobrepõe), e
+ * gravá-las no projeto as vazaria para as outras reuniões: o vocabulário vai
+ * para o projeto, que é de quem ele é, e o resto vai para o tipo só onde for
+ * diferente do projeto — igual, a sobreposição é limpa e o tipo volta a herdar.
+ */
+async function gravarPreferenciasDaTela(cliente, projeto, prefs) {
+  const tipo = document.getElementById("tipo-de-reuniao")?.value.trim() || "";
+  if (!tipo) return pedir("salvar-projeto", { cliente, projeto, prefs });
+
+  const { prefs: base } = await pedir("prefs", { cliente, projeto });
+  await pedir("salvar-projeto", { cliente, projeto, prefs: {
+    initial_prompt: prefs.initial_prompt, engine: prefs.engine,
+    condition_on_previous_text: prefs.condition_on_previous_text,
+  } });
+  const doTipo = {};
+  for (const k of ["language", "model_size", "diar_model"])
+    doTipo[k] = (prefs[k] ?? "") === (base?.[k] ?? "") ? "" : (prefs[k] ?? "");
+  // Booleano não tem "vazio": igual ao projeto, não se mexe.
+  if (prefs.diarization !== (base?.diarization ?? true)) doTipo.diarization = prefs.diarization;
+  await pedir("salvar-tipo", { cliente, projeto, tipo_de_reuniao: tipo, prefs: doTipo });
 }

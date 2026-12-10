@@ -26,8 +26,9 @@ namespace MeetingApp.Nucleo.Atas;
 /// as linhas da transcrição de onde saiu. Pedir só isso, e não a ata, é o que o
 /// Re-FRAME/SCOPE (EMNLP 2025) mediu reduzir alucinação;</item>
 /// <item><b>conferir</b>, sem modelo: item sem linha que exista cai; prazo que
-/// não aparece perto das linhas citadas é apagado; número sem fonte vira
-/// observação. É a peça que impede o "28/10/2026";</item>
+/// não aparece perto das linhas citadas fica no item com aviso, e fora do
+/// <c>ata.md</c> até ser conferido; número sem fonte vira aviso. É a peça que
+/// impede o "28/10/2026";</item>
 /// <item><b>escrever</b>: o modelo só reescreve os itens conferidos no estilo
 /// do exemplo. <b>Responsável e prazo nunca passam por ele de novo</b> — vêm da
 /// extração conferida e são postos aqui, no C#.</item>
@@ -44,13 +45,57 @@ public static class AtaDeFormalizacao
     public const string Id = "formalizacao";
 
     /// <summary>Uma fala: os trechos seguidos da mesma pessoa, juntos e numerados.</summary>
-    public sealed record Turno(int N, string Falante, double Inicio, string Texto);
+    /// <remarks>
+    /// <see cref="Fim"/> é o fim do último trecho juntado: é o que deixa a
+    /// conferência guardar a fala pelo tempo, e não pelo número da linha.
+    /// </remarks>
+    public sealed record Turno(int N, string Falante, double Inicio, string Texto, double Fim = 0);
 
-    public sealed record Resolvido(string Tema, string Decisao, IReadOnlyList<int> Linhas);
+    /// <summary>
+    /// O que a conferência automática achou num item e não corrigiu sozinha.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="Tipo"/> é <c>"prazo"</c>, <c>"numero"</c>, <c>"responsavel"</c>
+    /// ou <c>"escrita"</c>. Com a tela de conferência, o aviso leva o olho da
+    /// pessoa ao item em vez de o item ser mudado em silêncio.
+    /// </remarks>
+    public sealed record Aviso(string Tipo, string Texto);
 
-    public sealed record Pendente(string OQue, string Responsavel, string Prazo, IReadOnlyList<int> Linhas);
+    public sealed record Resolvido(string Tema, string Decisao, IReadOnlyList<int> Linhas)
+    {
+        public IReadOnlyList<Aviso> Avisos { get; init; } = [];
 
-    public sealed record Extracao(IReadOnlyList<Resolvido> Resolvidos, IReadOnlyList<Pendente> Pendentes);
+        /// <summary>A ligação que o Claude propôs a um item aberto do projeto; a conferência não a toca.</summary>
+        public LigacaoDoItem? Liga { get; init; }
+    }
+
+    public sealed record Pendente(string OQue, string Responsavel, string Prazo, IReadOnlyList<int> Linhas)
+    {
+        public IReadOnlyList<Aviso> Avisos { get; init; } = [];
+
+        /// <summary><c>"nosso"</c>, <c>"cliente"</c>, ou vazio quando não se sabe.</summary>
+        public string Lado { get; init; } = "";
+
+        /// <summary>A ligação que o Claude propôs a um item aberto do projeto; a conferência não a toca.</summary>
+        public LigacaoDoItem? Liga { get; init; }
+    }
+
+    /// <summary>
+    /// O que parece decisão e não tem a fala em que o outro lado concorda.
+    /// </summary>
+    /// <remarks>
+    /// Só o Claude produz este tipo por enquanto: a extração local não muda, e
+    /// os itens dela chegam como resolvido ou pendente.
+    /// </remarks>
+    public sealed record AConfirmar(string Texto, string Motivo, IReadOnlyList<int> Linhas)
+    {
+        public IReadOnlyList<Aviso> Avisos { get; init; } = [];
+    }
+
+    public sealed record Extracao(IReadOnlyList<Resolvido> Resolvidos, IReadOnlyList<Pendente> Pendentes)
+    {
+        public IReadOnlyList<AConfirmar> AConfirmar { get; init; } = [];
+    }
 
     /// <summary>O que a etapa de escrita devolve, já ligado aos itens conferidos.</summary>
     public sealed record Escrita(
@@ -70,9 +115,9 @@ public static class AtaDeFormalizacao
             if (texto.Length == 0) continue;
             string quem = string.IsNullOrWhiteSpace(s.Speaker) ? "?" : s.Speaker.Trim();
             if (turnos.Count > 0 && turnos[^1].Falante == quem)
-                turnos[^1] = turnos[^1] with { Texto = turnos[^1].Texto + " " + texto };
+                turnos[^1] = turnos[^1] with { Texto = turnos[^1].Texto + " " + texto, Fim = s.End };
             else
-                turnos.Add(new Turno(turnos.Count + 1, quem, s.Start, texto));
+                turnos.Add(new Turno(turnos.Count + 1, quem, s.Start, texto, s.End));
         }
         return turnos;
     }
@@ -212,9 +257,17 @@ public static class AtaDeFormalizacao
     public const int Vizinhanca = 3;
 
     /// <summary>
-    /// A etapa sem modelo: o que não tem linha cai, o prazo que não foi dito é
-    /// apagado, e o resto vira observação — nada é corrigido em silêncio.
+    /// A etapa sem modelo: o que não tem linha cai, e o resto vira aviso no item
+    /// e observação — nada é corrigido em silêncio.
     /// </summary>
+    /// <remarks>
+    /// O prazo que não foi dito <b>fica no item, com aviso</b>, e não entra no
+    /// <c>ata.md</c> enquanto a pessoa não aprovar o item. Antes era apagado: a
+    /// régua foi escrita para um modelo de 4 B que inventava "28/10/2026", e
+    /// apagar era o certo quando ninguém ia olhar. Com a tela de conferência,
+    /// apagar obrigaria a pessoa a redigitar um prazo dito de um jeito que a
+    /// régua não reconhece. Ver o desenho da ata conferida, §5.1.
+    /// </remarks>
     public static (Extracao Conferida, IReadOnlyList<string> Observacoes) Conferir(
         Extracao ext, IReadOnlyList<Turno> turnos, ContextoDaReuniao ctx)
     {
@@ -243,11 +296,14 @@ public static class AtaDeFormalizacao
                 obs.Add($"Descartado por não citar a fala de onde saiu: {r.Tema}: {r.Decisao}");
                 continue;
             }
-            var faltam = Numero.Matches(r.Decisao).Select(m => m.Value)
-                .Where(n => !txt.Replace(',', '.').Contains(n.Replace(',', '.'))).ToList();
+            var faltam = NumerosSemFonte(r.Decisao, txt);
+            var avisos = new List<Aviso>();
             if (faltam.Count > 0)
+            {
                 obs.Add($"Número que não aparece na fala citada ({string.Join(", ", faltam)}): {r.Tema}");
-            res.Add(r with { Linhas = ids });
+                avisos.Add(AvisoDeNumero(faltam));
+            }
+            res.Add(r with { Linhas = ids, Avisos = avisos });
         }
 
         var pen = new List<Pendente>();
@@ -264,14 +320,15 @@ public static class AtaDeFormalizacao
                 obs.Add($"Fora da ata, por ser logística da própria reunião: {p.OQue}");
                 continue;
             }
+            var avisos = new List<Aviso>();
             string prazo = p.Prazo.Trim();
             if (prazo.Length > 0)
             {
                 var achados = Prazo.Matches(prazo).Select(m => SemAcento(m.Value)).ToList();
                 if (achados.Count == 0 || !achados.All(a => FoiDito(a, txt)))
                 {
-                    obs.Add($"Prazo apagado, porque não foi dito ({prazo}): {p.OQue}");
-                    prazo = "";
+                    obs.Add($"Prazo fora da ata até ser conferido, porque não foi dito ({prazo}): {p.OQue}");
+                    avisos.Add(new Aviso("prazo", $"O prazo \"{prazo}\" não aparece perto das falas citadas."));
                 }
             }
             string resp = p.Responsavel.Trim();
@@ -279,12 +336,42 @@ public static class AtaDeFormalizacao
             {
                 string primeiro = SemAcento(resp).Split(' ', StringSplitOptions.RemoveEmptyEntries)[0];
                 if (!txt.Contains(primeiro) && !nomes.Contains(primeiro) && !empresas.Contains(primeiro))
+                {
                     obs.Add($"Responsável que não aparece na fala citada ({resp}): {p.OQue}");
+                    avisos.Add(new Aviso("responsavel",
+                        $"\"{resp}\" não aparece na fala citada nem entre os convidados."));
+                }
             }
-            pen.Add(p with { Prazo = prazo, Responsavel = resp, Linhas = ids });
+            pen.Add(p with { Prazo = prazo, Responsavel = resp, Linhas = ids, Avisos = avisos });
         }
-        return (new Extracao(res, pen), obs);
+
+        var conf = new List<AConfirmar>();
+        foreach (var c in ext.AConfirmar)
+        {
+            var (ids, txt) = Trecho(c.Linhas);
+            if (ids.Count == 0 || c.Texto.Trim().Length == 0)
+            {
+                obs.Add($"Descartado por não citar a fala de onde saiu: {c.Texto}");
+                continue;
+            }
+            var faltam = NumerosSemFonte(c.Texto, txt);
+            var avisos = new List<Aviso>();
+            if (faltam.Count > 0)
+            {
+                obs.Add($"Número que não aparece na fala citada ({string.Join(", ", faltam)}): {c.Texto}");
+                avisos.Add(AvisoDeNumero(faltam));
+            }
+            conf.Add(c with { Linhas = ids, Avisos = avisos });
+        }
+        return (new Extracao(res, pen) { AConfirmar = conf }, obs);
     }
+
+    private static List<string> NumerosSemFonte(string texto, string trecho) =>
+        [.. Numero.Matches(texto).Select(m => m.Value)
+            .Where(n => !trecho.Replace(',', '.').Contains(n.Replace(',', '.')))];
+
+    private static Aviso AvisoDeNumero(IEnumerable<string> faltam) =>
+        new("numero", $"Número que não aparece na fala citada: {string.Join(", ", faltam)}.");
 
     // ------------------------------------------------------------------ escrever
 
@@ -415,71 +502,8 @@ public static class AtaDeFormalizacao
     /// </para>
     /// </remarks>
     public static AtaGerada Montar(Extracao conferida, Escrita escrita, IReadOnlyList<string> obs,
-                                   ContextoDaReuniao ctx)
-    {
-        var ata = new AtaGerada { Resumo = escrita.Abertura.Trim() };
-        string? proxima = null;
-
-        var vistosR = new HashSet<int>();
-        foreach (var (n, tema, texto) in escrita.Resolvidos)
-        {
-            if (n < 1 || n > conferida.Resolvidos.Count || !vistosR.Add(n)) continue;
-            var origem = conferida.Resolvidos[n - 1];
-            string t = (tema.Trim().Length > 0 ? tema : origem.Tema).Trim().TrimEnd(':');
-            string d = (texto.Trim().Length > 0 ? texto : origem.Decisao).Trim();
-            if (EProximaReuniao(origem.Tema)) { proxima ??= d; continue; }
-            ata.Decisoes.Add($"{t}: {d}");
-        }
-        if (proxima is null)
-            for (int i = 1; i <= conferida.Resolvidos.Count; i++)
-                if (!vistosR.Contains(i) && EProximaReuniao(conferida.Resolvidos[i - 1].Tema))
-                {
-                    proxima = conferida.Resolvidos[i - 1].Decisao.Trim();
-                    vistosR.Add(i);
-                    break;
-                }
-        var vistosP = new HashSet<int>();
-        foreach (var (n, texto) in escrita.Pendentes)
-        {
-            if (n < 1 || n > conferida.Pendentes.Count || !vistosP.Add(n)) continue;
-            ata.Acoes.Add(Acao(conferida.Pendentes[n - 1], texto, ctx));
-        }
-
-        ata.Observacoes.AddRange(obs);
-        if (proxima is { Length: > 0 })
-            ata.Secoes.Add(new SecaoDaAta { Titulo = "Próxima reunião", Texto = proxima });
-        else if (escrita.ProximaReuniao.Trim() is { Length: > 0 } semFonte)
-            ata.Observacoes.Add($"Próxima reunião fora da ata, porque nenhuma fala citada a sustenta: {semFonte}");
-        // Juntar dois itens é o que a escrita deve fazer, e não dá para
-        // distinguir junção de esquecimento. Então o que não voltou não é
-        // reposto — duplicaria o juntado — mas fica dito, item por item.
-        for (int i = 1; i <= conferida.Resolvidos.Count; i++)
-            if (!vistosR.Contains(i))
-                ata.Observacoes.Add($"Juntado a outro item ou deixado de fora na escrita: "
-                    + $"{conferida.Resolvidos[i - 1].Tema}: {conferida.Resolvidos[i - 1].Decisao}");
-        for (int i = 1; i <= conferida.Pendentes.Count; i++)
-            if (!vistosP.Contains(i))
-                ata.Observacoes.Add($"Juntado a outro item ou deixado de fora na escrita: "
-                    + conferida.Pendentes[i - 1].OQue);
-        return ata;
-    }
-
-    private static bool EProximaReuniao(string tema) =>
-        SemAcento(tema).Trim().TrimEnd(':').StartsWith("proxima reuniao", StringComparison.Ordinal);
-
-    private static AcaoDaAta Acao(Pendente p, string texto, ContextoDaReuniao ctx)
-    {
-        string resp = p.Responsavel.Trim();
-        var pessoa = ctx.Pessoas.FirstOrDefault(x =>
-            resp.Length > 0 && SemAcento(x.Nome).StartsWith(SemAcento(resp).Split(' ')[0], StringComparison.Ordinal));
-        return new AcaoDaAta
-        {
-            Acao = (texto.Trim().Length > 0 ? texto : p.OQue).Trim().TrimEnd('.'),
-            Responsavel = resp,
-            Prazo = p.Prazo.Trim(),
-            Lado = pessoa?.Lado ?? "nosso",
-        };
-    }
+                                   ContextoDaReuniao ctx) =>
+        Conferencia.DoLocal(conferida, escrita, obs, [], ctx, "", default).ParaAta(NomesDosLados.Nenhum);
 
     /// <summary>O <c>ata.md</c>: as duas listas, no formato do e-mail.</summary>
     public static string Markdown(AtaGerada ata)

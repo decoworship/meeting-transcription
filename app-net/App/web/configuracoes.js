@@ -14,7 +14,9 @@ import { assinar, pedir } from "/ponte.js";
 import { abaClientes } from "/clientes.js";
 import { abaVozes } from "/vozes.js";
 import { secaoDeModelos } from "/modelos-de-ata.js";
+import { nomeDoDiarizador } from "/reuniao-regras.js";
 import { alerta, campo, confirmar, dica, pararAudio } from "/pecas.js";
+import { apagarNovidade } from "/trilho.js";
 
 /** "3,1 GB", "148 MB" — tamanho para uma pessoa decidir, não para conferir. */
 function tamanho(bytes) {
@@ -364,13 +366,29 @@ function abaGeral(config, gravador, gravar, estadoDoTexto) {
     config.pasta_de_atas ?? "", "vazio = só ao lado da gravação",
     (v) => gravar({ pasta_de_atas: v }));
 
+  // O painel compartilhado (passo 4): um HTML e uma planilha por projeto
+  // marcado, numa pasta que já sincroniza. Vazio, nada é escrito.
+  const campoPaineis = campoDePasta("Pasta dos painéis compartilhados",
+    config.pasta_dos_paineis ?? "", "vazio = nenhum painel",
+    (v) => gravar({ pasta_dos_paineis: v }));
+  const dicaDosPaineis = document.createElement("p");
+  dicaDosPaineis.className = "campo__dica";
+  dicaDosPaineis.textContent = "Um arquivo por projeto, com as pendências abertas. Escolha uma pasta "
+    + "do OneDrive ou do Google Drive e compartilhe o link uma vez.";
+  const rotuloDosPaineis = campoPaineis.querySelector("label > span");
+  rotuloDosPaineis?.appendChild(dica("o painel compartilhado",
+    "O app escreve nessa pasta um HTML e uma planilha por projeto que você marcar. Eles levam as "
+    + "pendências abertas, as concluídas recentes e as decisões — sem nota interna, sem fala e sem "
+    + "áudio. Quem tem o link vê a versão mais nova quando a pasta sincroniza."));
+  campoPaineis.appendChild(dicaDosPaineis);
+
   const titulo = pastas.querySelector(".bloco__titulo");
   titulo.appendChild(dica("as pastas",
     "As exportações sempre gravam ao lado da gravação. As duas cópias são o que "
     + "se leva para fora — e são separadas porque a transcrição é material de "
     + "trabalho, e a ata é o que se manda para o cliente ou para o time."));
 
-  pastas.append(campoPasta, campoExport, campoAtas);
+  pastas.append(campoPasta, campoExport, campoAtas, campoPaineis);
 
   painel.append(secaoVoce(config, gravar), pastas, blocoDeTema(config, gravar),
                 secaoDoClaude(), blocoSobre(config, gravar));
@@ -452,12 +470,15 @@ function secaoDoClaude() {
   const item = ajuste({
     titulo: "Claude Desktop",
     dica: [
-      "O Claude Desktop abre o PulseMeet num processo à parte, que só lê as reuniões "
-      + "deste computador. Funciona com o app fechado, e nada muda nas gravações.",
+      "O Claude Desktop abre o PulseMeet num processo à parte, que lê as reuniões deste "
+      + "computador. Funciona com o app fechado. A única coisa que ele grava é a proposta de "
+      + "ata, num arquivo à parte: a ata, a transcrição e as notas não mudam.",
       "Com a reunião anexada pelo +, ou pedindo direto (\"faça a linha do tempo do cliente "
       + "X\"), o Claude lê a ata, a transcrição e as notas. O que ele lê vai para a "
       + "conversa — e, como toda conversa com o Claude, para a Anthropic. O resto do "
       + "acervo não sai daqui.",
+      "O Claude também pode propor a ata de uma reunião. A proposta fica à parte e só vira "
+      + "ata quando você a aceita e confere, na aba Ata.",
       "\"Esta reunião\" é a última que você abriu aqui.",
     ],
     controle: botao,
@@ -544,7 +565,7 @@ function blocoSobre(config, gravar) {
   // pergunta "estou atualizado?" nasce.
   const aviso = ajuste({
     titulo: "Avisar de versão nova",
-    linha: "Confere um arquivo público ao abrir os Ajustes; nada da reunião sai daqui.",
+    linha: "Confere um arquivo público ao abrir a lista de Reuniões e os Ajustes; nada da reunião sai daqui.",
     controle: chave(config.avisar_de_atualizacao !== false,
       async (v) => { await gravar({ avisar_de_atualizacao: v }); recarregar(); },
       "Avisar de versão nova"),
@@ -616,7 +637,18 @@ function blocoDeAtualizacao() {
     caixa.appendChild(como);
   }
 
-  pedir("atualizacao").then(desenhar).catch(() => {
+  // A resposta da ponte é `{ atualizacao }`, e não o estado direto: até a
+  // revisão de 08/12/2026 o `desenhar` recebia a resposta inteira, não achava
+  // `nova` nela, e dizia "a versão mais recente" mesmo com versão nova.
+  //
+  // O aviso inteiro está à vista: o ponto do Ajustes no trilho já disse o que
+  // tinha a dizer sobre esta versão, e ela fica dispensada (trilho.js). Uma
+  // mais nova acende o ponto de novo.
+  pedir("atualizacao").then((r) => {
+    if (r.atualizacao) desenhar(r.atualizacao);
+    else caixa.replaceChildren();
+    apagarNovidade(r.atualizacao?.nova?.versao ?? null);
+  }).catch(() => {
     caixa.replaceChildren();
   });
 
@@ -770,7 +802,7 @@ function abaGravador({ gravador, dispositivos, config }, aoMexer, gravar) {
       dica: [
         "Quem o app não conhece aparece como \"Pessoa 1\", \"Pessoa 2\". O nome "
         + "costuma aparecer depois de alguns segundos de fala da pessoa.",
-        "Usa o nemotron-3 e vale a partir da próxima gravação. Se a legenda começar "
+        `Usa o ${nomeDoDiarizador("nemotron-3")} e vale a partir da próxima gravação. Se a legenda começar `
         + "a atrasar, desligue aqui.",
       ],
       custo: "+1,5 GB de placa",
@@ -1240,8 +1272,8 @@ function blocoDeModelo(titulo, texto, ...explicacao) {
  */
 function blocoDeFalantes(config, gravar, diarizadores) {
   const b = blocoDeModelo("Separar falantes",
-    "Vem dentro do app — nada a baixar. Um projeto pode escolher outro em Clientes.",
-    "O community-1 separou bem por meses. O nemotron-3 separou melhor nas quatro "
+    "Vem dentro do app — nada a baixar. Um projeto pode escolher outro na página dele, em Parâmetros.",
+    `O ${nomeDoDiarizador("community-1")} separou bem por meses. O ${nomeDoDiarizador("nemotron-3")} separou melhor nas quatro `
     + "reuniões medidas (metade dos erros), é bem mais rápido e usa menos memória "
     + "da placa; os nomes das vozes conhecidas saem iguais. Ele separa até 8 "
     + "pessoas além de você.");
@@ -1257,14 +1289,17 @@ function blocoDeFalantes(config, gravar, diarizadores) {
   const campoSep = campo("Usar por padrão", "select", { opcoes: diarizadores });
   const sel = campoSep.querySelector("select");
   sel.id = "diarizacao-padrao";
-  diarizadores.forEach((nome, n) => { sel.options[n].value = nome; });
+  diarizadores.forEach((nome, n) => {
+    sel.options[n].value = nome;
+    sel.options[n].textContent = nomeDoDiarizador(nome);
+  });
   sel.value = config.diarizacao_padrao ?? diarizadores[0];
   // Um padrão apontando para pasta que não existe mais não pode sumir em
   // silêncio: ele decide como toda reunião é transcrita.
   if (sel.selectedIndex === -1) {
     const solto = document.createElement("option");
     solto.value = config.diarizacao_padrao;
-    solto.textContent = `${config.diarizacao_padrao} (não instalado)`;
+    solto.textContent = `${nomeDoDiarizador(config.diarizacao_padrao)} (não instalado)`;
     sel.appendChild(solto);
     sel.value = config.diarizacao_padrao;
   }
@@ -1384,7 +1419,7 @@ function abaAtas(config, gravar, tipos) {
   painel.className = "painel";
 
   const OPCOES = [
-    ["classico", "De hoje"],
+    ["classico", "Clássico"],
     ["por-tema", "Por tema"],
   ];
   // A mesma regra do núcleo (FormatosDaAta.Ler): ausente é por tema, e um
@@ -1414,7 +1449,7 @@ function abaAtas(config, gravar, tipos) {
       titulo: "Formato da ata",
       linha: "Por tema: cada decisão, ação e ponto em aberto dentro do assunto dele.",
       dica: [
-        "De hoje: resumo, frentes e, no fim, as listas de decisões, pendências e "
+        "Clássico: resumo, frentes e, no fim, as listas de decisões, pendências e "
         + "pontos em aberto. Cada tema aparece um pouco em cada lista.",
         "Por tema: um bloco por assunto, com o que foi decidido, quem faz o quê e o "
         + "que ficou em aberto. As observações sobre a transcrição ficam no app e não "
@@ -1425,6 +1460,26 @@ function abaAtas(config, gravar, tipos) {
       controle: grupo,
     }),
   ));
+
+  // Como a ata de formalização diz "nós" num pendente que ninguém assumiu pelo
+  // nome: a responsabilidade fica, e o lado sai pelo nome da empresa. O app só
+  // sabia os domínios da casa (Ajustes › Agenda); vazio, o núcleo usa o primeiro
+  // deles (ConfiguracoesDoApp.NomeDaCasa).
+  const empresa = document.createElement("input");
+  empresa.className = "aa-entrada";
+  empresa.id = "nome-da-empresa";
+  empresa.value = config.nome_da_empresa ?? "";
+  empresa.setAttribute("aria-label", "Nome da sua empresa");
+  empresa.addEventListener("change", () => gravar({ nome_da_empresa: empresa.value.trim() }));
+  painel.appendChild(secaoDeAjustes("Sua empresa",
+    ajuste({
+      titulo: "Nome da sua empresa",
+      linha: "Aparece na ata quando uma pendência é do seu lado e ninguém foi nomeado. "
+        + "Vazio, vale o primeiro domínio da casa.",
+      controle: empresa, largo: true,
+    }),
+  ));
+
   painel.appendChild(secaoDeModelos(tipos));
   return painel;
 }
@@ -1557,6 +1612,10 @@ const ABAS = [
 
 let recarregar = () => {};
 
+/** A largura em que as abas viram fileira (a mesma do @media de app.css). */
+const LARGURA_ESTREITA = window.matchMedia("(max-width: 1099px)");
+let aoMudarALargura = null;
+
 /**
  * Desenha a tela de ajustes dentro de <main>.
  *
@@ -1631,7 +1690,15 @@ export async function telaDeAjustes(ctx, aba = "geral") {
   const colunaAbas = document.createElement("div");
   colunaAbas.className = "abas";
   colunaAbas.setAttribute("role", "tablist");
-  colunaAbas.setAttribute("aria-orientation", "vertical");
+  // A orientação acompanha o CSS (coluna a partir de 1100 px, fileira abaixo):
+  // o leitor de tela diz quais setas usar, e o padrão do tablist é horizontal.
+  const orientar = () => colunaAbas.setAttribute("aria-orientation", LARGURA_ESTREITA.matches ? "horizontal" : "vertical");
+  // Um ouvinte só, de módulo: cada desenho da tela troca o anterior, que senão
+  // ficaria preso ao MediaQueryList até o próximo cruzamento dos 1100 px.
+  if (aoMudarALargura) LARGURA_ESTREITA.removeEventListener("change", aoMudarALargura);
+  aoMudarALargura = orientar;
+  orientar();
+  LARGURA_ESTREITA.addEventListener("change", aoMudarALargura);
 
   const painel = document.createElement("div");
 
@@ -1645,8 +1712,7 @@ export async function telaDeAjustes(ctx, aba = "geral") {
       transcricao: () => abaTranscricao(config, gravar),
       atas: () => abaAtas(config, gravar, tipos ?? []),
       clientes: () => abaClientes({
-        clientes, catalogo, diarizadores: diarizadores ?? [],
-        gravacoes: gravacoes ?? [], tipos: tipos ?? [],
+        clientes, gravacoes: gravacoes ?? [], tipos: tipos ?? [],
       }, () => recarregar(), estado),
       vozes: () => abaVozes({ vozes, parecidos: parecidos ?? [] }, estado),
     }[atual]();
@@ -1661,10 +1727,14 @@ export async function telaDeAjustes(ctx, aba = "geral") {
     botao.setAttribute("role", "tab");
     botao.textContent = rotulo;
     botao.setAttribute("aria-selected", String(id === atual));
+    // Tabindex móvel: só a aba ativa entra na ordem do Tab; as outras, pelas setas.
+    botao.tabIndex = id === atual ? 0 : -1;
     botao.addEventListener("click", () => {
       atual = id;
-      for (const outro of colunaAbas.children)
+      for (const outro of colunaAbas.querySelectorAll(".aba")) {
         outro.setAttribute("aria-selected", String(outro === botao));
+        outro.tabIndex = outro === botao ? 0 : -1;
+      }
       estado.textContent = "";
       // O trecho de voz que tocava não segue para a outra seção.
       pararAudio();
@@ -1672,6 +1742,20 @@ export async function telaDeAjustes(ctx, aba = "geral") {
     });
     colunaAbas.appendChild(botao);
   }
+
+  // ← → (e ↑ ↓, que a coluna pede) andam pelas seções, nos dois leiautes;
+  // Home e End vão à primeira e à última.
+  colunaAbas.addEventListener("keydown", (e) => {
+    const passo = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    const abas = [...colunaAbas.querySelectorAll(".aba")];
+    const i = abas.indexOf(document.activeElement);
+    if ((!passo && e.key !== "Home" && e.key !== "End") || i < 0) return;
+    e.preventDefault();
+    const proxima = e.key === "Home" ? abas[0] : e.key === "End" ? abas[abas.length - 1]
+      : abas[(i + passo + abas.length) % abas.length];
+    proxima.focus();
+    proxima.click();
+  });
 
   // A marca e a versão no pé do menu, como na prancha de Ajustes (4a). Do
   // diagnóstico, guardado por sessão, que é de onde o bloco Sobre já as lê.

@@ -215,6 +215,9 @@ internal sealed class Gravador(Action<Action> naUi) : IDisposable
             _inicio = DateTime.UtcNow;
             _jaAvisou.Clear();
             Estado.Iniciou();
+            // O print sai da janela da reunião, e a extensão é quem diz a aba:
+            // a porta abre junto com a gravação.
+            AplicarSincronia();
             // Depois de Iniciar(), nunca antes: a agenda é chamada de rede e não
             // pode atrasar o começo da captura. Ver ClienteDaAgenda.
             // A escolhida na tela vence, e nem chega a consultar: já está em
@@ -339,16 +342,42 @@ internal sealed class Gravador(Action<Action> naUi) : IDisposable
             MeetingApp.Nucleo.Registro.Escrever("teams", "sincronia do mute desligada");
         }
 
-        // A porta da extensão serve a duas coisas — o mute junto e achar a
-        // janela da reunião para o vídeo —, e fica aberta enquanto uma delas
-        // quiser. O mute só anda junto com a chave dele ligada.
+        // A porta da extensão serve a três coisas — o mute junto, achar a
+        // janela da reunião para o vídeo e para o print durante a gravação —,
+        // e fica aberta enquanto uma delas quiser. O mute só anda junto com a
+        // chave dele ligada.
         if (QuerAExtensao && _navegador is null)
         {
             var s = new ServidorDaExtensao();
             s.AoReceber += e => naUi(() => AoMensagemDoNavegador(e));
             s.AoMudarConexao += conectou => naUi(() => AoMudarConexaoDoNavegador(conectou));
             _navegador = s;
-            s.Ligar();
+            // Gravar de novo logo depois de parar reabre a porta enquanto o
+            // servidor velho ainda a solta, fora da UI: o novo acharia a porta
+            // presa e só tentaria de novo em 30 s, com a extensão fora nesse
+            // meio-tempo. Liga depois do descarte, na UI, e só se ainda é ele.
+            if (_descarteDoNavegador.IsCompleted) s.Ligar();
+            else _ = _descarteDoNavegador.ContinueWith(descarte =>
+            {
+                // Sem isto a falha some: ninguém espera esta continuação, e a
+                // extensão ficaria sem porta sem que o registro dissesse por quê.
+                // O descarte que falhou não impede de religar: o que ele soltava
+                // ou foi solto, ou o Ligar diz que a porta está presa.
+                if (descarte.IsFaulted)
+                    MeetingApp.Nucleo.Registro.Escrever("extensao",
+                        $"o descarte do servidor velho falhou: {descarte.Exception?.GetBaseException().Message}");
+                static void Falhou(Exception e) =>
+                    MeetingApp.Nucleo.Registro.Escrever("extensao", $"não religou a porta da extensão: {e.Message}");
+                try
+                {
+                    naUi(() =>
+                    {
+                        try { if (_navegador == s) s.Ligar(); }
+                        catch (Exception e) { Falhou(e); }
+                    });
+                }
+                catch (Exception e) { Falhou(e); }
+            });
             MeetingApp.Nucleo.Registro.Escrever("extensao", "porta da extensão aberta");
         }
         else if (!QuerAExtensao && _navegador is { } velho)
@@ -356,7 +385,10 @@ internal sealed class Gravador(Action<Action> naUi) : IDisposable
             _navegador = null;
             _abaDaReuniao = null;
             _sincroniaDoNavegador.AoPerderAChamada();
-            _ = Task.Run(velho.Dispose);
+            // Fora da thread da UI: o laço pode levar até dois segundos para
+            // sair. Somado aos descartes que ainda correm, para o próximo
+            // servidor esperar todos.
+            _descarteDoNavegador = Task.WhenAll(_descarteDoNavegador, Task.Run(velho.Dispose));
             MeetingApp.Nucleo.Registro.Escrever("extensao", "porta da extensão fechada");
         }
         if (!Cfg.SincronizarMuteNoNavegador) _sincroniaDoNavegador.AoPerderAChamada();
@@ -403,6 +435,9 @@ internal sealed class Gravador(Action<Action> naUi) : IDisposable
 
     private readonly SincroniaDoMute _sincroniaDoNavegador = new();
     private ServidorDaExtensao? _navegador;
+
+    /// <summary>O descarte dos servidores velhos, que ainda podem estar soltando a porta.</summary>
+    private Task _descarteDoNavegador = Task.CompletedTask;
 
     /// <summary>
     /// "desligada", "esperando" (a extensão não conectou), "conectado" ou
@@ -526,6 +561,7 @@ internal sealed class Gravador(Action<Action> naUi) : IDisposable
         foreach (var c in _capturas) c.Dispose();
         _capturas.Clear();
         Estado.Parou();
+        AplicarSincronia();   // a porta da extensão fecha junto, se ninguém mais a quer
         Atualizar();
     }
 
@@ -555,10 +591,65 @@ internal sealed class Gravador(Action<Action> naUi) : IDisposable
     public bool GravandoTela => _tela is not null;
 
     /// <summary>
-    /// A janela da reunião que o vídeo está gravando, ou nulo — gravando um
-    /// monitor, sem vídeo, ou com a reunião fora da frente. O print sai dela.
+    /// A janela da reunião de onde o print sai, ou nulo — o monitor em foco.
     /// </summary>
-    public AlvoDoPrint? AlvoDoPrint => _tela?.Alvo;
+    /// <remarks>
+    /// Com o vídeo de uma fonte de reunião ligado, é a janela que ele grava
+    /// (<c>_tela.Alvo</c> tem precedência: é a mesma decisão). Sem ele, ou com o
+    /// vídeo num monitor fixo — que não procura reunião nenhuma —, procura agora
+    /// no navegador e no Zoom, pelas mesmas regras do vídeo; com as duas abertas
+    /// decide <see cref="FonteAutomatica.EscolherParaOPrint"/>. Gravando, com ou
+    /// sem vídeo, o print procura a reunião (desenho da revisão, §5.3).
+    /// </remarks>
+    public AlvoDoPrint? AcharAlvoDoPrint()
+    {
+        // Com vídeo da reunião, o print é a mesma decisão dele.
+        if (_tela is { DaReuniao: true } tela) return tela.Alvo;
+        if (!Estado.Gravando) return null;
+        try
+        {
+            // Sem vídeo da reunião ninguém olha a janela a cada quadro: procura
+            // agora, uma vez.
+            // Chamado da thread da UI, a mesma que escreve _abaDaReuniao.
+            var aba = _abaDaReuniao;
+            IntPtr hwnd = IntPtr.Zero;
+            bool abaPronta = false;   // achada e sem aviso: dá para copiar agora
+            if (aba is not null && JanelaDaBusca.DoNavegador(aba.Titulo) is { } j)
+            {
+                hwnd = j.Hwnd;
+                abaPronta = JanelaDaReuniao.Aviso(JanelaDaReuniao.Decidir(
+                    aba, true, Nativo.Win32.IsIconic(hwnd), Nativo.JanelasDoNavegador.Titulo(hwnd))) is null;
+            }
+
+            var (situacao, zoomHwnd) = JanelaDaBusca.DoZoom();
+            bool zoomPronto = zoomHwnd != IntPtr.Zero && ReuniaoDoZoom.Aviso(situacao) is null;
+
+            // A regra vê o que está ABERTO, com ou sem aviso, como o vídeo faz: uma
+            // reunião fora da frente ou minimizada continua sendo uma reunião, e se
+            // ela some da conta a agenda deixa de desempatar e o print sai da outra.
+            // O aviso só vale depois de escolher: na dúvida, o monitor.
+            var escolha = FonteAutomatica.EscolherParaOPrint(
+                aba is not null ? aba.App ?? "meet" : null,
+                situacao != SituacaoDoZoom.Esperando,
+                Evento?.Plataforma,
+                JanelaDaBusca.QualEstaNaFrente(hwnd, zoomHwnd));
+            AlvoDoPrint? alvo = escolha switch
+            {
+                EscolhaAutomatica.Navegador when abaPronta => new AlvoDoPrint(hwnd, false),
+                EscolhaAutomatica.Zoom when zoomPronto
+                    => new AlvoDoPrint(zoomHwnd, DaTela: situacao != SituacaoDoZoom.Reuniao),
+                _ => null,
+            };
+            MeetingApp.Nucleo.Registro.Escrever("tela", alvo is null ? "print: o monitor em foco"
+                : escolha == EscolhaAutomatica.Zoom ? "print: a reunião do Zoom" : "print: a reunião do navegador");
+            return alvo;
+        }
+        catch (Exception e)
+        {
+            MeetingApp.Nucleo.Registro.Escrever("tela", $"print: não achou a reunião ({e.Message}); o monitor em foco");
+            return null;
+        }
+    }
 
     /// <summary>
     /// A aba da reunião como a extensão disse por último, ou nulo. Escrita na
@@ -568,7 +659,8 @@ internal sealed class Gravador(Action<Action> naUi) : IDisposable
     private volatile AbaDaReuniao? _abaDaReuniao;
 
     private bool QuerAExtensao =>
-        Cfg.SincronizarMuteNoNavegador || Cfg.MonitorDaTela is JanelaDaReuniao.Fonte or FonteAutomatica.Fonte;
+        Cfg.SincronizarMuteNoNavegador || Estado.Gravando
+        || Cfg.MonitorDaTela is JanelaDaReuniao.Fonte or FonteAutomatica.Fonte;
 
     /// <summary>
     /// O vídeo da tela, na mesma origem das faixas. Nunca impede o áudio.
@@ -833,7 +925,11 @@ internal sealed class Gravador(Action<Action> naUi) : IDisposable
     {
         Parar();
         _teams?.Dispose();
-        _navegador?.Dispose();
+        // Nulo antes: um servidor esperando o descarte do velho para ligar não
+        // liga mais (ver AplicarSincronia).
+        var navegador = _navegador;
+        _navegador = null;
+        navegador?.Dispose();
         _consulta?.Cancel();
         _agenda.Dispose();
         Dispositivos.Dispose();

@@ -32,6 +32,16 @@ public sealed class DadosDaReuniao
     [JsonPropertyName("cliente")] public string? Cliente { get; set; }
     [JsonPropertyName("projeto")] public string? Projeto { get; set; }
 
+    /// <summary>
+    /// O tipo de reunião dentro do projeto: diária, semanal, comitê.
+    /// </summary>
+    /// <remarks>
+    /// Opcional, e manda na série (<c>SerieDaReuniao</c>): sem ele, a série sai
+    /// sozinha da agenda. Nasceu para o dono parar de criar um projeto por tipo de
+    /// reunião ("Faturamento B2B semanal"), o que separava as pendências.
+    /// </remarks>
+    [JsonPropertyName("tipo")] public string? Tipo { get; set; }
+
     /// <summary>Quando foi mexido pela última vez, em ISO. Só para diagnóstico.</summary>
     [JsonPropertyName("atualizado_em")] public string? AtualizadoEm { get; set; }
 

@@ -17,9 +17,9 @@ Ela monta o `painelAoVivo()` sozinho, com a ponte falsa do molde do
 2. **a legenda ao vivo** firma em pedaços, **agrupa por dono** — texto novo do
    mesmo lado cresce no mesmo balão, dono diferente abre outro — e mantém **um**
    balão volátil com o que o motor ainda pode reescrever;
-3. **a grade de duas colunas** do Gravador não deixa nada além da prévia
-   escorregar para a direita (o ``grid-row: 1 / -1`` **não** atravessa linhas
-   implícitas, e sem a regra da coluna 1 a agenda ia parar debaixo da legenda).
+3. **a grade do Gravador** põe a legenda aberta ao lado das notas, à direita
+   (1B, revisão de 08/12/2026: as notas têm a tela, e a legenda inteira abre
+   como uma segunda coluna).
 6. **as respostas acumulam em ordem de conversa** — a mais nova embaixo — e o
    botão do resumo manda o modo que escolhe a instrução;
 5. **a chave desligada esconde a caixa de perguntar** — o núcleo manda o
@@ -36,6 +36,7 @@ Uso::
 
 import functools
 import http.server
+import os
 import socketserver
 import sys
 import threading
@@ -86,14 +87,14 @@ DESLIGADO = PAINEL.replace(
     "<script>\nwindow.__impedimento = 'perguntar durante a reunião está desligado "
     "em Ajustes › Transcrição.';\nwindow.chrome")
 
-# Desde o plano 3 a grade do Gravador é .grav-grade: a legenda larga à
-# esquerda, Notas · Perguntar em abas à direita (D-B).
+# Desde a 1B (08/12/2026) a grade do Gravador tem as notas primeiro, e a
+# legenda inteira, aberta, numa segunda coluna à direita.
 COLUNAS = """<!doctype html><meta charset="utf-8">
 <link rel="stylesheet" href="/app.css">
-<div class="grav-grade" id="p" data-legenda="true">
-  <section class="bloco aovivo" id="previa">a prévia</section>
+<div class="gravador-tela"><div class="grav-grade" id="p" data-aberta="true">
   <section class="bloco grav-abas" id="abas">notas</section>
-</div>"""
+  <section class="bloco aovivo" id="previa">a prévia</section>
+</div></div>"""
 
 BLOCO = {
     "n": 0, "inicio_s": 0, "fim_s": 180, "estado": "provisorio",
@@ -130,7 +131,7 @@ def main() -> int:
     erros: list[str] = []
     try:
         with sync_playwright() as pw:
-            nav = pw.chromium.launch()
+            nav = pw.chromium.launch(executable_path=os.environ.get("PROVA_CHROMIUM") or None)
             pg = nav.new_page(viewport={"width": 1400, "height": 900})
             pg.on("pageerror", lambda e: erros.append(str(e)))
             # Só erro de JavaScript conta. Os 404 são o design system, que mora
@@ -294,8 +295,8 @@ def main() -> int:
 
     previa = next(c for c in caixas if c["id"] == "previa")
     abas = next(c for c in caixas if c["id"] == "abas")
-    colunas = previa["x"] < abas["x"]
-    print(f"   a legenda à esquerda, as abas à direita:      {colunas}")
+    colunas = previa["x"] > abas["x"]
+    print(f"   as notas à esquerda, a legenda aberta à direita: {colunas}")
 
     if erros:
         print("\nERROS DE JAVASCRIPT:\n  " + "\n  ".join(erros))

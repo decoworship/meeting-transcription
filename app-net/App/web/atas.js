@@ -7,11 +7,14 @@
 // foi a segunda lista de reuniões que o destino desenhava para chegar a ela.
 // Ver a decisão D-A de docs/superpowers/specs/2026-09-23-ui-ux.md §6.
 
-import { pedir } from "/ponte.js";
-import { alerta, campo } from "/pecas.js";
+import { pedir, assinar } from "/ponte.js";
+import { alerta, campo, confirmar } from "/pecas.js";
 import { assinarTranscricoes, emCurso, ultimoResultado, cancelar } from "/transcricoes.js";
 import { tituloDe } from "/app.js";
-import { blocosDaAta, htmlParaEmail } from "/ata-regras.js";
+import { blocosDaAta, htmlParaEmail, eFormalizacaoAntiga } from "/ata-regras.js";
+import { montarConferencia } from "/conferencia.js";
+import { noRegistro } from "/projeto-regras.js";
+import { itensNaAta } from "/reunioes-regras.js";
 
 // A transcrição e a separação de falantes dividem o registro com a ata. A aba
 // Ata só acompanha o que é dela: tomar a separação de falantes por uma ata
@@ -31,27 +34,33 @@ const ETAPAS = {
  * @param depois onde pôr o caminho do arquivo exportado, ou o erro: logo
  *   depois deste elemento.
  */
-function botoesDaAta(lerMarkdown, gravacao, depois) {
+/**
+ * Põe a ata na área de transferência. Ela existe para ser colada num e-mail, e
+ * vão duas versões, e quem cola escolhe: o Gmail, o Outlook e o Word pegam o
+ * HTML, com fundo branco e estilo em cada elemento; o que só aceita texto pega
+ * o Markdown. É o Copiar, e o Abrir no e-mail da conferência.
+ */
+export async function copiarAta(markdown) {
+  try {
+    await navigator.clipboard.write([new ClipboardItem({
+      "text/html": new Blob([htmlParaEmail(markdown)], { type: "text/html" }),
+      "text/plain": new Blob([markdown], { type: "text/plain" }),
+    })]);
+  } catch {
+    // Sem ClipboardItem, ou recusado: ao menos o Markdown, como sempre foi.
+    await navigator.clipboard.writeText(markdown);
+  }
+}
+
+export function botoesDaAta(lerMarkdown, gravacao, depois) {
   const copiar = document.createElement("button");
   copiar.className = "aa-btn aa-btn-texto";
   copiar.type = "button";
   copiar.textContent = "Copiar";
   copiar.addEventListener("click", async () => {
-    // A ata existe para ser colada num e-mail. Vão duas versões, e quem cola
-    // escolhe: o Gmail, o Outlook e o Word pegam o HTML, com fundo branco e
-    // estilo em cada elemento; o que só aceita texto pega o Markdown.
     // O texto de agora, e não o de quando a ata abriu: as caixinhas marcadas
     // depois vão junto.
-    const markdown = lerMarkdown();
-    try {
-      await navigator.clipboard.write([new ClipboardItem({
-        "text/html": new Blob([htmlParaEmail(markdown)], { type: "text/html" }),
-        "text/plain": new Blob([markdown], { type: "text/plain" }),
-      })]);
-    } catch {
-      // Sem ClipboardItem, ou recusado: ao menos o Markdown, como sempre foi.
-      await navigator.clipboard.writeText(markdown);
-    }
+    await copiarAta(lerMarkdown());
     copiar.textContent = "Copiado";
     setTimeout(() => { copiar.textContent = "Copiar"; }, 1500);
   });
@@ -96,16 +105,25 @@ function botoesDaAta(lerMarkdown, gravacao, depois) {
  * @param aoContar recebe o número de pendências a cada vez que a ata é lida —
  *   ao abrir e depois de cada geração. É o que mantém certo o selo da aba, que
  *   nasceu do resumo da lista, lido antes de a ata nova existir.
+ * @param aoMudarEstado recebe o estado da conferência ("rascunho",
+ *   "conferida", ou nulo sem conferência) a cada leitura e a cada ação — o selo
+ *   de rascunho da aba. Numa ação, recebe também a conferência inteira, para
+ *   o selo recontar o que ainda pede atenção.
+ * @param aoCarregar recebe a resposta da op `ata` (ou nulo) depois de cada
+ *   leitura: é o que o botão principal da reunião lê para saber o próximo passo.
+ * @param sequencia `{ aoEntrarNaSequencia, aoMudarNaSequencia,
+ *   aoSairDaSequencia }`: a conferência um item por vez troca o cabeçalho da
+ *   reunião, e quem o pinta é ela (ver montarConferencia).
  */
-export async function montarAta(painel, g, { aoContar } = {}) {
+export async function montarAta(painel, g, { aoContar, aoMudarEstado, aoCarregar, sequencia } = {}) {
   let tipos, doProjeto;
   try {
-    // O tipo de ata padrão do projeto (Ajustes › Clientes, plano 4a). Sem
+    // O tipo de ata padrão do projeto (a aba Parâmetros da página dele). Sem
     // projeto, ou sem preferência, fica o primeiro da lista, como sempre foi.
     [{ tipos }, doProjeto] = await Promise.all([
       pedir("modelos-de-ata"),
       g.cliente && g.projeto
-        ? pedir("prefs", { cliente: g.cliente, projeto: g.projeto })
+        ? pedir("prefs", { cliente: g.cliente, projeto: g.projeto, tipo_de_reuniao: g.tipo_de_reuniao || "" })
           .then((r) => r.prefs?.tipo_de_ata || null, () => null)
         : null,
     ]);
@@ -125,6 +143,7 @@ export async function montarAta(painel, g, { aoContar } = {}) {
     opcoes: tipos.map((t) => t.nome),
   });
   escolha.classList.add("ata__tipo");
+  const rotuloDoTipo = escolha.querySelector("span");
   const padrao = tipos.find((t) => t.id === doProjeto);
   if (padrao) escolha.querySelector("select").value = padrao.nome;
   const botao = document.createElement("button");
@@ -145,9 +164,35 @@ export async function montarAta(painel, g, { aoContar } = {}) {
     const nome = escolha.querySelector("select").value;
     return (tipos.find((t) => t.nome === nome) ?? tipos[0]).id;
   };
-  const carregar = () => carregarAta(g, corpo, botao, aoContar);
+  // A última resposta lida: é por ela que Refazer sabe se joga fora uma
+  // conferência concluída.
+  let ultima = null;
+  // A conferência montada, para sair da sequência antes de trocá-la: a ata que
+  // uma geração acabou de escrever chega com a sequência aberta, e trocar a
+  // tela sem sair deixava a reunião com o cabeçalho e a barra da sequência.
+  let conferencia = null;
+  const carregar = async () => {
+    conferencia?.sair();
+    conferencia = null;
+    ultima = await carregarAta(g, corpo, botao,
+      { aoContar, aoMudarEstado, rotuloDoTipo, recarregar: () => carregar(), sequencia,
+        aoMontarConferencia: (c) => { conferencia = c; } });
+    aoCarregar?.(ultima);
+  };
 
   botao.addEventListener("click", async () => {
+    if (ultima?.conferencia?.estado === "conferida") {
+      // A ata conferida alimenta as pendências do projeto: refazer muda os ids,
+      // e o que reuniões posteriores ligaram aos itens dela fica perdido.
+      const { todos } = await noRegistro(pedir, g);
+      const doProjeto = todos === 0 ? "" : `\n${todos === 1 ? "1 item desta ata faz" : `${todos} itens desta ata fazem`} `
+        + "parte das pendências do projeto. O que reuniões posteriores ligaram a eles vai aparecer "
+        + "como ligação perdida, para você religar.";
+      const ok = await confirmar(
+        "Refazer joga fora a conferência desta ata. A atual fica guardada como anterior." + doProjeto,
+        { titulo: "Refazer a ata", ok: "Refazer" });
+      if (!ok) return;
+    }
     botao.disabled = true;
     try {
       await pedir("gerar-ata", { gravacao: g.caminho, modelo: idDoTipo() });
@@ -160,22 +205,66 @@ export async function montarAta(painel, g, { aoContar } = {}) {
 
   await carregar();
   if (ataEmCurso(g.caminho)) acompanhar(g, botao, andamento, carregar);
+
+  // A proposta do Claude chega pelo disco, escrita por outro processo, e o app
+  // não vigia o disco: a aba a procura quando a janela volta a ter foco — que é
+  // o que acontece quando a pessoa sai do Claude Desktop e volta (§8.2).
+  const sair = assinar("janela", () => {
+    if (!raiz.isConnected) { sair(); return; }
+    if (raiz.offsetParent === null || ataEmCurso(g.caminho)) return;   // aba escondida, ou gerando
+    // A conferência em sequência não pode sumir porque a janela piscou: a
+    // releitura a trocaria pela aba, com o cabeçalho dela ainda na barra.
+    if (corpo.querySelector(".conferencia-seq")) return;
+    carregar();
+  });
 }
 
-/** Lê a ata do disco e a desenha aberta. Sem ata, o corpo fica vazio e o botão diz gerar. */
-async function carregarAta(g, corpo, botao, aoContar) {
+/**
+ * Lê a ata do disco e a desenha aberta. Sem ata, o corpo fica vazio e o botão
+ * diz gerar. Devolve a resposta lida, ou nulo.
+ *
+ * A formalização com conferencia.json vira a tela de conferência
+ * (conferencia.js); a proposta do Claude, quando há, vira rascunho sozinha numa
+ * reunião sem ata, e pede um gesto numa que já tem.
+ */
+async function carregarAta(g, corpo, botao,
+  { aoContar, aoMudarEstado, rotuloDoTipo, recarregar, sequencia, aoMontarConferencia } = {}) {
   let r;
   try {
     r = await pedir("ata", { gravacao: g.caminho });
-  } catch {
-    return;   // sem ata é o estado normal de quem nunca gerou
+    // Reunião sem ata: a proposta do Claude é o rascunho (§8.2).
+    if (!r.ata && r.proposta) r = await pedir("usar-proposta", { gravacao: g.caminho });
+  } catch (e) {
+    // Sem ata é o estado normal de quem nunca gerou; a proposta que não se
+    // usou, não.
+    if (r?.proposta) corpo.replaceChildren(alerta(e.message, "erro"));
+    return r ?? null;
   }
+  aoMudarEstado?.(r.conferencia?.estado ?? null);
   if (!r.ata) {
     corpo.replaceChildren();
-    return;
+    return r;
   }
   botao.textContent = "Refazer ata";
+  // O ata.json não guarda o tipo com que foi escrita: o seletor não pode dizer
+  // o tipo dela, só o da próxima.
+  if (rotuloDoTipo) rotuloDoTipo.textContent = "Para a próxima geração";
   botao.className = "aa-btn aa-btn-secundario";
+
+  const faixa = r.proposta ? faixaDaProposta(g, r, recarregar) : null;
+
+  if (r.conferencia) {
+    const tela = document.createElement("div");
+    // Na página antes de montar: a conferência confere `isConnected` antes de
+    // tocar áudio e de ouvir o teclado.
+    corpo.replaceChildren(...(faixa ? [faixa] : []), tela);
+    aoMontarConferencia?.(montarConferencia(tela, g, r, {
+      recarregar,
+      aoMudar: (c) => aoMudarEstado?.(c?.estado ?? null, c),
+      ...sequencia,
+    }));
+    return r;
+  }
 
   const cabeca = document.createElement("div");
   cabeca.className = "ata__cabeca";
@@ -183,14 +272,12 @@ async function carregarAta(g, corpo, botao, aoContar) {
   estado.className = "ata__estado";
   let atual = r.ata;
   // Recontado a cada caixinha: a pendência marcada deixa de estar aberta, aqui
-  // e no selo da aba — a mesma régua do EstadoDaAta, que só conta "- [ ]".
+  // e no selo da aba — a mesma régua do EstadoDaAta, que só conta "- [ ]". O
+  // nome é o da lista para o mesmo número (D2).
   const contar = () => {
-    const linhas = atual.split("\n").filter((l) => l.trim().length > 0).length;
     const pendencias = (atual.match(/^- \[ \]/gm) ?? []).length;
     aoContar?.(pendencias);
-    estado.textContent = pendencias > 0
-      ? `${pendencias} pendência${pendencias > 1 ? "s" : ""} · ${linhas} linhas`
-      : `${linhas} linhas`;
+    estado.textContent = pendencias > 0 ? itensNaAta(pendencias) : "";
   };
   contar();
   cabeca.append(estado, ...botoesDaAta(() => atual, g, cabeca));
@@ -218,7 +305,11 @@ async function carregarAta(g, corpo, botao, aoContar) {
   texto.className = "ata__texto";
   texto.append(...renderizar(r.ata, { aoMarcar }));
 
-  corpo.replaceChildren(cabeca);
+  corpo.replaceChildren(...(faixa ? [faixa] : []), cabeca);
+  if (eFormalizacaoAntiga(r.ata)) {
+    corpo.appendChild(alerta(
+      "Esta ata é anterior à conferência item por item. Para conferir, refaça a ata.", "atencao"));
+  }
   if (r.ata_velha) {
     corpo.appendChild(alerta(
       "A transcrição foi corrigida depois que esta ata foi escrita. Vale refazer.", "aviso"));
@@ -241,6 +332,55 @@ async function carregarAta(g, corpo, botao, aoContar) {
     obs.append(titulo, dentro);
     corpo.appendChild(obs);
   }
+  return r;
+}
+
+/**
+ * "O Claude propôs uma ata para esta reunião", sobre uma reunião que já tem
+ * ata. Nada muda sem o gesto: usar arquiva a atual, descartar apaga a proposta.
+ */
+function faixaDaProposta(g, r, recarregar) {
+  const faixa = document.createElement("div");
+  faixa.className = "conferencia__proposta";
+  const n = r.proposta.itens;
+  const atual = r.conferencia ? r.conferencia.itens.filter((i) => i.revisao !== "retirado").length : null;
+  const texto = document.createElement("p");
+  texto.textContent = `O Claude propôs uma ata para esta reunião (${n} ${n === 1 ? "item" : "itens"}`
+    + (atual != null ? `; a atual tem ${atual}).` : ").");
+
+  const usar = document.createElement("button");
+  usar.type = "button";
+  usar.className = "aa-btn aa-btn-primario aa-btn--pequeno";
+  usar.textContent = "Usar a proposta";
+  usar.addEventListener("click", async () => {
+    if (r.conferencia?.estado === "conferida") {
+      const ok = await confirmar(
+        "Esta ata já foi conferida. Usar a proposta guarda a conferência atual como anterior e começa outra.",
+        { titulo: "Usar a proposta", ok: "Usar a proposta" });
+      if (!ok) return;
+    }
+    await gesto("usar-proposta");
+  });
+
+  const descartar = document.createElement("button");
+  descartar.type = "button";
+  descartar.className = "aa-btn aa-btn-texto aa-btn--pequeno";
+  descartar.textContent = "Descartar";
+  descartar.addEventListener("click", () => gesto("descartar-proposta"));
+
+  async function gesto(op) {
+    usar.disabled = descartar.disabled = true;
+    try {
+      await pedir(op, { gravacao: g.caminho });
+      recarregar?.();
+    } catch (e) {
+      usar.disabled = descartar.disabled = false;
+      faixa.appendChild(alerta(e.message, "erro"));
+    }
+  }
+
+  faixa.append(texto, usar, descartar);
+  return faixa;
 }
 
 /**
@@ -250,7 +390,7 @@ async function carregarAta(g, corpo, botao, aoContar) {
  * que uma transcrição contiver algo parecido com uma tag não pode ser o dia em
  * que o app a executa.
  */
-function renderizar(markdown, { aoMarcar } = {}) {
+export function renderizar(markdown, { aoMarcar } = {}) {
   const nos = [];
   // O número da caixinha, na ordem em que aparece: é o que o núcleo usa para
   // achar a linha (e confere pelo texto, caso a ata tenha mudado).

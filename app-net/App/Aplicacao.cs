@@ -221,10 +221,11 @@ internal sealed class Aplicacao : IDisposable
         CapturaDeTela.Quadro quadro;
         try
         {
-            // Gravando a reunião, o print é dela, como o vídeo; senão, ou se
-            // a janela não deixou copiar, o monitor que está na frente.
+            // Gravando, o print é da janela da reunião — a do vídeo, ou a que
+            // se acha agora, mesmo sem gravar a tela; senão, ou se a janela
+            // não deixou copiar, o monitor que está na frente.
             IntPtr nossa = _janela?.Hwnd ?? IntPtr.Zero;
-            quadro = (_gravador.AlvoDoPrint is { } alvo ? CapturaDeTela.DaJanela(alvo, nossa) : null)
+            quadro = (_gravador.AcharAlvoDoPrint() is { } alvo ? CapturaDeTela.DaJanela(alvo, nossa) : null)
                      ?? CapturaDeTela.DoMonitorEmFoco(nossa);
         }
         catch (Exception e)

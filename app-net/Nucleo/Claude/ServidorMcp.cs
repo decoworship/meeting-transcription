@@ -50,9 +50,11 @@ public sealed class ServidorMcp
     private readonly FerramentasDoMcp _ferramentas;
     private readonly string _versaoDoApp;
 
-    public ServidorMcp(Acervo acervo, string versaoDoApp, string? caminhoDaReuniaoAberta = null)
+    /// <param name="contexto">Quem a reunião tem de cada lado, para <c>preparar_ata</c>; nulo, o do app.</param>
+    public ServidorMcp(Acervo acervo, string versaoDoApp, string? caminhoDaReuniaoAberta = null,
+                       FonteDoContexto? contexto = null)
     {
-        _ferramentas = new FerramentasDoMcp(acervo, caminhoDaReuniaoAberta);
+        _ferramentas = new FerramentasDoMcp(acervo, caminhoDaReuniaoAberta, contexto);
         _versaoDoApp = versaoDoApp;
     }
 

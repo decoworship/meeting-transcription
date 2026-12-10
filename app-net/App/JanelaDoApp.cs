@@ -209,6 +209,7 @@ internal sealed class JanelaDoApp : IDisposable
         // portas — este botão, o ícone da bandeja e o menu dela — e a primeira
         // versão só cobria uma. Ver Gravador.AoComecar.
         _ponte.AcompanharOGravador(_gravador);
+        _ponte.ComecarOLembreteDoBriefing();
         _web.WebMessageReceived += (_, e) =>
         {
             string pedido = e.TryGetWebMessageAsString();
@@ -347,6 +348,13 @@ internal sealed class JanelaDoApp : IDisposable
             case Win32.WM_SIZE:
                 Ajustar();
                 return IntPtr.Zero;
+
+            // A janela voltou a ter foco: a aba Ata procura a proposta do Claude
+            // (desenho da ata conferida, §8.2). Segue para o tratamento padrão,
+            // que é quem põe o foco no lugar.
+            case Win32.WM_ACTIVATE:
+                if (((long)wParam & 0xFFFF) != 0) _ponte?.JanelaAtivada();
+                break;
 
             case Win32.WM_GETMINMAXINFO:
                 // Abaixo disto a lista de segmentos vira uma coluna ilegível.

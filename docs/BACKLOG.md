@@ -159,7 +159,7 @@ transcrevendo, e o destino de teste não tem os motores. Nenhum usa cor fora de
 token, mas a conferência é de olho e nunca foi feita.
 Origem: [FASE5-HANDOFF.md](FASE5-HANDOFF.md) §6.2.
 
-### UI-10 · Renomear projeto não religa as reuniões — `bug` · `espera`
+### UI-10 · Renomear projeto não religa as reuniões — `bug` · feito em 10/12/2026
 
 Renomear um cliente ou projeto em Ajustes leva o vocabulário e as
 preferências, mas cada reunião guarda o vínculo com o nome antigo
@@ -170,6 +170,16 @@ Gatilho: a primeira vez que alguém renomear e estranhar a contagem; aí,
 religar as reuniões do nome antigo na mesma operação, com a lista delas na
 confirmação.
 Origem: revisão final do plano 4a (`superpowers/plans/2026-09-25-ui-04a-clientes.md`).
+
+**Feito em 10/12/2026**, a pedido do dono ("renomear deveria religar as
+reuniões"): `RenomeacaoDeProjetos` leva, junto com o cadastro, o
+`reuniao.json` de cada reunião, o arquivo do projeto em `_projetos/` e a
+proposta do Claude — e a tela diz quantas reuniões foram. Recusado o nome,
+nada no disco muda; a transcrição e a ata não são reescritas. O cadastro é
+escrito por último: um arquivo preso no meio deixa o nome antigo, e renomear
+de novo termina o serviço. A "lista delas na confirmação" do gatilho virou um
+aviso fixo no pedido do nome ("as reuniões já feitas vão junto") e a contagem
+depois de feito.
 
 ---
 
@@ -280,6 +290,15 @@ qual, e encerrá-los é seguro — só leem —, mas o Claude precisa ser reaber
 o app mostra), filtrar por pessoa, paginação dos recursos se o acervo crescer, e
 a extensão `.mcpb` no lugar do botão.
 
+### UI-15 · O mini-gravador flutuante por cima da chamada — `feature` · `espera`
+
+É a opção 1C do canvas da revisão de dezembro: uma janelinha sempre por cima,
+com o estado da gravação e o parar, para quem está na chamada e não tem o app
+à frente. Hoje o Gravador é uma tela da janela principal, e a bandeja é o único
+controle que sobra quando o app está escondido.
+
+**Gatilho:** quando o Gravador na janela principal não bastar durante a chamada.
+
 ## 2. Ata: formato e saída
 
 **Qualidade da ata não está aqui** — omissão, cobertura e escolha de modelo
@@ -301,7 +320,28 @@ pasta das atas (`Exportacao.DocxDaAta`), com títulos, negrito, listas, caixas
 `- [ ]` como ☐ e listas numeradas. Uma linha do `ata.md` é um parágrafo, porque
 ali linhas seguidas são campos distintos.
 
-### ATA-2 · A ata anterior como contexto — `feature` · `espera`
+### ATA-6 · A ata conferida — `feature` · construído em 13/11/2026, em validação
+
+A ata de formalização de 21/10/2026 voltou do cliente reescrita, e a
+transcrição tinha tudo o que faltou. Agora cada item guarda a fala de onde saiu,
+a pessoa confere item por item na aba Ata ouvindo o trecho, e a ata tem estado
+— rascunho, conferida, enviada. O rascunho pode vir do modelo local ou do
+Claude Desktop, pelo MCP; a conferência é a mesma. É o passo 1 do
+[RASTREABILIDADE](RASTREABILIDADE.md), e só a formalização usa.
+
+Desenho: [spec](superpowers/specs/2026-11-11-ata-conferida-design.md); plano:
+[plan](superpowers/plans/2026-11-11-ata-conferida.md).
+
+**Gatilho para fechar:** o dono conferir três reuniões reais com o rascunho do
+Claude e três com o local, com o tempo registrado (critério 7 do desenho).
+
+### ATA-2 · A ata anterior como contexto — `feature` · absorvido pelo passo 2 do [RASTREABILIDADE](RASTREABILIDADE.md) em 13/11/2026
+
+O passo 2 responde a pergunta por outro caminho: as pendências do projeto saem
+das atas conferidas, e a ata nova recebe — do app, por semelhança, ou do Claude,
+pelo `preparar_ata` — o que está aberto, para dizer o que continua ou fecha.
+Desenho: [as pendências do projeto](superpowers/specs/2026-11-11-pendencias-do-projeto-design.md).
+O texto de antes fica como registro:
 
 *"O que ficou pendente da última vez"* é a pergunta que mais se faz numa série
 de reuniões, e o app é o único que sabe respondê-la: ele tem as atas anteriores

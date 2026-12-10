@@ -55,6 +55,11 @@ internal sealed class Bandeja : IDisposable
             case Win32.NIN_SELECT or Win32.NIN_KEYSELECT:
                 _gravador.AoClicar();
                 break;
+            // O balão (o lembrete do briefing, a ata pronta) abre a janela: é
+            // onde está o que ele anuncia.
+            case Win32.NIN_BALLOONUSERCLICK:
+                _abrirJanela();
+                break;
             case Win32.WM_CONTEXTMENU:
                 using (var menu = MontarMenu()) menu.Mostrar(_janela.Hwnd, x, y);
                 break;

@@ -62,6 +62,27 @@ internal sealed class Pedido
     [JsonPropertyName("pessoa")] public string? Pessoa { get; init; }
     [JsonPropertyName("indice")] public int? Indice { get; init; }
 
+    /// <summary>Uma ação da tela de conferência. Ver <c>Nucleo/Atas/RevisaoDaAta.cs</c>.</summary>
+    [JsonPropertyName("mudanca")] public MudancaDaConferencia? Mudanca { get; init; }
+
+    /// <summary>Uma ação na página do projeto. Ver <c>Nucleo/Projeto/AcoesDoProjeto.cs</c>.</summary>
+    [JsonPropertyName("mudanca_do_projeto")] public MeetingApp.Nucleo.Projeto.MudancaDoProjeto? MudancaDoProjeto { get; init; }
+
+    /// <summary>
+    /// O tipo de reunião do vínculo. Ausente, o que estava fica; vazio, limpa.
+    /// </summary>
+    [JsonPropertyName("tipo_de_reuniao")] public string? TipoDeReuniao { get; init; }
+
+    /// <summary>O projeto em que outro é juntado (op <c>juntar-projetos</c>).</summary>
+    [JsonPropertyName("destino_cliente")] public string? DestinoCliente { get; init; }
+    [JsonPropertyName("destino_projeto")] public string? DestinoProjeto { get; init; }
+
+    /// <summary>A chave da série de reuniões, no briefing; nulo é o projeto todo.</summary>
+    [JsonPropertyName("serie")] public string? Serie { get; init; }
+
+    /// <summary>As posições dos itens aceitos no estado que o Claude propôs para o projeto.</summary>
+    [JsonPropertyName("aceitos")] public List<int>? Aceitos { get; init; }
+
     /// <summary>
     /// A pendência que a tela marcou: o texto dela confere o índice
     /// (Nucleo/Atas/Pendencias.cs), e <c>feita</c> é o estado novo da caixinha.
@@ -219,6 +240,7 @@ internal sealed class Resposta
     /// <summary>O vínculo desta gravação, na resposta a <c>reuniao</c>.</summary>
     [JsonPropertyName("cliente")] public string? Cliente { get; init; }
     [JsonPropertyName("projeto")] public string? Projeto { get; init; }
+    [JsonPropertyName("tipo_de_reuniao")] public string? TipoDeReuniao { get; init; }
 
     /// <summary>O que está escrito em notas.md.</summary>
     [JsonPropertyName("notas")] public string? Notas { get; init; }
@@ -232,6 +254,15 @@ internal sealed class Resposta
     /// <summary>A ata em Markdown, ou nulo quando ainda não existe.</summary>
     [JsonPropertyName("ata")] public string? Ata { get; init; }
 
+    /// <summary>
+    /// Na op <c>abrir-no-email</c>: os destinatários, o assunto e o link
+    /// <c>mailto:</c> que foi aberto, e os endereços que não couberam nele.
+    /// </summary>
+    [JsonPropertyName("para")] public List<string>? Para { get; init; }
+    [JsonPropertyName("assunto")] public string? Assunto { get; init; }
+    [JsonPropertyName("link")] public string? Link { get; init; }
+    [JsonPropertyName("fora")] public List<string>? Fora { get; init; }
+
     [JsonPropertyName("modelo_de_ata")] public ModeloDeAtaAberto? ModeloDeAta { get; init; }
 
     /// <summary>O id do tipo de ata recém-criado.</summary>
@@ -242,6 +273,40 @@ internal sealed class Resposta
 
     /// <summary>A transcrição mudou depois de a ata ter sido escrita.</summary>
     [JsonPropertyName("ata_velha")] public bool AtaVelha { get; init; }
+
+    /// <summary>
+    /// O registro da conferência da formalização, quando existe e se lê. É a
+    /// fonte da ata; o <see cref="Ata"/> é derivado dele.
+    /// </summary>
+    [JsonPropertyName("conferencia")] public Conferencia? Conferencia { get; init; }
+
+    /// <summary>
+    /// O painel do projeto, nas ops <c>projeto</c> e <c>projeto-acao</c>. Não se
+    /// chama <c>projeto</c> porque esse campo já é o nome do projeto do vínculo.
+    /// </summary>
+    [JsonPropertyName("painel")] public MeetingApp.Nucleo.Projeto.ProjetoNaTela? Painel { get; init; }
+
+    /// <summary>O último aviso de briefing ainda não aberto (op <c>briefing-pendente</c>).</summary>
+    [JsonPropertyName("briefing_pendente")] public BriefingPendente? BriefingPendente { get; init; }
+
+    /// <summary>O briefing antes da reunião (op <c>briefing</c>).</summary>
+    [JsonPropertyName("briefing")] public MeetingApp.Nucleo.Projeto.BriefingNaTela? Briefing { get; init; }
+
+    /// <summary>O estado do projeto que o Claude propôs, esperando a pessoa aceitar.</summary>
+    [JsonPropertyName("estado_proposto")] public MeetingApp.Nucleo.Projeto.EstadoPropostoDoProjeto? EstadoProposto { get; init; }
+
+    /// <summary>As sugestões do fim da conferência: datas de prazo e o que a ata não menciona.</summary>
+    [JsonPropertyName("sugestoes_da_conferencia")]
+    public MeetingApp.Nucleo.Projeto.SugestoesDaConferencia? SugestoesDaConferencia { get; init; }
+
+    /// <summary>A proposta do Claude esperando um gesto, quando há.</summary>
+    [JsonPropertyName("proposta")] public PropostaResumo? Proposta { get; init; }
+
+    /// <summary>
+    /// Como a ata chama cada lado sem nome — para a tela mostrar a linha do
+    /// item como ela sai no <c>ata.md</c>. Só quando há <see cref="Conferencia"/>.
+    /// </summary>
+    [JsonPropertyName("nomes")] public NomesResumo? Nomes { get; init; }
     [JsonPropertyName("prefs")] public PreferenciasDoProjeto? Prefs { get; init; }
 
     /// <summary>Os pacotes de modelo com o estado de cada um.</summary>
@@ -287,6 +352,12 @@ internal sealed class Resposta
 
     /// <summary>As próximas reuniões da agenda, para escolher qual gravar.</summary>
     [JsonPropertyName("proximas")] public ProximasReunioes? Proximas { get; init; }
+
+    /// <summary>Se a agenda respondeu ao painel dos projetos: "ok", "desconectada" ou "falhou".</summary>
+    [JsonPropertyName("agenda")] public string? Agenda { get; init; }
+
+    /// <summary>Um item por projeto, com as contagens e a próxima reunião (op <c>painel-de-projetos</c>).</summary>
+    [JsonPropertyName("projetos")] public List<ProjetoDoPainel>? Projetos { get; init; }
 
     /// <summary>O PulseMeet está na configuração do Claude Desktop?</summary>
     [JsonPropertyName("claude")] public EstadoDoClaude? Claude { get; init; }
@@ -647,6 +718,57 @@ internal sealed class AmostraResumo
     [JsonPropertyName("trecho")] public string? Trecho { get; init; }
 }
 
+/// <summary>Um projeto como o painel dos projetos o agrupa por urgência.</summary>
+internal sealed class ProjetoDoPainel
+{
+    [JsonPropertyName("cliente")] public string Cliente { get; init; } = "";
+    [JsonPropertyName("projeto")] public string Projeto { get; init; } = "";
+    [JsonPropertyName("abertas_cliente")] public int AbertasCliente { get; init; }
+    [JsonPropertyName("abertas_nossas")] public int AbertasNossas { get; init; }
+    [JsonPropertyName("vencidas")] public int Vencidas { get; init; }
+
+    /// <summary>ISO do início da próxima reunião dos próximos 7 dias; nulo se não há ou a agenda não disse.</summary>
+    [JsonPropertyName("proxima")] public string? Proxima { get; init; }
+}
+
+/// <summary>Um aviso de briefing da véspera, para a faixa da lista de reuniões e o evento empurrado.</summary>
+internal sealed class BriefingPendente
+{
+    [JsonPropertyName("cliente")] public string Cliente { get; init; } = "";
+    [JsonPropertyName("projeto")] public string Projeto { get; init; } = "";
+    [JsonPropertyName("titulo")] public string Titulo { get; init; } = "";
+    [JsonPropertyName("inicio")] public string Inicio { get; init; } = "";
+    [JsonPropertyName("texto")] public string Texto { get; init; } = "";
+    [JsonPropertyName("serie")] public string? Serie { get; init; }
+
+    /// <summary>Como o cartão chama o lado do cliente (os chips dizem "da Ponte", não "do cliente").</summary>
+    [JsonPropertyName("cliente_nome")] public string ClienteNome { get; init; } = "";
+
+    [JsonPropertyName("contagens")] public ContagensDoBriefingJson? Contagens { get; init; }
+}
+
+/// <summary>As contagens do projeto para os chips do cartão do briefing; saem do núcleo, a página só desenha.</summary>
+internal sealed class ContagensDoBriefingJson
+{
+    [JsonPropertyName("vencidas_cliente")] public int VencidasCliente { get; init; }
+    [JsonPropertyName("abertas_cliente")] public int AbertasCliente { get; init; }
+    [JsonPropertyName("abertas_nossas")] public int AbertasNossas { get; init; }
+    [JsonPropertyName("ultima_conferida")] public string UltimaConferida { get; init; } = "";
+}
+
+/// <summary>A proposta do Claude que está na pasta, sem os itens: só para o aviso.</summary>
+internal sealed class PropostaResumo
+{
+    [JsonPropertyName("itens")] public int Itens { get; init; }
+    [JsonPropertyName("criada_em")] public string CriadaEm { get; init; } = "";
+}
+
+internal sealed class NomesResumo
+{
+    [JsonPropertyName("cliente")] public string? Cliente { get; init; }
+    [JsonPropertyName("casa")] public string? Casa { get; init; }
+}
+
 /// <summary>Uma gravação como a lista precisa mostrá-la.</summary>
 /// <remarks>
 /// Os avisos vêm prontos do núcleo, e não como campos crus para a página
@@ -667,6 +789,9 @@ internal sealed class GravacaoResumo
     [JsonPropertyName("cliente")] public string? Cliente { get; init; }
     [JsonPropertyName("projeto")] public string? Projeto { get; init; }
 
+    /// <summary>O tipo de reunião dentro do projeto (diária, semanal…), quando a pessoa deu um.</summary>
+    [JsonPropertyName("tipo_de_reuniao")] public string? TipoDeReuniao { get; init; }
+
     /// <summary>Alguém escreveu notas nesta reunião.</summary>
     [JsonPropertyName("com_notas")] public bool ComNotas { get; init; }
 
@@ -681,6 +806,9 @@ internal sealed class GravacaoResumo
     /// </summary>
     [JsonPropertyName("tem_ata")] public bool TemAta { get; init; }
     [JsonPropertyName("ata_velha")] public bool AtaVelha { get; init; }
+
+    /// <summary><c>"rascunho"</c>, <c>"conferida"</c>, ou nulo sem conferência.</summary>
+    [JsonPropertyName("ata_estado")] public string? AtaEstado { get; init; }
     [JsonPropertyName("pendencias")] public int Pendencias { get; init; }
     [JsonPropertyName("pendencias_inicio")] public List<string> PendenciasInicio { get; init; } = [];
     [JsonPropertyName("resumo")] public string? Resumo { get; init; }
@@ -919,12 +1047,30 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                     Responder(new Resposta { Id = p.Id, Clientes = MapaDeClientes() });
                     break;
 
+                // Com tipo de reunião, as preferências dele já com o que herda do
+                // projeto: é o que o preparo e a escolha do tipo de ata usam.
                 case "prefs":
                     Responder(new Resposta
                     {
                         Id = p.Id,
-                        Prefs = _projetos.Preferencias(p.Cliente ?? "", p.Projeto ?? ""),
+                        Prefs = _projetos.Preferencias(p.Cliente ?? "", p.Projeto ?? "", p.TipoDeReuniao),
                     });
+                    break;
+
+                // Só o que o tipo sobrepõe, sem herança: o que Ajustes › Clientes mostra.
+                case "prefs-do-tipo":
+                    Responder(new Resposta
+                    {
+                        Id = p.Id,
+                        Prefs = _projetos.PreferenciasDoTipo(p.Cliente ?? "", p.Projeto ?? "", p.TipoDeReuniao ?? "")
+                                ?? new PreferenciasDoProjeto(),
+                    });
+                    break;
+
+                case "salvar-tipo":
+                    _projetos.SalvarTipo(p.Cliente ?? "", p.Projeto ?? "", p.TipoDeReuniao ?? "",
+                                         p.Prefs ?? new PreferenciasDoProjeto());
+                    Responder(new Resposta { Id = p.Id });
                     break;
 
                 // O vínculo da reunião com cliente/projeto, guardado na hora em
@@ -935,9 +1081,25 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                 {
                     if (p.Gravacao is not { Length: > 0 } onde)
                         throw new InvalidOperationException("sem gravação");
-                    new DadosDaReuniao { Cliente = p.Cliente, Projeto = p.Projeto }
-                        .Salvar(onde);
+                    // A reunião que muda de projeto leva junto o que aconteceu com os
+                    // itens dela fora de reunião: senão eles ficam órfãos no antigo.
+                    var antes = DadosDaReuniao.Ler(onde);
+                    // O tipo só muda quando vem: o preparo e o gravador mandam só
+                    // cliente e projeto, e não podem apagar o tipo que a pessoa deu.
+                    new DadosDaReuniao
+                    {
+                        Cliente = p.Cliente, Projeto = p.Projeto,
+                        Tipo = p.TipoDeReuniao is null ? antes.Tipo
+                            : p.TipoDeReuniao.Trim() is { Length: > 0 } tipo ? tipo : null,
+                    }.Salvar(onde);
+                    if (antes.Cliente is { Length: > 0 } || antes.Projeto is { Length: > 0 })
+                        MeetingApp.Nucleo.Projeto.ArquivoDoProjeto.MoverAcontecimentos(pastaDasGravacoes,
+                            (antes.Cliente ?? "", antes.Projeto ?? ""), (p.Cliente ?? "", p.Projeto ?? ""),
+                            Path.GetFileName(onde));
                     CorrigirLegendaDeNovo(onde);
+                    // A reunião sai de um painel e entra no outro.
+                    AtualizarOPainel(antes.Cliente, antes.Projeto);
+                    AtualizarOPainel(p.Cliente, p.Projeto);
                     Responder(new Resposta { Id = p.Id });
                     break;
                 }
@@ -990,17 +1152,177 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                 {
                     if (p.Gravacao is not { Length: > 0 } onde)
                         throw new InvalidOperationException("sem gravação");
-                    string caminho = Path.Combine(onde, "ata.md");
+                    Responder(RespostaDaAta(p.Id, onde));
+                    break;
+                }
+
+                // A conferência da formalização: toda a regra mora em
+                // Nucleo/Atas/RevisaoDaAta.cs, onde a suíte alcança. Aqui só
+                // se repassa, e se devolve a ata como a op "ata".
+                case "conferencia":
+                {
+                    if (p.Gravacao is not { Length: > 0 } onde)
+                        throw new InvalidOperationException("sem gravação");
+                    var conferida = RevisaoDaAta.AplicarNaPasta(onde,
+                        p.Mudanca ?? throw new InvalidOperationException("sem mudança"),
+                        Nomes(onde), DateTimeOffset.Now);
+                    if (conferida.Estado == Conferencia.Conferida) AtualizarOPainelDa(onde);
+                    Responder(RespostaDaAta(p.Id, onde));
+                    break;
+                }
+
+                // O degrau 1 do envio: o programa de e-mail abre com os
+                // destinatários e o assunto, e a pessoa cola a ata, que a tela
+                // já copiou. Sem permissão nova, e com qualquer programa. Ver
+                // docs/superpowers/specs/2026-11-11-envio-e-compartilhamento-design.md §4.1.
+                case "abrir-no-email":
+                {
+                    if (p.Gravacao is not { Length: > 0 } onde)
+                        throw new InvalidOperationException("sem gravação");
+                    if (Conferencia.Ler(onde) is not { Estado: Conferencia.Conferida })
+                        throw new InvalidOperationException("só a ata conferida pode ser enviada");
+
+                    // Vazio sem conta conectada: aí o dono sai da lista pela tela.
+                    string conta = MeetingRecorder.Agenda.ClienteDaAgenda.EmailDaConta();
+                    var para = MeetingApp.Nucleo.Envio.Destinatarios.DaReuniao(onde, conta);
+                    var achada = new MeetingApp.Nucleo.Claude.Acervo(pastaDasGravacoes).Achar(Path.GetFileName(onde));
+                    string assunto = MeetingApp.Nucleo.Envio.LinkDeEmail.Assunto("ata", achada?.Titulo,
+                        achada?.Quando ?? DateTime.Now);
+                    var (link, fora) = MeetingApp.Nucleo.Envio.LinkDeEmail.Mailto(para, assunto);
+
+                    // Só um mailto: sai daqui para o shell, e nunca outra coisa.
+                    if (link.StartsWith("mailto:", StringComparison.Ordinal))
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(link)
+                        { UseShellExecute = true });
+                    Responder(new Resposta { Id = p.Id, Para = para, Assunto = assunto, Link = link, Fora = [.. fora] });
+                    break;
+                }
+
+                // ─────────────────────────────────────────────── o projeto
+                // As pendências que atravessam reuniões. A regra mora em
+                // Nucleo/Projeto/; aqui só se repassa.
+
+                case "projeto":
+                    Responder(RespostaDoProjeto(p.Id, p.Cliente ?? "", p.Projeto ?? ""));
+                    break;
+
+                // O painel do projeto na pasta compartilhada, agora: é o que a
+                // tela chama ao ligar a chave, para mostrar onde o arquivo ficou.
+                case "atualizar-painel":
+                {
+                    var cfg = ConfiguracoesDoApp.Carregar();
+                    if (cfg.PastaDosPaineis is not { Length: > 0 } destino)
+                        throw new InvalidOperationException(
+                            "escolha a pasta dos painéis compartilhados em Ajustes › Geral");
+                    string cliente = p.Cliente ?? "", projeto = p.Projeto ?? "";
+                    bool escreveu;
+                    lock (TravaDoPainel)
+                        escreveu = MeetingApp.Nucleo.Envio.PainelCompartilhado.Atualizar(pastaDasGravacoes,
+                            cliente, projeto, destino, new NomesDosLados(cliente, cfg.NomeDaCasa()), DateTimeOffset.Now);
+                    if (!escreveu)
+                        throw new InvalidOperationException(
+                            $"não deu para escrever o painel em {destino} — a pasta existe, e a planilha está fechada?");
                     Responder(new Resposta
                     {
                         Id = p.Id,
-                        Ata = File.Exists(caminho) ? File.ReadAllText(caminho) : null,
-                        // Ata mais velha que a transcrição significa que alguém
-                        // corrigiu o texto depois — e a ata ficou desatualizada
-                        // sem ninguém avisar.
-                        AtaVelha = EstadoDaAta.EstaVelha(onde),
-                        Observacoes = GeracaoDeAta.LerObservacoes(onde),
+                        Arquivo = Path.Combine(destino,
+                            MeetingApp.Nucleo.Envio.PainelCompartilhado.NomeBase(cliente, projeto) + ".html"),
                     });
+                    break;
+                }
+
+                // O briefing antes da reunião: sem modelo, do registro do projeto,
+                // por série. Ver Nucleo/Projeto/Briefing.cs.
+                case "briefing":
+                {
+                    var registro = MeetingApp.Nucleo.Projeto.LeitorDoProjeto.Ler(pastaDasGravacoes, p.Cliente ?? "", p.Projeto ?? "");
+                    var b = MeetingApp.Nucleo.Projeto.Briefing.Montar(registro, p.Projeto ?? "",
+                        new NomesDosLados(p.Cliente, ConfiguracoesDoApp.Carregar().NomeDaCasa()),
+                        DateOnly.FromDateTime(DateTime.Now), p.Serie is { Length: > 0 } s ? s : null);
+                    Responder(new Resposta { Id = p.Id, Briefing = MeetingApp.Nucleo.Projeto.BriefingNaTela.De(b) });
+                    break;
+                }
+
+                case "briefing-pendente":
+                    Responder(new Resposta { Id = p.Id, BriefingPendente = _briefingPendente });
+                    break;
+
+                case "briefing-visto":
+                    if (_briefingPendente is { } visto
+                        && MeetingApp.Nucleo.Projeto.ArquivoDoProjeto.Chave(visto.Cliente) == MeetingApp.Nucleo.Projeto.ArquivoDoProjeto.Chave(p.Cliente ?? "")
+                        && MeetingApp.Nucleo.Projeto.ArquivoDoProjeto.Chave(visto.Projeto) == MeetingApp.Nucleo.Projeto.ArquivoDoProjeto.Chave(p.Projeto ?? ""))
+                        _briefingPendente = null;
+                    Responder(new Resposta { Id = p.Id });
+                    break;
+
+                // O estado que o Claude propôs para um projeto em andamento: só vira
+                // item o que a pessoa marcou. Ver Nucleo/Projeto/EstadoPropostoDoProjeto.cs.
+                case "estado-proposto-aceitar":
+                    MeetingApp.Nucleo.Projeto.EstadoPropostoDoProjeto.Aceitar(pastaDasGravacoes, p.Cliente ?? "",
+                        p.Projeto ?? "", p.Aceitos ?? [], DateTimeOffset.Now);
+                    AtualizarOPainel(p.Cliente, p.Projeto);
+                    Responder(RespostaDoProjeto(p.Id, p.Cliente ?? "", p.Projeto ?? ""));
+                    break;
+
+                case "estado-proposto-descartar":
+                    MeetingApp.Nucleo.Projeto.EstadoPropostoDoProjeto.Descartar(pastaDasGravacoes, p.Cliente ?? "", p.Projeto ?? "");
+                    Responder(RespostaDoProjeto(p.Id, p.Cliente ?? "", p.Projeto ?? ""));
+                    break;
+
+                case "projeto-acao":
+                    Responder(new Resposta
+                    {
+                        Id = p.Id,
+                        Painel = MeetingApp.Nucleo.Projeto.ProjetoParaTela.De(
+                            MeetingApp.Nucleo.Projeto.AcoesDoProjeto.AplicarNoDisco(pastaDasGravacoes,
+                                p.Cliente ?? "", p.Projeto ?? "",
+                                p.MudancaDoProjeto ?? throw new InvalidOperationException("sem mudança"),
+                                DateTimeOffset.Now),
+                            DateOnly.FromDateTime(DateTime.Now)),
+                    });
+                    AtualizarOPainel(p.Cliente, p.Projeto);
+                    break;
+
+                case "sugestoes-da-conferencia":
+                {
+                    if (p.Gravacao is not { Length: > 0 } onde)
+                        throw new InvalidOperationException("sem gravação");
+                    var c = Conferencia.Ler(onde) ?? throw new InvalidOperationException("esta ata não tem conferência");
+                    var vinculo = DadosDaReuniao.Ler(onde);
+                    var registro = vinculo.Cliente is { Length: > 0 } || vinculo.Projeto is { Length: > 0 }
+                        ? MeetingApp.Nucleo.Projeto.LeitorDoProjeto.Ler(pastaDasGravacoes, vinculo.Cliente ?? "",
+                            vinculo.Projeto ?? "", semAReuniao: Path.GetFileName(onde))
+                        : MeetingApp.Nucleo.Projeto.RegistroDoProjeto.Montar([], new());
+                    var dia = new MeetingApp.Nucleo.Claude.Acervo(pastaDasGravacoes).Achar(Path.GetFileName(onde))?.Quando
+                              ?? DateTime.Now;
+                    Responder(new Resposta
+                    {
+                        Id = p.Id,
+                        SugestoesDaConferencia = MeetingApp.Nucleo.Projeto.ProjetoParaTela.Sugestoes(
+                            c, DateOnly.FromDateTime(dia), registro, DateOnly.FromDateTime(DateTime.Now)),
+                    });
+                    break;
+                }
+
+                case "usar-proposta":
+                {
+                    if (p.Gravacao is not { Length: > 0 } onde)
+                        throw new InvalidOperationException("sem gravação");
+                    RevisaoDaAta.UsarProposta(onde, Nomes(onde));
+                    // O Claude já manda as ligações que viu; a sugestão só alcança os itens sem.
+                    MeetingApp.Nucleo.Projeto.LigacoesDoProjeto.SugerirNaPasta(pastaDasGravacoes, onde);
+                    // A ata que era conferida voltou a rascunho: o painel deixa de vê-la.
+                    AtualizarOPainelDa(onde);
+                    Responder(RespostaDaAta(p.Id, onde));
+                    break;
+                }
+
+                case "descartar-proposta":
+                {
+                    if (p.Gravacao is not { Length: > 0 } onde)
+                        throw new InvalidOperationException("sem gravação");
+                    RevisaoDaAta.DescartarProposta(onde);
+                    Responder(RespostaDaAta(p.Id, onde));
                     break;
                 }
 
@@ -1151,7 +1473,7 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                     var d = DadosDaReuniao.Ler(onde);
                     Responder(new Resposta
                     {
-                        Id = p.Id, Cliente = d.Cliente, Projeto = d.Projeto,
+                        Id = p.Id, Cliente = d.Cliente, Projeto = d.Projeto, TipoDeReuniao = d.Tipo,
                     });
                     break;
                 }
@@ -1185,21 +1507,48 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                     Responder(new Resposta { Id = p.Id, Pasta = EscolherPasta(p.Pasta) });
                     break;
 
+                // Renomear leva as reuniões junto (UI-10): o vínculo de cada uma, o
+                // arquivo do projeto e a proposta do Claude. Recusado — nome em uso,
+                // alvo sumido —, a exceção diz por quê e nada no disco mudou; não
+                // responder "ok" com nada feito é o que impede a tela de ir para o
+                // outro (revisão final do 4a). Um arquivo preso no meio vira a frase
+                // RenomeacaoDeProjetos.ArquivoEmUso, e o cadastro fica no nome antigo
+                // para a pessoa tentar de novo.
                 case "renomear-cliente":
-                    // Falso é nome em uso (ou alvo sumido): dizer, e não responder "ok"
-                    // com nada feito — a tela iria para o outro. Revisão final do 4a.
-                    if (!_projetos.RenomearCliente(p.Cliente ?? "", p.Nome ?? ""))
-                        throw new InvalidOperationException("não deu para renomear: já existe um cliente com esse nome, ou o cliente não existe mais");
-                    Responder(new Resposta { Id = p.Id, Clientes = MapaDeClientes() });
+                {
+                    int movidas = MeetingApp.Nucleo.Projeto.RenomeacaoDeProjetos.RenomearCliente(
+                        pastaDasGravacoes, _projetos, p.Cliente ?? "", p.Nome ?? "");
+                    // O painel compartilhado de cada projeto passa a sair com o nome novo.
+                    string novoCliente = (p.Nome ?? "").Trim();
+                    foreach (string projeto in _projetos.ListarProjetos(novoCliente))
+                        AtualizarOPainel(novoCliente, projeto);
+                    Responder(new Resposta { Id = p.Id, Clientes = MapaDeClientes(), Texto = ReunioesQueForamJunto(movidas) });
                     break;
+                }
 
                 case "renomear-projeto":
-                    // Falso é nome em uso (ou alvo sumido): dizer, e não responder "ok"
-                    // com nada feito — a tela iria para o outro. Revisão final do 4a.
-                    if (!_projetos.RenomearProjeto(p.Cliente ?? "", p.Projeto ?? "", p.Nome ?? ""))
-                        throw new InvalidOperationException("não deu para renomear: já existe um projeto com esse nome, ou o projeto não existe mais");
-                    Responder(new Resposta { Id = p.Id, Clientes = MapaDeClientes() });
+                {
+                    int movidas = MeetingApp.Nucleo.Projeto.RenomeacaoDeProjetos.RenomearProjeto(
+                        pastaDasGravacoes, _projetos, p.Cliente ?? "", p.Projeto ?? "", p.Nome ?? "");
+                    AtualizarOPainel(p.Cliente, (p.Nome ?? "").Trim());
+                    Responder(new Resposta { Id = p.Id, Clientes = MapaDeClientes(), Texto = ReunioesQueForamJunto(movidas) });
                     break;
+                }
+
+                // Junta um projeto em outro: as reuniões, o que aconteceu fora de
+                // reunião e o vocabulário; o nome do que some vira o tipo de reunião.
+                case "juntar-projetos":
+                {
+                    int movidas = MeetingApp.Nucleo.Projeto.JuncaoDeProjetos.Juntar(pastaDasGravacoes, _projetos,
+                        (p.Cliente ?? "", p.Projeto ?? ""), (p.DestinoCliente ?? "", p.DestinoProjeto ?? ""),
+                        p.TipoDeReuniao);
+                    Responder(new Resposta
+                    {
+                        Id = p.Id, Clientes = MapaDeClientes(),
+                        Texto = movidas == 1 ? "1 reunião mudou de projeto." : $"{movidas} reuniões mudaram de projeto.",
+                    });
+                    break;
+                }
 
                 case "apagar-cliente":
                     _projetos.ApagarCliente(p.Cliente ?? "");
@@ -1212,9 +1561,14 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                     break;
 
                 case "apagar-gravacao":
+                {
+                    // O vínculo é lido antes: depois de apagada, a pasta não diz mais de que projeto era.
+                    var vinculo = p.Gravacao is { Length: > 0 } apagada ? DadosDaReuniao.Ler(apagada) : new DadosDaReuniao();
                     ApagarGravacao(p.Gravacao);
+                    AtualizarOPainel(vinculo.Cliente, vinculo.Projeto);
                     Responder(new Resposta { Id = p.Id, Gravacoes = Listar() });
                     break;
+                }
 
                 case "catalogo":
                     Responder(new Resposta
@@ -1495,6 +1849,12 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                     Responder(new Resposta { Id = p.Id, Gravador = Instantaneo(gravador) });
                     break;
 
+                // O painel dos projetos: contagens do registro de cada projeto e a
+                // próxima reunião da agenda nos 7 dias seguintes.
+                case "painel-de-projetos":
+                    Responder(await PainelDeProjetosAsync(p.Id));
+                    break;
+
                 case "agenda-proximas":
                     Responder(new Resposta { Id = p.Id, Proximas = await ProximasAsync() });
                     break;
@@ -1729,6 +2089,116 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                 Organizador = e.Organizador,
             })],
         };
+    }
+
+    /// <summary>
+    /// Monta a resposta do painel dos projetos. Sem autorização da agenda não
+    /// toca a rede ("desconectada"); falha da agenda — ou demora além de 3 s —
+    /// vira "falhou" e nenhuma próxima reunião, e a resposta nunca carrega erro
+    /// por causa dela.
+    /// </summary>
+    /// <remarks>
+    /// Uma busca só cobre os 7 dias (<c>DoIntervaloAsync</c>). Entram os projetos
+    /// do cadastro, os que só as gravações conhecem (renomeado, apagado com as
+    /// reuniões ficando, posto pelo chip da reunião) e os que um evento aponta —
+    /// e estes saem das gravações, então já estão entre aqueles.
+    /// <para>
+    /// <b>O acervo é lido uma vez</b> (<see cref="MeetingApp.Nucleo.Claude.Acervo.Listar"/>):
+    /// as contagens de todos os projetos e o casamento da agenda correm sobre a
+    /// mesma lista em memória. Uma leitura por projeto e uma varredura por evento
+    /// custavam 268 s no acervo do dono, pelo WSL; uma leitura só, 17 s
+    /// (<see cref="MeetingApp.Nucleo.Projeto.LeitorDoProjeto.PorProjeto"/>).
+    /// </para>
+    /// <para>
+    /// A agenda tem orçamento próprio: as contagens são locais, e um Google
+    /// pendurado (o <c>_http</c> espera 10 s) não pode segurar o painel. A
+    /// leitura do disco corre em <c>Task.Run</c>, como nas outras ops pesadas,
+    /// para não ocupar a thread da mensagem, e em paralelo com a agenda.
+    /// </para>
+    /// </remarks>
+    private async Task<Resposta> PainelDeProjetosAsync(int id)
+    {
+        var hoje = DateOnly.FromDateTime(DateTime.Now);
+        static (string, string) Chave(string c, string p) =>
+            (MeetingApp.Nucleo.Projeto.ArquivoDoProjeto.Chave(c), MeetingApp.Nucleo.Projeto.ArquivoDoProjeto.Chave(p));
+
+        // Primeiro dispara a agenda, para a espera dela e a leitura do disco se sobreporem.
+        Task<MeetingRecorder.Agenda.Proximas>? busca = null;
+        MeetingRecorder.Agenda.ClienteDaAgenda? agenda = null;
+        CancellationTokenSource? orcamento = null;
+        if (MeetingRecorder.Agenda.ClienteDaAgenda.EstaAutorizado())
+        {
+            agenda = new MeetingRecorder.Agenda.ClienteDaAgenda();
+            orcamento = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            var agora = DateTimeOffset.Now;
+            busca = agenda.DoIntervaloAsync(agora, agora.AddDays(7), orcamento.Token);
+        }
+
+        var (reunioes, lidos) = await Task.Run(() =>
+        {
+            var lista = new MeetingApp.Nucleo.Claude.Acervo(pastaDasGravacoes).Listar();
+            var cadastrados = new List<(string Cliente, string Projeto)>();
+            foreach (string c in _projetos.ListarClientes())
+                foreach (string pr in _projetos.ListarProjetos(c))
+                    cadastrados.Add((c, pr));
+            return (lista, MeetingApp.Nucleo.Projeto.LeitorDoProjeto.PorProjeto(pastaDasGravacoes, lista, cadastrados)
+                .Select(x => (x.Cliente, x.Projeto, Resumo: MeetingApp.Nucleo.Projeto.ResumoDoProjeto.De(x.Registro, hoje)))
+                .ToList());
+        });
+
+        string agendaStatus = "desconectada";
+        Dictionary<(string, string), DateTimeOffset> proximas = [];
+        if (busca is not null)
+        {
+            try
+            {
+                var r = await busca;
+                if (r.Status is MeetingRecorder.Agenda.StatusDaAgenda.Ok or MeetingRecorder.Agenda.StatusDaAgenda.SemEvento)
+                {
+                    agendaStatus = "ok";
+                    var eventos = r.Eventos.Where(e => e.Inicio is not null)
+                        .Select(e => new MeetingApp.Nucleo.Projeto.EventoParaOPainel(e.Id, e.Titulo, e.Inicio!.Value)).ToList();
+                    // Sobre a lista já lida; o memo poupa a série da reunião achada,
+                    // que é a única leitura do disco do casamento.
+                    proximas = await Task.Run(() =>
+                    {
+                        var memo = new Dictionary<(string, string), MeetingApp.Nucleo.Projeto.ProjetoDoEvento?>();
+                        return MeetingApp.Nucleo.Projeto.ResumoDoProjeto.ProximaPorProjeto(eventos, e =>
+                        {
+                            if (!memo.TryGetValue((e.Id, e.Titulo), out var achado))
+                                memo[(e.Id, e.Titulo)] = achado =
+                                    MeetingApp.Nucleo.Projeto.ProjetoDaAgenda.Achar(reunioes, e.Id, e.Titulo);
+                            return achado;
+                        });
+                    });
+                }
+                else agendaStatus = "falhou";
+            }
+            catch (Exception)
+            {
+                agendaStatus = "falhou";
+            }
+            finally
+            {
+                orcamento!.Dispose();
+                agenda!.Dispose();
+            }
+        }
+
+        var projetos = new List<ProjetoDoPainel>();
+        ProjetoDoPainel Montar(string c, string pr, MeetingApp.Nucleo.Projeto.ResumoDoProjeto resumo, (string, string) chave) => new()
+        {
+            Cliente = c, Projeto = pr,
+            AbertasCliente = resumo.AbertasCliente, AbertasNossas = resumo.AbertasNossas, Vencidas = resumo.Vencidas,
+            Proxima = proximas.TryGetValue(chave, out var quando)
+                ? quando.ToString("yyyy-MM-ddTHH:mm:sszzz", System.Globalization.CultureInfo.InvariantCulture) : null,
+        };
+        // Todo projeto que um evento aponta já está em `lidos`: o casamento
+        // (ProjetoDaAgenda.Achar) só devolve reunião com cliente e projeto, e é
+        // dessas mesmas reuniões, pela mesma chave, que o PorProjeto monta a lista.
+        foreach (var (c, pr, resumo) in lidos)
+            projetos.Add(Montar(c, pr, resumo, Chave(c, pr)));
+        return new Resposta { Id = id, Agenda = agendaStatus, Projetos = projetos };
     }
 
     private static DispositivosDisponiveis Disponiveis(Bandeja.Gravador g)
@@ -2703,7 +3173,7 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
             try
             {
                 var cfg = ConfiguracoesDoApp.Carregar();
-                var ctx = GeracaoDeAta.Contexto(pasta, dados, cfg.DominiosDaCasa, _projetos);
+                var ctx = GeracaoDeAta.Contexto(pasta, dados, cfg.DominiosDaCasa, _projetos, cfg.NomeDaCasa());
                 var motor = new MotorDeAta(
                     CaminhosDoMotorDeAta.AoLadoDoExecutavel(cfg.ModeloDeAta));
 
@@ -2711,7 +3181,13 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                 {
                     _transcricoes.Progredir(pasta, e.Etapa, e.Fracao, e.Texto);
                     EmpurrarTranscricoes();
-                }, trabalho.Token, cfg.Formato, motor.AbrirSessaoAsync);
+                }, trabalho.Token, cfg.Formato, motor.AbrirSessaoAsync, cfg.ModeloDeAta);
+
+                // A ata nova contra o que já está aberto no projeto: ligações
+                // sugeridas, sempre por confirmar na conferência.
+                if (tipo.Id == AtaDeFormalizacao.Id)
+                    MeetingApp.Nucleo.Projeto.LigacoesDoProjeto.SugerirNaPasta(pastaDasGravacoes, pasta);
+                AtualizarOPainelDa(pasta);
 
                 _transcricoes.Terminar(pasta);
                 Avisar($"Ata pronta: {trabalho.Nome}");
@@ -2759,6 +3235,14 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
         foreach (string c in _projetos.ListarClientes()) mapa[c] = _projetos.ListarProjetos(c);
         return mapa;
     }
+
+    /// <summary>A frase que a tela mostra depois de renomear; nenhuma quando nenhuma reunião foi junto.</summary>
+    private static string? ReunioesQueForamJunto(int movidas) => movidas switch
+    {
+        0 => null,
+        1 => "1 reunião foi junto para o nome novo.",
+        _ => $"{movidas} reuniões foram junto para o nome novo.",
+    };
 
     /// <summary>
     /// Escreve a transcrição no formato pedido, ao lado da gravação.
@@ -3169,6 +3653,93 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
         responder(JsonSerializer.Serialize(r, PonteJson.Default.Resposta));
 
     /// <summary>
+    /// A janela do app voltou a ter foco. A aba Ata procura a proposta do
+    /// Claude nessa hora — é o que acontece quando a pessoa sai do Claude
+    /// Desktop e volta. O app não vigia o disco.
+    /// </summary>
+    public void JanelaAtivada() => Responder(new Resposta { Id = 0, Tipo = "janela" });
+
+    /// <summary>
+    /// O que a op <c>ata</c> devolve, e as da conferência também: a ata, o
+    /// registro e a proposta que espera um gesto.
+    /// </summary>
+    private static Resposta RespostaDaAta(int id, string pasta)
+    {
+        string caminho = Path.Combine(pasta, "ata.md");
+        var proposta = Conferencia.LerProposta(pasta);
+        var conferencia = Conferencia.Ler(pasta);
+        var nomes = conferencia is null ? null : Nomes(pasta);
+        return new Resposta
+        {
+            Id = id,
+            Ata = File.Exists(caminho) ? File.ReadAllText(caminho) : null,
+            // Ata mais velha que a transcrição significa que alguém corrigiu o
+            // texto depois — e a ata ficou desatualizada sem ninguém avisar.
+            AtaVelha = EstadoDaAta.EstaVelha(pasta),
+            Observacoes = GeracaoDeAta.LerObservacoes(pasta),
+            Conferencia = conferencia,
+            Nomes = nomes is null ? null : new NomesResumo { Cliente = nomes.Cliente, Casa = nomes.Casa },
+            Proposta = proposta is null ? null
+                : new PropostaResumo { Itens = proposta.Itens.Count, CriadaEm = proposta.CriadaEm },
+        };
+    }
+
+    /// <summary>O painel do projeto, com o estado que o Claude propôs, quando há.</summary>
+    private Resposta RespostaDoProjeto(int id, string cliente, string projeto) => new()
+    {
+        Id = id,
+        Painel = MeetingApp.Nucleo.Projeto.ProjetoParaTela.De(
+            MeetingApp.Nucleo.Projeto.LeitorDoProjeto.Ler(pastaDasGravacoes, cliente, projeto),
+            DateOnly.FromDateTime(DateTime.Now)),
+        EstadoProposto = MeetingApp.Nucleo.Projeto.EstadoPropostoDoProjeto.Ler(pastaDasGravacoes, cliente, projeto),
+    };
+
+    /// <summary>Como a ata chama cada lado quando o pendente não tem nome.</summary>
+    /// <summary>Uma escrita do painel por vez: duas ao mesmo tempo disputariam o mesmo <c>.tmp</c>.</summary>
+    private static readonly object TravaDoPainel = new();
+
+    /// <summary>
+    /// Reescreve o painel compartilhado do projeto, fora do caminho da resposta.
+    /// </summary>
+    /// <remarks>
+    /// Não faz nada sem a pasta dos painéis (Ajustes › Geral) ou sem o projeto
+    /// marcado para compartilhar. <b>Nada daqui chega à pessoa</b>: a ação dela
+    /// já terminou bem, e o painel que não se escreveu fica para a próxima
+    /// atualização (desenho do envio, §5.1).
+    /// </remarks>
+    private void AtualizarOPainel(string? cliente, string? projeto)
+    {
+        try
+        {
+            if (cliente is not { Length: > 0 } c || projeto is not { Length: > 0 } pr) return;
+            var cfg = ConfiguracoesDoApp.Carregar();
+            if (cfg.PastaDosPaineis is not { Length: > 0 } destino) return;
+            if (_projetos.Preferencias(c, pr)?.CompartilharPainel != true) return;
+            string raiz = pastaDasGravacoes;
+            var nomes = new NomesDosLados(c, cfg.NomeDaCasa());
+            _ = Task.Run(() =>
+            {
+                try
+                {
+                    lock (TravaDoPainel)
+                        MeetingApp.Nucleo.Envio.PainelCompartilhado.Atualizar(raiz, c, pr, destino, nomes, DateTimeOffset.Now);
+                }
+                catch (Exception) { /* fica para a próxima */ }
+            });
+        }
+        catch (Exception) { /* idem: a ação da pessoa não depende do painel */ }
+    }
+
+    private void AtualizarOPainelDa(string pasta)
+    {
+        var v = DadosDaReuniao.Ler(pasta);
+        AtualizarOPainel(v.Cliente, v.Projeto);
+    }
+
+    private static NomesDosLados Nomes(string pasta) =>
+        new(DadosDaReuniao.Ler(pasta).Cliente, ConfiguracoesDoApp.Carregar().NomeDaCasa());
+
+    /// <summary>
     /// Um balão da bandeja, e nunca uma exceção que suba.
     /// </summary>
     /// <remarks>
@@ -3178,6 +3749,104 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
     /// barra parada para sempre, que é justamente o defeito que esta fase
     /// conserta.
     /// </remarks>
+    // ───────────────────────────────────────────── o lembrete do briefing
+
+    private System.Threading.Timer? _relogioDoBriefing;
+    private int _rodandoBriefing;
+    private BriefingPendente? _briefingPendente;
+
+    /// <summary>
+    /// Liga o relógio do lembrete: a primeira rodada um minuto depois de o app
+    /// subir, e depois a cada 30 minutos. Ver <see cref="RodadaDoBriefingAsync"/>.
+    /// </summary>
+    public void ComecarOLembreteDoBriefing() =>
+        _relogioDoBriefing ??= new System.Threading.Timer(_ => _ = RodadaDoBriefingAsync(), null,
+            TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(30));
+
+    /// <summary>
+    /// Uma rodada do lembrete da véspera (desenho do briefing, §7): os eventos de
+    /// hoje e de amanhã que pertencem a um projeto com o lembrete ligado e com
+    /// algo a dizer viram um balão na bandeja, uma vez por evento.
+    /// </summary>
+    /// <remarks>
+    /// Sem projeto com o lembrete ligado, ou sem agenda autorizada, volta sem
+    /// tocar na rede. Tudo num <c>try</c> que engole, e uma rodada não começa
+    /// enquanto a anterior roda: nada disto pode chegar ao gravador.
+    /// </remarks>
+    private async Task RodadaDoBriefingAsync()
+    {
+        if (Interlocked.Exchange(ref _rodandoBriefing, 1) == 1) return;
+        try
+        {
+            var ligados = new HashSet<string>();
+            foreach (string c in _projetos.ListarClientes())
+                foreach (string pr in _projetos.ListarProjetos(c))
+                    if (_projetos.Preferencias(c, pr)?.LembrarBriefing == true)
+                        ligados.Add(MeetingApp.Nucleo.Projeto.ArquivoDoProjeto.Chave(c) + "--" + MeetingApp.Nucleo.Projeto.ArquivoDoProjeto.Chave(pr));
+            if (ligados.Count == 0 || !MeetingRecorder.Agenda.ClienteDaAgenda.EstaAutorizado()) return;
+
+            using var agenda = new MeetingRecorder.Agenda.ClienteDaAgenda();
+            var hoje = DateOnly.FromDateTime(DateTime.Now);
+            var deHoje = await agenda.DoDiaAsync(hoje);
+            var deAmanha = await agenda.DoDiaAsync(hoje.AddDays(1));
+            bool Bom(MeetingRecorder.Agenda.Proximas x) => x.Status is MeetingRecorder.Agenda.StatusDaAgenda.Ok or MeetingRecorder.Agenda.StatusDaAgenda.SemEvento;
+            if (!Bom(deHoje) || !Bom(deAmanha)) return;
+
+            var series = new Dictionary<string, string?>();
+            var contagens = new Dictionary<string, MeetingApp.Nucleo.Projeto.ContagensDoBriefing>();
+            List<MeetingApp.Nucleo.Projeto.EventoDoProjeto> Ligar(MeetingRecorder.Agenda.Proximas x)
+            {
+                var lista = new List<MeetingApp.Nucleo.Projeto.EventoDoProjeto>();
+                foreach (var e in x.Eventos)
+                {
+                    if (e.Inicio is not { } inicio) continue;
+                    if (MeetingApp.Nucleo.Projeto.ProjetoDaAgenda.Achar(pastaDasGravacoes, e.Id, e.Titulo) is not { } p) continue;
+                    string chave = MeetingApp.Nucleo.Projeto.ArquivoDoProjeto.Chave(p.Cliente) + "--" + MeetingApp.Nucleo.Projeto.ArquivoDoProjeto.Chave(p.Projeto);
+                    if (!ligados.Contains(chave)) continue;
+                    var registro = MeetingApp.Nucleo.Projeto.LeitorDoProjeto.Ler(pastaDasGravacoes, p.Cliente, p.Projeto);
+                    var b = MeetingApp.Nucleo.Projeto.Briefing.Montar(registro, p.Projeto, NomesDosLados.Nenhum, hoje, p.Serie);
+                    if (!b.TemOQueDizer) continue;
+                    series[e.Id] = p.Serie;
+                    contagens[e.Id] = MeetingApp.Nucleo.Projeto.ContagensDoBriefing.De(registro, hoje);
+                    lista.Add(new MeetingApp.Nucleo.Projeto.EventoDoProjeto(e.Id, e.Titulo, inicio, p.Cliente, p.Projeto));
+                }
+                return lista;
+            }
+
+            var avisados = MeetingApp.Nucleo.Projeto.LembreteDeBriefing.LerAvisados();
+            var avisos = MeetingApp.Nucleo.Projeto.LembreteDeBriefing.Decidir(DateTimeOffset.Now, Ligar(deHoje), Ligar(deAmanha), avisados);
+            foreach (var a in avisos)
+            {
+                Avisar(a.Texto);
+                _briefingPendente = new BriefingPendente
+                {
+                    Cliente = a.Cliente, Projeto = a.Projeto, Titulo = a.Titulo,
+                    Inicio = a.Inicio.ToString("o", System.Globalization.CultureInfo.InvariantCulture), Texto = a.Texto,
+                    Serie = series.GetValueOrDefault(a.Chave.Split('@')[0]),
+                    ClienteNome = a.Cliente,
+                    Contagens = contagens.TryGetValue(a.Chave.Split('@')[0], out var ct)
+                        ? new ContagensDoBriefingJson
+                        {
+                            VencidasCliente = ct.VencidasDoCliente, AbertasCliente = ct.AbertasDoCliente,
+                            AbertasNossas = ct.AbertasNossas, UltimaConferida = ct.UltimaConferida,
+                        }
+                        : null,
+                };
+                Responder(new Resposta { Id = 0, Tipo = "briefing", BriefingPendente = _briefingPendente });
+            }
+            if (avisos.Count > 0)
+                MeetingApp.Nucleo.Projeto.LembreteDeBriefing.GuardarAvisados(avisados.Concat(avisos.Select(a => a.Chave)));
+        }
+        catch (Exception)
+        {
+            // O lembrete é um conforto: a rodada seguinte tenta de novo.
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _rodandoBriefing, 0);
+        }
+    }
+
     private void Avisar(string texto)
     {
         try { avisar(texto); }
@@ -3189,6 +3858,11 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
     {
         if (!Directory.Exists(pastaDasGravacoes)) return [];
 
+        // As pendências da formalização conferida são do projeto: a que uma
+        // reunião posterior fechou deixa de contar na de origem. Uma leitura por
+        // listagem, e não por linha. Ver Nucleo/Projeto/LeitorDoProjeto.cs.
+        var abertas = MeetingApp.Nucleo.Projeto.LeitorDoProjeto.AbertasPorReuniao(pastaDasGravacoes);
+
         var lista = new List<GravacaoResumo>();
         foreach (string pasta in Directory.EnumerateDirectories(pastaDasGravacoes))
         {
@@ -3197,7 +3871,7 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
 
             try
             {
-                lista.Add(LerResumo(pasta, meta));
+                lista.Add(LerResumo(pasta, meta, abertas));
             }
             catch (Exception)
             {
@@ -3207,7 +3881,8 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
         return [.. lista.OrderByDescending(g => g.Nome)];
     }
 
-    private static GravacaoResumo LerResumo(string pasta, string caminhoMeta)
+    private static GravacaoResumo LerResumo(string pasta, string caminhoMeta,
+                                            IReadOnlyDictionary<string, int>? abertas = null)
     {
         using var doc = JsonDocument.Parse(File.ReadAllText(caminhoMeta));
         var raiz = doc.RootElement;
@@ -3276,12 +3951,15 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
             Transcrita = File.Exists(Path.Combine(pasta, "transcricao.json")),
             Cliente = dados.Cliente,
             Projeto = dados.Projeto,
+            TipoDeReuniao = dados.Tipo,
             ComNotas = Notas.Existem(pasta),
             Avisos = avisos,
             Nomes = nomes,
             TemAta = ata.Existe,
             AtaVelha = ata.Velha,
-            Pendencias = ata.Pendencias,
+            AtaEstado = ata.Conferencia,
+            Pendencias = abertas is not null && abertas.TryGetValue(Path.GetFileName(pasta), out int doProjeto)
+                ? doProjeto : ata.Pendencias,
             PendenciasInicio = [.. ata.PrimeirasPendencias],
             Resumo = ata.Resumo,
             NotasInicio = Notas.Inicio(pasta),

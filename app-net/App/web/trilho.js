@@ -4,6 +4,7 @@
 //
 //   Gravador  — gravando
 //   Reuniões  — transcrevendo, separando falantes, escrevendo a ata
+//   Ajustes   — saiu versão nova (parada, e não piscando: não é trabalho)
 //
 // A ata acendia a bolinha de Atas até 24/09/2026, quando Atas deixou de ser
 // destino e virou uma aba da reunião. O rótulo da bolinha diz qual das três
@@ -71,6 +72,64 @@ function pintarGravador(g) {
 }
 
 /**
+ * Saiu versão nova: o ponto no item Ajustes do trilho (prancha 4A, §5.5 do
+ * desenho de 08/12/2026).
+ *
+ * **Era uma linha no topo da lista de Reuniões**, e empurrava a lista todo dia
+ * até alguém dispensar. O ponto não empurra nada, e continua à vista de
+ * qualquer tela; o aviso inteiro, com o que mudou e onde baixar, mora em
+ * Ajustes › Geral, que é onde a pergunta "estou atualizado?" já tinha casa.
+ *
+ * Conferido na subida e a cada visita à lista de Reuniões (conferirNovidade),
+ * que é a cadência de quando o aviso morava nela. Uma vez só não bastava: o app
+ * sobe com o Windows, a janela é criada uma vez e reaberta sem recarregar, e
+ * num notebook que dorme isso é semanas. O núcleo não guarda nada e o pedido é
+ * pequeno. Com o aviso desligado em Ajustes ele nem procura, e responde
+ * `desligado` sem `nova`.
+ *
+ * **O que se dispensa é a versão, e não o ponto**: vista a 0.16.0 em Ajustes ›
+ * Geral, ela não acende mais nesta sessão — mas a 0.17.0, quando sair, acende.
+ */
+let versaoDispensada = null;
+let versaoAcesa = null;
+
+function pintarNovidade(ligado) {
+  const botao = document.getElementById("ir-config");
+  if (!botao) return;
+  botao.dataset.novidade = String(ligado);
+  if (ligado) botao.setAttribute("aria-label", "Ajustes — saiu versão nova");
+  else botao.removeAttribute("aria-label");
+}
+
+/**
+ * Apaga o ponto e dispensa a versão. Quem chama é Ajustes › Geral ao mostrar o
+ * aviso inteiro (configuracoes.js, blocoDeAtualizacao): visto lá, o ponto já
+ * disse o que tinha a dizer sobre ela.
+ *
+ * @param versao a que Geral mostrou; sem ela, a que o ponto acendeu.
+ */
+export function apagarNovidade(versao = null) {
+  versaoDispensada = versao ?? versaoAcesa ?? versaoDispensada;
+  versaoAcesa = null;
+  pintarNovidade(false);
+}
+
+/**
+ * Pergunta ao núcleo se saiu versão nova e acende o ponto se for uma que
+ * ninguém dispensou. Sem rede, sem GitHub: o ponto fica como estava, e
+ * ninguém fica sabendo da tentativa.
+ */
+export function conferirNovidade() {
+  pedir("atualizacao").then((r) => {
+    const a = r.atualizacao;
+    if (!a) return;
+    const nova = !a.desligado && a.nova?.versao ? a.nova.versao : null;
+    versaoAcesa = nova && nova !== versaoDispensada ? nova : null;
+    pintarNovidade(Boolean(versaoAcesa));
+  }).catch(() => {});
+}
+
+/**
  * Liga as bolinhas aos dois canais de evento.
  *
  * O estado do gravador é pedido uma vez na subida: ele só é empurrado quando
@@ -83,4 +142,6 @@ export function ligarBolinhas() {
 
   assinar("gravador", (evento) => pintarGravador(evento.gravador));
   pedir("gravador").then((r) => pintarGravador(r.gravador)).catch(() => {});
+
+  conferirNovidade();
 }

@@ -12,7 +12,7 @@
 
 import { pedir } from "/ponte.js";
 import { corDoFalante, abrirGaveta, pararAudio, secao, campo, alerta,
-         campoComSugestoes, preencherSugestoes, confirmar } from "/pecas.js";
+         preencherSugestoes, confirmar } from "/pecas.js";
 import { listaDeTrechos } from "/lista-de-trechos.js";
 import { ouvir } from "/tocador.js";
 
@@ -70,7 +70,7 @@ export function abrirPainel(qual) {
   else if (qual.startsWith("editar")) editar(Number(qual.split(":")[1] ?? 0));
 }
 
-export function telaDeRevisao(gravacao, dados, { cabecalho, tela, aoRefazer, aoApagar }) {
+export function telaDeRevisao(gravacao, dados, { cabecalho, tela }) {
   // O `cabecalho` mais abaixo também pararia o áudio, mas ele é recebido de
   // fora: quem monta esta tela não pode depender de a moldura fazê-lo.
   pararAudio();
@@ -133,34 +133,8 @@ export function telaDeRevisao(gravacao, dados, { cabecalho, tela, aoRefazer, aoA
   // reunião é quem mostra que há áudio tocando (tocador.js).
   ferramentas.append(busca, estadoSalvo);
 
-  // As duas que destroem trabalho vão para um invólucro próprio, e o CSS o
-  // empurra para a direita atrás de um fio. Antes elas eram apenas o sétimo e o
-  // oitavo filho de uma grade de seis colunas, e por isso desciam para uma
-  // segunda linha bem no meio do cabeçalho.
-  const perigo = document.createElement("div");
-  perigo.className = "ferramentas__perigo";
-
-  if (aoRefazer) {
-    const refazer = document.createElement("button");
-    refazer.className = "aa-btn aa-btn-texto";
-    refazer.type = "button";
-    refazer.textContent = "Transcrever de novo";
-    refazer.addEventListener("click", async () => {
-      // Confirmação porque o custo é assimétrico: refazer descarta a revisão
-      // inteira e reprocessa o áudio, e o clique distraído não avisa antes.
-      if (await confirmar("Isto descarta os nomes e as correções desta reunião.",
-                          { titulo: "Transcrever de novo?",
-                            ok: "Transcrever de novo" }))
-        aoRefazer();
-    });
-    perigo.appendChild(refazer);
-  }
-
-  // Apagar fica ao lado de refazer: são as duas ações que destroem trabalho, e
-  // manter as duas no mesmo canto é mais legível que espalhá-las.
-  if (aoApagar) perigo.appendChild(aoApagar);
-
-  if (perigo.childElementCount) ferramentas.appendChild(perigo);
+  // Transcrever de novo e Apagar moram no ⋯ da barra da reunião (reuniao.js):
+  // são as duas que destroem trabalho, e não pertencem a uma aba.
 
   const corpo = document.createElement("div");
   corpo.className = "transcricao";
@@ -582,26 +556,6 @@ async function abrirExportacao() {
   const corpo = document.getElementById("corpo-exportar");
   corpo.replaceChildren();
 
-  // Cliente e projeto vêm da transcrição quando ela os tem — as feitas antes
-  // deste campo existir não têm, e é aqui que dá para preencher sem refazer
-  // nada. O que for digitado volta para o arquivo.
-  const { clientes } = await pedir("clientes");
-  const reuniao = secao("Reunião");
-  const linha = document.createElement("div");
-  linha.className = "linha";
-  linha.append(
-    campoComSugestoes("Cliente", "exp-cliente", Object.keys(clientes),
-                      estado.dados.client ?? ""),
-    campoComSugestoes("Projeto", "exp-projeto",
-                      clientes[estado.dados.client] ?? [], estado.dados.project ?? ""),
-  );
-  reuniao.appendChild(linha);
-
-  // Trocar o cliente troca a lista de projetos sugeridos.
-  linha.querySelector("#exp-cliente").addEventListener("input", (e) =>
-    preencherSugestoes(document.getElementById("exp-projeto-lista"),
-                       clientes[e.target.value] ?? []));
-
   const s = secao("Formato");
 
   const opcoes = document.createElement("div");
@@ -649,8 +603,10 @@ async function abrirExportacao() {
           copiar: document.getElementById("com-copia").checked,
           // Vão para o cabeçalho do arquivo: um TXT que chega por e-mail sem
           // dizer de que reunião é obriga quem recebe a perguntar.
-          cliente: document.getElementById("exp-cliente").value.trim(),
-          projeto: document.getElementById("exp-projeto").value.trim(),
+          // O vínculo é o da reunião (o chip do cabeçalho o muda), e não um
+          // campo desta gaveta que podia discordar dele.
+          cliente: estado.gravacao.cliente ?? "",
+          projeto: estado.gravacao.projeto ?? "",
         });
         // O caminho inteiro, e não só "pronto": quem exporta precisa achar o
         // arquivo, e ele fica junto da gravação — não em Downloads.
@@ -669,6 +625,6 @@ async function abrirExportacao() {
   }
 
   s.append(opcoes, resultado);
-  corpo.append(reuniao, s);
+  corpo.append(s);
   abrirGaveta("gaveta-exportar");
 }

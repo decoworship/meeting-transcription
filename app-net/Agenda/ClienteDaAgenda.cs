@@ -197,6 +197,42 @@ public sealed class ClienteDaAgenda : IDisposable
     }
 
     /// <summary>
+    /// Os eventos com hora que começam num dia, no fuso local — para o lembrete
+    /// do briefing saber quais reuniões há amanhã.
+    /// </summary>
+    /// <remarks>
+    /// Como as outras leituras: nunca lança, e a falha volta como status, para
+    /// quem chama não avisar nada quando a agenda não respondeu.
+    /// </remarks>
+    public async Task<Proximas> DoDiaAsync(DateOnly dia, CancellationToken ct = default)
+    {
+        var inicio = new DateTimeOffset(dia.ToDateTime(TimeOnly.MinValue), TimeZoneInfo.Local.GetUtcOffset(dia.ToDateTime(TimeOnly.MinValue)));
+        var (candidatos, status, detalhe) = await BuscarAsync(inicio, inicio.AddDays(1), ct, maxResultados: 50);
+        if (candidatos is null) return new Proximas([], null, status, detalhe);
+        var doDia = candidatos
+            .Where(e => e.Inicio is { } i && DateOnly.FromDateTime(i.LocalDateTime) == dia)
+            .OrderBy(e => e.Inicio!.Value)
+            .ToList();
+        return new Proximas(doDia, null, doDia.Count == 0 ? StatusDaAgenda.SemEvento : StatusDaAgenda.Ok);
+    }
+
+    /// <summary>
+    /// Os eventos com hora que começam num intervalo — para o painel dos
+    /// projetos achar a próxima reunião de cada um numa busca só.
+    /// </summary>
+    /// <remarks>
+    /// Como as outras leituras: nunca lança, e a falha volta como status. O teto
+    /// de 250 é o do Google; sete dias de uma agenda cheia cabem folgados.
+    /// </remarks>
+    public async Task<Proximas> DoIntervaloAsync(DateTimeOffset de, DateTimeOffset ate, CancellationToken ct = default)
+    {
+        var (candidatos, status, detalhe) = await BuscarAsync(de, ate, ct, maxResultados: 250);
+        if (candidatos is null) return new Proximas([], null, status, detalhe);
+        var ordenados = candidatos.Where(e => e.Inicio is not null).OrderBy(e => e.Inicio!.Value).ToList();
+        return new Proximas(ordenados, null, ordenados.Count == 0 ? StatusDaAgenda.SemEvento : StatusDaAgenda.Ok);
+    }
+
+    /// <summary>
     /// Os eventos de um intervalo, ou o motivo de não ter vindo nenhum.
     /// </summary>
     /// <remarks>

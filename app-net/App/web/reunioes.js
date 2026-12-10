@@ -8,15 +8,17 @@
 // **As regras moram em reunioes-regras.js**, sem DOM e testadas fora do
 // navegador. Este arquivo só desenha, e a prova dele é tools/provar_reunioes.py.
 
-import { pedir } from "/ponte.js";
+import { pedir, assinar } from "/ponte.js";
 import { alerta, anunciar } from "/pecas.js";
 import { assinarTranscricoes, emCurso, ultimoResultado } from "/transcricoes.js";
-import { duracao, quando, tituloDe, abrirGravacao, abrirGravador, acoesDaBarra } from "/app.js";
-import { agruparPorDia, clientesDe, colunasDaSemana, diaDe, diasComGravacao, estadoDe, filtrar, horaDe,
+import { duracao, quando, tituloDe, abrirGravacao, abrirGravador, acoesDaBarra, abrirProjeto } from "/app.js";
+import { abrirRepete, agruparPorDia, clientesDe, colunasDaSemana, diaDe, diasComGravacao, estadoDe, filtrar, horaDe,
          hojeLocal, intervaloDoPeriodo, proximoPasso, rotuloDaSemana, rotuloDoFiltroDeData,
-         rotuloLongoDoDia, segundaDe, somarDias, ESTADOS, PERIODOS, SEM_CLIENTE } from "/reunioes-regras.js";
+         rotuloLongoDoDia, segundaDe, somarDias, chipsDoBriefing, quandoDoBriefing, itensNaAta,
+         ESTADOS, PERIODOS, SEM_CLIENTE } from "/reunioes-regras.js";
 import { popover } from "/popover.js";
 import { calendario } from "/calendario.js";
+import { conferirNovidade } from "/trilho.js";
 
 
 /**
@@ -73,56 +75,6 @@ const TOM = {
 
 const contagem = (n) => (n === 1 ? "1 gravação" : `${n} gravações`);
 
-/**
- * Uma linha, no alto da lista, quando saiu versão nova.
- *
- * **Por que aqui e não só nos Ajustes.** O aviso existe para chegar a quem não
- * é quem compila o app — e essa pessoa não abre Ajustes por esporte. A tela de
- * Reuniões é a que ela vê todo dia; um aviso que ninguém encontra é o mesmo que
- * aviso nenhum.
- *
- * Uma linha, dispensável com um clique, e nunca um diálogo por cima: quem abriu
- * o app queria ver as reuniões, não conversar sobre versões.
- *
- * Assíncrono e à prova de falha: sem rede, sem GitHub, sem nada — a lista
- * aparece igual e ninguém fica sabendo que houve uma tentativa.
- */
-let avisoDeVersaoDispensado = false;
-
-function avisarDeVersaoNova(tela) {
-  if (avisoDeVersaoDispensado) return;
-
-  pedir("atualizacao").then((r) => {
-    const a = r.atualizacao;
-    if (!a?.nova || avisoDeVersaoDispensado) return;
-
-    const linha = document.createElement("div");
-    linha.className = "aa-alerta aa-alerta--atencao";
-
-    const ponto = document.createElement("span");
-    ponto.className = "aa-alerta__ponto";
-
-    const texto = document.createElement("span");
-    texto.textContent = `Saiu a versão ${a.nova.versao}`
-      + (a.nova.notas ? ` — ${a.nova.notas}` : ".")
-      + " A sua é a " + a.versao_instalada + ".";
-
-    const dispensar = document.createElement("button");
-    dispensar.className = "aa-btn aa-btn-texto";
-    dispensar.type = "button";
-    dispensar.textContent = "Dispensar";
-    dispensar.addEventListener("click", () => {
-      avisoDeVersaoDispensado = true;
-      linha.remove();
-    });
-
-    linha.append(ponto, texto, dispensar);
-    tela.prepend(linha);
-  }).catch(() => {
-    // Sem rede não é assunto de quem só queria ver as reuniões.
-  });
-}
-
 export async function telaDeReunioes({ cabecalho, tela }) {
   cabecalho("Reuniões", "", false);
   // Voltando de Reuniões para Reuniões o título não muda, e a barra não se
@@ -141,7 +93,9 @@ export async function telaDeReunioes({ cabecalho, tela }) {
   }
   tela.setAttribute("aria-busy", "false");
   tela.replaceChildren();
-  avisarDeVersaoNova(tela);
+  // A versão nova é conferida a cada visita à lista, como quando o aviso morava
+  // nela: a janela vive semanas sem recarregar, e só a subida não bastaria.
+  conferirNovidade();
 
   if (gravacoes.length === 0) {
     cabecalho("Reuniões", "Nenhuma gravação encontrada", false);
@@ -174,7 +128,9 @@ export async function telaDeReunioes({ cabecalho, tela }) {
   busca.type = "search";
   busca.id = "busca-reunioes";
   busca.className = "aa-entrada reunioes__busca";
-  busca.placeholder = "Buscar por título, cliente, projeto, convidado, data ou estado…";
+  // Curto, para caber inteiro com os três filtros na mesma linha a 945 px
+  // (prancha 4A); a busca segue achando também data e estado.
+  busca.placeholder = "Buscar título, cliente, convidado…";
   busca.setAttribute("aria-label", "Buscar reuniões");
   busca.value = criterios.texto;
 
@@ -316,14 +272,57 @@ export async function telaDeReunioes({ cabecalho, tela }) {
   // janela. Medido, e não calculado no CSS a partir da barra do topo: a barra
   // de ferramentas quebra em duas linhas em janela média, e com o teto contado
   // da barra do topo o fim do painel ficava fora da tela até a lista rolar.
-  const medirPainel = new ResizeObserver(() => {
-    if (!raiz.isConnected) { medirPainel.disconnect(); return; }
+  function medirOTopoDoPainel() {
     const rolagem = raiz.closest(".conteudo");
     if (!rolagem || corpo.hidden) return;
     const topo = corpo.getBoundingClientRect().top - rolagem.getBoundingClientRect().top + rolagem.scrollTop;
     raiz.style.setProperty("--topo-do-painel", `${topo}px`);
+  }
+  const medirPainel = new ResizeObserver(() => {
+    if (!raiz.isConnected) { medirPainel.disconnect(); return; }
+    medirOTopoDoPainel();
   });
   medirPainel.observe(ferramentas);
+
+  // ---- O briefing da véspera, num cartão entre os filtros e a lista (prancha
+  // 4A, §5.5 do desenho de 08/12/2026). Era uma faixa com a frase do balão, no
+  // topo da tela e acima dos filtros: ela empurrava a lista sem dizer o que
+  // estava aberto no projeto. O cartão diz quando, o quê, e os números que o
+  // núcleo contou (ContagensDoBriefing.cs) — o bastante para decidir se abre.
+  //
+  // O balão da véspera abre a janela aqui, e o aviso também chega empurrado,
+  // com a lista aberta: o cartão novo troca o velho, nunca soma.
+  let cartaoDoBriefing = null;
+  function desenharBriefing(b) {
+    if (cartaoDoBriefing) {
+      medirPainel.unobserve(cartaoDoBriefing);
+      medirAoMudar.unobserve(cartaoDoBriefing);
+      cartaoDoBriefing.remove();
+      cartaoDoBriefing = null;
+      medirOTopoDoPainel();
+      if (!detalhe.hidden) medirDetalhe();
+    }
+    if (!b) return;
+    cartaoDoBriefing = cartaoDoBriefingDe(b, () => {
+      // Dispensar é dar por visto: o núcleo para de oferecer este aviso, e a
+      // próxima visita à lista não o traz de volta.
+      pedir("briefing-visto", { cliente: b.cliente, projeto: b.projeto }).catch(() => {});
+      desenharBriefing(null);
+    });
+    ferramentas.after(cartaoDoBriefing);
+    // Ele empurra a lista para baixo: o teto do painel ao lado tem de saber, e
+    // o painel da semana, que começa abaixo dele (medirDetalhe), também.
+    // Só chamado de respostas e eventos, já com a tela inteira montada.
+    medirPainel.observe(cartaoDoBriefing);
+    medirAoMudar.observe(cartaoDoBriefing);
+  }
+  pedir("briefing-pendente").then((r) => {
+    if (raiz.isConnected) desenharBriefing(r.briefing_pendente);
+  }).catch(() => {});
+  const sairDoBriefing = assinar("briefing", (e) => {
+    if (!tela.isConnected || !tela.contains(raiz)) { sairDoBriefing(); return; }
+    desenharBriefing(e.briefing_pendente);
+  });
 
   // ---- Lista ou semana, e a navegação da semana, na barra do topo (mockup,
   // prancha "Reuniões · semana"). Montadas uma vez: trocar de semana só repinta
@@ -342,12 +341,12 @@ export async function telaDeReunioes({ cabecalho, tela }) {
 
   const nav = document.createElement("div");
   nav.className = "semana-nav";
-  const antes = botao("‹", "aa-btn aa-btn-secundario semana-nav__seta",
+  const antes = botao("‹", "aa-btn aa-btn-secundario aa-btn--pequeno semana-nav__seta",
                       () => irParaSemana(somarDias(semanaNaTela(), -7)));
   antes.setAttribute("aria-label", "Semana anterior");
   const escolherSemana = document.createElement("button");
   escolherSemana.type = "button";
-  escolherSemana.className = "aa-btn aa-btn-secundario semana-nav__escolher";
+  escolherSemana.className = "aa-btn aa-btn-secundario aa-btn--pequeno semana-nav__escolher";
   const { ancora: calendarioDaSemana } = popover(escolherSemana, "Escolher a semana", (fechar) => {
     const caixa = document.createElement("div");
     caixa.className = "filtro-data";
@@ -365,10 +364,10 @@ export async function telaDeReunioes({ cabecalho, tela }) {
     caixa.append(cal.raiz, dica);
     return { raiz: caixa, focar: cal.focar };
   });
-  const depois = botao("›", "aa-btn aa-btn-secundario semana-nav__seta",
+  const depois = botao("›", "aa-btn aa-btn-secundario aa-btn--pequeno semana-nav__seta",
                        () => irParaSemana(somarDias(semanaNaTela(), 7)));
   depois.setAttribute("aria-label", "Próxima semana");
-  const irHoje = botao("Hoje", "aa-btn aa-btn-secundario semana-nav__hoje", () => irParaSemana(null));
+  const irHoje = botao("Hoje", "aa-btn aa-btn-secundario aa-btn--pequeno semana-nav__hoje", () => irParaSemana(null));
   nav.append(antes, calendarioDaSemana, depois, irHoje);
   acoesDaBarra(nav, vistas);
 
@@ -518,6 +517,7 @@ export async function telaDeReunioes({ cabecalho, tela }) {
     escolhida = g.caminho;
     desenharPainel(g);
     detalhe.hidden = false;
+    medirDetalhe();
     detalhe.classList.remove("semana__detalhe--esquerda");
     marcarCartao();
     const cartaoEl = linhas.get(g.caminho);
@@ -529,6 +529,29 @@ export async function telaDeReunioes({ cabecalho, tela }) {
       if (sobrepoe) detalhe.classList.add("semana__detalhe--esquerda");
     }
   }
+
+  // O painel é fixo na janela, e a barra de filtros não: ele começa abaixo do pé
+  // dela, medido, porque ela quebra em duas linhas conforme a largura. Se a
+  // lista rolar e a barra subir, o painel sobe junto até o pé da barra do topo.
+  // **Com o cartão do briefing, abaixo do pé dele**: medido dos filtros, o
+  // painel de 24rem caía em cima de "Abrir o briefing" e do ✕.
+  function medirDetalhe() {
+    const pe = (cartaoDoBriefing ?? ferramentas).getBoundingClientRect().bottom;
+    const barra = document.querySelector(".barra")?.getBoundingClientRect().bottom ?? 0;
+    raiz.style.setProperty("--topo-do-detalhe", `${Math.round(Math.max(pe, barra))}px`);
+  }
+  // O .conteudo é de todas as telas e sobrevive a esta: sair daqui desfaz os dois.
+  const medirAoMudar = new ResizeObserver(() => {
+    if (!raiz.isConnected) { medirAoMudar.disconnect(); return; }
+    if (!detalhe.hidden) medirDetalhe();
+  });
+  medirAoMudar.observe(ferramentas);
+  const rolagemDaTela = raiz.closest(".conteudo");
+  const aoRolar = () => {
+    if (!raiz.isConnected) { rolagemDaTela?.removeEventListener("scroll", aoRolar); return; }
+    if (!detalhe.hidden) medirDetalhe();
+  };
+  rolagemDaTela?.addEventListener("scroll", aoRolar);
 
   function esconderDetalhe() {
     detalhe.hidden = true;
@@ -571,63 +594,23 @@ export async function telaDeReunioes({ cabecalho, tela }) {
       return e;
     };
     const partes = [pedaco("semana__hora", horaDe(g.nome)), pedaco("semana__titulo", tituloDe(g)),
-                    pedaco("semana__vinculo", g.cliente || g.projeto
-                      ? [g.cliente, g.projeto].filter(Boolean).join(" › ") : "sem cliente")];
+                    ...(g.cliente || g.projeto
+                      ? [pedaco("semana__vinculo", [g.cliente, g.projeto].filter(Boolean).join(" › "))] : [])];
     if (g.avisos.length > 0) partes.push(pedaco("semana__aviso", g.avisos[0]));
     b.replaceChildren(...partes, etiqueta(g));
   }
 
   function linha(g) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "reuniao-linha";
-    b.dataset.gravacao = g.caminho;
     // Uma parada de Tab só para a lista inteira: a escolhida fica com 0 e as
     // setas andam entre as linhas (marcarEscolhida, aoTeclar). Com uma parada
     // por linha, chegar ao painel custava um Tab por gravação — setenta.
-    b.tabIndex = -1;
-    preencherLinha(b, g);
-    b.setAttribute("aria-pressed", "false");
     // Escolher custa um clique a mais para abrir, e o duplo clique o devolve.
     // Sem largura para o painel, escolher não mostraria nada — o clique abre.
-    b.addEventListener("click", () => (ESTREITA.matches ? abrirGravacao(g) : escolher(g)));
-    b.addEventListener("dblclick", () => abrirGravacao(g));
-    b.addEventListener("keydown", (e) => aoTeclar(e, g));
-    return b;
-  }
-
-  /**
-   * O conteúdo da linha, à parte do botão: o fim de uma tarefa repinta a linha
-   * sem trocar o botão — e quem estava com o foco nele continua.
-   */
-  function preencherLinha(b, g) {
-    b.title = g.avisos.join("\n");
-
-    const hora = document.createElement("span");
-    hora.className = "reuniao-linha__hora";
-    hora.textContent = horaDe(g.nome);
-
-    const textos = document.createElement("span");
-    textos.className = "reuniao-linha__textos";
-    const titulo = document.createElement("span");
-    titulo.className = "reuniao-linha__titulo";
-    titulo.textContent = tituloDe(g);
-    const meta = document.createElement("span");
-    meta.className = "reuniao-linha__meta";
-    meta.textContent = metaDe(g);
-    textos.append(titulo, meta);
-
-    // O aviso escrito na linha, e não só no title: sem o painel (janela
-    // estreita) a linha é o único lugar que o diz, e o teclado não vê title.
-    if (g.avisos.length > 0) {
-      const aviso = document.createElement("span");
-      aviso.className = "reuniao-linha__aviso";
-      aviso.textContent = g.avisos.length === 1
-        ? g.avisos[0] : `${g.avisos[0]} (+${g.avisos.length - 1})`;
-      textos.appendChild(aviso);
-    }
-
-    b.replaceChildren(hora, textos, etiqueta(g));
+    return linhaDaReuniao(g, {
+      tabIndex: -1,
+      aoClicar: () => (ESTREITA.matches ? abrirGravacao(g) : escolher(g)),
+      aoTeclar: (e) => aoTeclar(e, g),
+    });
   }
 
   /**
@@ -716,7 +699,11 @@ export async function telaDeReunioes({ cabecalho, tela }) {
     principal.dataset.acao = passo.acao;
     const acoes = document.createElement("div");
     acoes.className = "reunioes__painel-acoes";
-    acoes.append(principal, botao("Abrir", "aa-btn aa-btn-secundario", () => abrirGravacao(g)));
+    acoes.append(principal);
+    // "Transcrever" e "Acompanhar a transcrição" já abrem a gravação: o "Abrir" ao
+    // lado seria o mesmo botão duas vezes.
+    if (!abrirRepete(passo.acao))
+      acoes.append(botao("Abrir", "aa-btn aa-btn-secundario", () => abrirGravacao(g)));
     painel.appendChild(acoes);
 
     painel.appendChild(secaoDoPainel("Ata", textoDaAta(g, rodando)));
@@ -724,7 +711,7 @@ export async function telaDeReunioes({ cabecalho, tela }) {
 
     const pendencias = g.pendencias_inicio ?? [];
     if (pendencias.length > 0) {
-      const s = secaoDoPainel(g.pendencias === 1 ? "1 pendência" : `${g.pendencias} pendências`);
+      const s = secaoDoPainel(itensNaAta(g.pendencias));
       const ul = document.createElement("ul");
       ul.className = "reunioes__pendencias";
       for (const p of pendencias) {
@@ -836,6 +823,116 @@ export async function telaDeReunioes({ cabecalho, tela }) {
   });
 }
 
+/**
+ * O cartão: "Briefing pronto · amanhã, 10:00", o título da reunião, os chips
+ * do projeto, "Abrir o briefing" e o ✕.
+ *
+ * A vencida é o único chip vermelho: é a única coisa ali que já passou da hora.
+ * A última conferida vai como texto, e não chip — é uma data, não algo aberto.
+ */
+function cartaoDoBriefingDe(b, dispensar) {
+  const cartao = document.createElement("section");
+  cartao.className = "reunioes__briefing";
+  // Chega empurrado com a lista aberta: o leitor de tela ouve quando aparece.
+  cartao.setAttribute("role", "status");
+  cartao.setAttribute("aria-label", "Briefing da próxima reunião");
+
+  const textos = document.createElement("div");
+  textos.className = "reunioes__briefing-textos";
+  const momento = quandoDoBriefing(b.inicio);
+  const rotulo = texto("reunioes__briefing-rotulo", momento ? `Briefing pronto · ${momento}` : "Briefing pronto");
+  // Sem título na agenda, o nome do projeto ainda diz de que reunião se trata.
+  const titulo = texto("reunioes__briefing-titulo", b.titulo || b.projeto || b.texto);
+  textos.append(rotulo, titulo);
+
+  const chips = chipsDoBriefing(b);
+  if (chips.length > 0) {
+    const caixa = document.createElement("div");
+    caixa.className = "reunioes__briefing-chips";
+    const c = b.contagens;
+    chips.forEach((t, i) => {
+      const e = document.createElement("span");
+      const vencida = i === 0 && Number(c.vencidas_cliente) > 0;
+      const data = i === chips.length - 1 && Boolean(c.ultima_conferida);
+      e.className = data ? "reunioes__briefing-data"
+        : vencida ? "aa-etiqueta aa-etiqueta--erro" : "aa-etiqueta reunioes__briefing-chip";
+      e.textContent = t;
+      caixa.appendChild(e);
+    });
+    textos.appendChild(caixa);
+  }
+
+  const abrir = botao("Abrir o briefing", "aa-btn aa-btn-primario", () => {
+    pedir("briefing-visto", { cliente: b.cliente, projeto: b.projeto }).catch(() => {});
+    abrirProjeto(b.cliente, b.projeto, { briefing: b });
+  });
+  const fechar = botao("✕", "aa-btn aa-btn-texto reunioes__briefing-fechar", dispensar);
+  fechar.setAttribute("aria-label", "Dispensar o briefing");
+
+  cartao.append(textos, abrir, fechar);
+  return cartao;
+}
+
+/**
+ * Uma linha de reunião, a mesma da lista de Reuniões e da aba Reuniões da página
+ * do projeto: um desenho só. O que é de quem monta vem por parâmetro — o que o
+ * clique faz, o teclado e a parada de Tab —, porque a lista tem uma escolhida e
+ * o painel dela, e a página do projeto abre a reunião direto.
+ */
+export function linhaDaReuniao(g, { aoClicar, aoTeclar = null, tabIndex = 0, abreNoClique = false, semVinculo = false }) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "reuniao-linha";
+  b.dataset.gravacao = g.caminho;
+  b.tabIndex = tabIndex;
+  preencherLinha(b, g, semVinculo);
+  // aria-pressed é estado de escolha: só a lista, que tem uma linha escolhida
+  // (marcarEscolhida), o tem. Onde a linha só abre a reunião, ele anunciaria um
+  // botão de alternar que não alterna nada.
+  if (!abreNoClique) b.setAttribute("aria-pressed", "false");
+  b.addEventListener("click", aoClicar);
+  // Quem já abre no clique não precisa do duplo clique: ele abriria a reunião
+  // mais duas vezes (clique, clique, duplo clique).
+  if (!abreNoClique) b.addEventListener("dblclick", () => abrirGravacao(g));
+  if (aoTeclar) b.addEventListener("keydown", aoTeclar);
+  return b;
+}
+
+/**
+ * O conteúdo da linha, à parte do botão: o fim de uma tarefa repinta a linha
+ * sem trocar o botão — e quem estava com o foco nele continua.
+ */
+function preencherLinha(b, g, semVinculo = false) {
+  b.title = g.avisos.join("\n");
+
+  const hora = document.createElement("span");
+  hora.className = "reuniao-linha__hora";
+  hora.textContent = horaDe(g.nome);
+
+  const textos = document.createElement("span");
+  textos.className = "reuniao-linha__textos";
+  const titulo = document.createElement("span");
+  titulo.className = "reuniao-linha__titulo";
+  titulo.textContent = tituloDe(g);
+  const meta = document.createElement("span");
+  meta.className = "reuniao-linha__meta";
+  meta.textContent = metaDe(g, semVinculo);
+  textos.append(titulo, meta);
+
+  // O aviso escrito na linha, e não só no title: sem o painel (janela
+  // estreita) a linha é o único lugar que o diz, e o teclado não vê title.
+  if (g.avisos.length > 0) {
+    const aviso = document.createElement("span");
+    aviso.className = "reuniao-linha__aviso";
+    aviso.textContent = g.avisos.length === 1
+      ? g.avisos[0] : `${g.avisos[0]} (+${g.avisos.length - 1})`;
+    textos.appendChild(aviso);
+  }
+
+  b.replaceChildren(hora, textos, etiqueta(g));
+}
+
+
 function etiqueta(g) {
   const e = estadoDe(g, emCurso(g.caminho));
   const s = document.createElement("span");
@@ -845,15 +942,16 @@ function etiqueta(g) {
   return s;
 }
 
-/** "Algar › Agentes · 31min 00s · 3 pendências". Os avisos têm linha própria. */
-function metaDe(g) {
-  const partes = [g.cliente || g.projeto
-    ? [g.cliente, g.projeto].filter(Boolean).join(" › ") : "sem cliente"];
-  partes.push(duracao(g.duracao_s));
-  if (g.tem_ata && g.pendencias > 0)
-    partes.push(g.pendencias === 1 ? "1 pendência" : `${g.pendencias} pendências`);
+/** "Algar › Agentes · 31 min · 3 itens na ata". Os avisos têm linha própria. */
+function metaDe(g, semVinculo = false) {
+  // Sem vínculo a parte some: "sem cliente" era ruído em quase toda linha. Dentro
+  // da página do projeto ela some também: seria o mesmo texto em toda linha.
+  const partes = [semVinculo ? "" : [g.cliente, g.projeto].filter(Boolean).join(" › "), duracao(g.duracao_s)]
+    .filter(Boolean);
+  if (g.tem_ata && g.pendencias > 0) partes.push(itensNaAta(g.pendencias));
   return partes.join(" · ");
 }
+
 
 /** Um seletor sem rótulo visível: o texto de cada opção diz o critério inteiro. */
 function seletor(rotulo, id, opcoes, valor) {
@@ -914,15 +1012,17 @@ function textoDaAta(g, rodando) {
   if (!g.transcrita) return "A ata é escrita a partir da transcrição.";
   if (!g.tem_ata) return "Ainda não foi escrita.";
   if (g.ata_velha) return "A transcrição foi corrigida depois que esta ata foi escrita.";
+  if (g.ata_estado === "rascunho") return "Escrita, falta conferir item por item.";
   return "Pronta.";
 }
 
 /**
  * O botão do próximo passo leva aonde o passo se dá: transcrever na tela de
- * transcrever, e tudo o que é da ata na aba Ata da reunião.
+ * transcrever, e tudo o que é da ata na aba Ata da reunião. "Conferir a ata"
+ * chega já na conferência, como o mesmo botão dentro da reunião.
  */
 function seguir(g, acao) {
   if (acao === "transcrever" || acao === "acompanhar-transcricao") return abrirGravacao(g);
-  return abrirGravacao(g, { aba: "ata" });
+  return abrirGravacao(g, { aba: "ata", acao: acao === "conferir-ata" ? acao : null });
 }
 

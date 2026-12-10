@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using MeetingApp.Nucleo;
 using MeetingApp.Nucleo.Atas;
 using Xunit;
 
@@ -56,4 +57,19 @@ public sealed class ReferenciasDaAtaTests
 
     [Fact]
     public void OEsquemaClassicoNaoMuda() => Conferir("esquema-classico.json", AtaGerada.Esquema);
+
+    [Fact]
+    public async Task AFormalizacaoLocalEscreveOMesmoAtaMd()
+    {
+        string pasta = Directory.CreateTempSubdirectory("ref-formal").FullName;
+        try
+        {
+            var dados = new ResultadoDaTranscricao { Duration = 54, Segments = FormalizacaoDeExemplo.Segmentos() };
+            await GeracaoDeAta.GerarAsync(pasta, ModelosDeAta.Buscar(AtaDeFormalizacao.Id)!, dados,
+                FormalizacaoDeExemplo.Contexto(), (_, _, _, _, _) => throw new InvalidOperationException("caminho comum"),
+                null, CancellationToken.None, FormatoDaAta.Classico, FormalizacaoDeExemplo.Abrir());
+            Conferir("formalizacao.md", File.ReadAllText(Path.Combine(pasta, "ata.md")).Replace("\r\n", "\n"));
+        }
+        finally { Directory.Delete(pasta, recursive: true); }
+    }
 }

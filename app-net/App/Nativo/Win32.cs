@@ -48,6 +48,9 @@ internal static partial class Win32
     internal const uint WM_CONTEXTMENU = 0x007B;
 
     internal const uint WM_SIZE = 0x0005;
+
+    /// <summary>A janela ganhou ou perdeu o foco; a palavra baixa do wParam é zero quando perdeu.</summary>
+    internal const uint WM_ACTIVATE = 0x0006;
     internal const uint WM_GETMINMAXINFO = 0x0024;
 
     internal const uint WS_OVERLAPPEDWINDOW = 0x00CF0000;
@@ -226,6 +229,7 @@ internal static partial class Win32
     /// <summary>Eventos que a V4 entrega em LOWORD(lParam) no lugar das mensagens de mouse.</summary>
     internal const uint NIN_SELECT = 0x0400;       // clique (WM_USER + 0)
     internal const uint NIN_KEYSELECT = 0x0401;    // Enter/espaço pelo teclado
+    internal const uint NIN_BALLOONUSERCLICK = 0x0405;  // clique no balão
 
     internal const uint NIIF_NONE = 0x00000000;
     internal const uint NIIF_INFO = 0x00000001;
@@ -402,6 +406,12 @@ internal static partial class Win32
 
     [LibraryImport("user32.dll")]
     internal static partial IntPtr GetForegroundWindow();
+
+    [LibraryImport("user32.dll")]
+    internal static partial IntPtr GetTopWindow(IntPtr hwnd);
+
+    [LibraryImport("user32.dll")]
+    internal static partial IntPtr GetWindow(IntPtr hwnd, uint cmd);
 
     [LibraryImport("user32.dll")]
     internal static partial IntPtr GetAncestor(IntPtr hwnd, uint gaFlags);

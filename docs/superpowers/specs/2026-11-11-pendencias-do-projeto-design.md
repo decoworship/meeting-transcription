@@ -243,6 +243,37 @@ caminhos, e nenhum é obrigatório:
 5. **Quem pode concluir?** Só a pessoa, no app — ou uma pendência do lado do
    cliente pode ser fechada por ele, de algum jeito (isso é o passo 4)?
 
+### Respondidas pelo dono em 13/11/2026
+
+- **A página do projeto** é um destino do trilho, **Projetos**, ao lado de
+  Reuniões e Gravador; os parâmetros ficam em Ajustes › Clientes. Dentro do
+  projeto, **as séries de reunião** (a diária, a semanal) são um filtro, achadas
+  pelo evento recorrente da agenda ou pelo título — e o projeto é a unidade das
+  pendências, para a pendência nascida na semanal se ligar à diária.
+- **A linha do tempo abre**: cada decisão ou entrega mostra o rastreio — de
+  onde nasceu, o que revisou ou fechou, as falas com *Ouvir*.
+- **Pendência interna** não existe; só a nota interna num item.
+- **"Entregue"** é a pendência concluída.
+- **O tipo de reunião no vínculo** (dono, 13/11/2026, depois de ver as séries):
+  cliente › projeto › tipo. O tipo é opcional e manda na série; sem ele, vale a
+  série automática da agenda. Os projetos que eram tipos disfarçados se juntam
+  num gesto, em Ajustes › Clientes › *Juntar com outro projeto*: as reuniões vão
+  com o tipo, as pendências fora de reunião e o vocabulário vão junto, e o
+  projeto antigo some. As atas não mudam.
+- **Parâmetros por tipo de reunião** (dono, 13/11/2026): em Ajustes › Clientes,
+  cada tipo do projeto herda tudo dele e pode sobrepor o tipo de ata, o idioma,
+  o modelo e o modelo de diarização. O vocabulário é sempre o do projeto — o
+  preparo o grava de volta, e um termo por tipo vazaria para todos. Ao juntar
+  projetos, o que a origem tinha de diferente vira o parâmetro do tipo.
+- **Semear os projetos em andamento** (pergunta 2), revista no mesmo dia: o
+  Claude propõe o estado atual do projeto pelo MCP (`propor_estado_do_projeto`
+  e o pedido `organizar-projeto`), usando o que já sabe dele e o acervo, e a
+  pessoa aceita numa tela só, na página do projeto. Os aceitos entram como
+  itens "trazidos pelo Claude", na data em que nasceram, com a fala quando ele a
+  achou. Conferir reunião por reunião custaria horas num projeto de 45 reuniões.
+- **O ritmo:** os quatro passos com validações pequenas, e o que mudar sai do
+  uso — este é o primeiro corte.
+
 ## 11. Critérios de pronto
 
 1. Conferir a ata de uma segunda reunião de um projeto propõe ligações com os

@@ -6,6 +6,8 @@ import { abrirGaveta, fecharGavetas, pararAudio, alerta, confirmar, avisar,
          anunciar } from "/pecas.js";
 import { sincronizar } from "/transcricoes.js";
 import { telaDeReunioes } from "/reunioes.js";
+import { telaDeProjetos, telaDoProjeto } from "/projetos.js";
+import { lerEndereco, noRegistro } from "/projeto-regras.js";
 import { ligarBolinhas } from "/trilho.js";
 import { telaDePreparo as montarPreparo } from "/preparo.js";
 
@@ -13,13 +15,16 @@ const tela = document.getElementById("tela");
 const titulo = document.getElementById("titulo");
 const subtitulo = document.getElementById("subtitulo");
 const voltar = document.getElementById("voltar");
+// Para onde o voltar da barra leva agora; o cabecalho() o reescreve a cada tela.
+let irParaVoltar = () => {};
 const acoes = document.getElementById("acoes-da-barra");
+const abas = document.getElementById("abas-da-barra");
 
-// A altura da barra do topo, medida — e não chutada no CSS. Quatro blocos
-// grudam abaixo dela (as abas da reunião e as de Ajustes, os controles da
-// revisão, o painel de Reuniões), e a barra muda de altura com o que mostra:
-// com título, subtítulo e o ← da reunião aberta ela tinha 90 px, e o chute de
-// 4.75rem (76 px) deixava 14 px de cada bloco atrás dela. Ver o :root do app.css.
+// A altura da barra do topo, medida — e não chutada no CSS. Três blocos
+// grudam abaixo dela (as abas de Ajustes, os controles da revisão, o painel de
+// Reuniões), e a barra muda de altura com o que mostra: com título, subtítulo,
+// o ← e as abas da reunião aberta (que moram dentro dela) ela passa de 90 px, e
+// um chute no CSS deixava parte de cada bloco atrás dela. Ver o :root do app.css.
 new ResizeObserver(([e]) => {
   document.documentElement.style.setProperty(
     // Sem arredondar: a barra tem altura fracionária, e o ceil deixava uma fresta
@@ -27,15 +32,8 @@ new ResizeObserver(([e]) => {
     "--altura-da-barra", `${e.borderBoxSize[0].blockSize}px`);
 }).observe(document.querySelector(".barra"));
 
-/** "1h 02min" ou "3min 20s" — a duração é para dar noção, não para cronometrar. */
-export function duracao(segundos) {
-  const s = Math.round(segundos);
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  if (h > 0) return `${h}h ${String(m).padStart(2, "0")}min`;
-  if (m > 0) return `${m}min ${String(s % 60).padStart(2, "0")}s`;
-  return `${s}s`;
-}
+// Mudou-se para reuniao-regras.js (testável sem DOM); quem importa daqui não muda.
+export { duracao } from "/reuniao-regras.js";
 
 /** "2026-08-10_08-08-10" -> "10/08/2026 às 08:08". */
 export function quando(nome) {
@@ -58,10 +56,25 @@ export function acoesDaBarra(...nos) {
   acoes.replaceChildren(...nos);
 }
 
+/**
+ * Põe na barra, numa linha sob o título, as abas da tela (a reunião aberta).
+ * Irmã de `acoesDaBarra`: a troca de tela também as esvazia.
+ */
+export function abasDaBarra(...nos) {
+  abas.replaceChildren(...nos);
+}
+
+// Conta as trocas de destino. Uma tela que espera o disco (abrirGravacao) compara
+// o número de quando começou com o de agora, e não desenha por cima de quem já
+// foi para outro lugar.
+let navegacao = 0;
+
 /** O que toda troca de destino faz antes de desenhar: gavetas fechadas, barra vazia. */
 function navegar() {
+  navegacao += 1;
   fecharGavetas();
   acoes.replaceChildren();
+  abas.replaceChildren();
 }
 
 /**
@@ -76,13 +89,59 @@ function navegar() {
  * O que ele <b>não</b> pega são as gavetas, que não passam por aqui. É de
  * propósito: abrir os falantes enquanto se ouve um trecho não deve cortar o
  * áudio (ver <code>pararAudio</code> em pecas.js).
+ *
+ * @param t o título.
+ * @param sub o subtítulo: texto, ou uma lista de partes (texto ou nó, como o chip
+ *   do vínculo) que saem separadas por " · "; partes vazias somem.
+ * @param comVoltar false/omitido (sem botão), true ("← Reuniões") ou
+ *   <code>{ rotulo, ir }</code>: o rótulo do botão e para onde ele leva.
+ * @param opcoes <code>{ manterAudio }</code>: repintar o cabeçalho da <b>mesma</b>
+ *   tela (o "item 3 de 12" da conferência) não é trocar de tela, e não deve
+ *   cortar a fala que a própria tela acabou de pôr para tocar.
  */
-function cabecalho(t, sub, comVoltar) {
-  pararAudio();
+function cabecalho(t, sub, comVoltar, { manterAudio = false } = {}) {
+  // `comVoltar` é false/omitido (sem botão), true ("← Reuniões") ou
+  // { rotulo, ir }: a tela que não é filha da lista diz para onde volta.
+  if (!manterAudio) pararAudio();
   const mudou = titulo.textContent !== t;
   titulo.textContent = t;
-  subtitulo.textContent = sub ?? "";
+  // Texto completo ao passar o mouse: o título corta com reticência.
+  titulo.title = t;
+  // `sub` é texto, ou uma lista de partes (texto ou nó) separadas por " · ":
+  // a reunião põe nela o chip do vínculo, que é um botão e não cabe em texto.
+  // Cada parte de texto é um <span>, e só o último encolhe com reticência: o
+  // subtítulo não pode ter overflow, que cortaria o popover do chip (ele mora
+  // aqui dentro) e deixaria a linha rolar quando o campo ganha foco.
+  const partes = (Array.isArray(sub) ? sub : [sub]).filter(Boolean);
+  subtitulo.title = partes.map((p) => (typeof p === "string" ? p : p.textContent)).join(" · ");
+  // O separador é um nó próprio, sem espaço de enfeite: um item flex com
+  // nowrap perde os espaços das pontas, e o respiro vem do gap do .barra__sub.
+  const filhos = [];
+  partes.forEach((p, i) => {
+    if (i) {
+      const sep = document.createElement("span");
+      sep.className = "barra__sub-sep";
+      sep.textContent = "·";
+      filhos.push(sep);
+    }
+    if (typeof p === "string") {
+      const span = document.createElement("span");
+      span.className = "barra__sub-texto";
+      span.textContent = p;
+      filhos.push(span);
+    } else {
+      filhos.push(p);
+    }
+  });
+  const ultimo = filhos.findLast((f) => f.classList.contains("barra__sub-texto"));
+  ultimo?.classList.add("barra__sub-texto--ultimo");
+  subtitulo.replaceChildren(...filhos);
   voltar.hidden = !comVoltar;
+  // O rótulo e o destino se reescrevem a cada chamada, para que o "← Projetos"
+  // da página do projeto não vaze para a reunião que se abre dali.
+  voltar.textContent = comVoltar?.rotulo ?? "← Reuniões";
+  voltar.title = voltar.textContent;
+  irParaVoltar = comVoltar?.ir ?? (() => telaDeLista());
 
   // **O foco vai para o título, e é a metade do FE-3 que faltava.** Trocar o
   // <h1> não é trocar de tela para quem navega por teclado ou lê por leitor de
@@ -108,7 +167,7 @@ function cabecalho(t, sub, comVoltar) {
   // E o anúncio diz o ESTADO, nunca o conteúdo: o nome da tela, não o que ela
   // tem dentro. A regra vale desde já e é o que impede o painel ao vivo de um
   // dia ler a reunião inteira em voz alta, por cima da reunião (§9).
-  anunciar(sub ? `${t} — ${sub}` : t);
+  anunciar(subtitulo.title ? `${t} — ${subtitulo.title}` : t);
 }
 
 /**
@@ -186,44 +245,52 @@ export function telaDeLista() {
  * A confirmação nomeia a gravação e diz o que não volta. O áudio original não se
  * refaz: não há lixeira, e o gravador não guarda cópia.
  */
-export function botaoApagarGravacao(g) {
-  const b = document.createElement("button");
-  b.className = "aa-btn aa-btn-texto";
-  b.type = "button";
-  b.textContent = "Apagar gravação";
-  b.addEventListener("click", async () => {
-    if (!await confirmar(
-      "Isto apaga o áudio, os metadados e a transcrição desta reunião.\n"
-      + "O áudio original não pode ser recuperado.",
-      { titulo: `Apagar "${tituloDe(g)}"?`, ok: "Apagar" })) return;
+const apagando = new Set();
 
-    b.disabled = true;
-    try {
-      await pedir("apagar-gravacao", { gravacao: g.caminho });
-    } catch (e) {
-      await avisar(e.message, { titulo: "Não deu para apagar" });
-      b.disabled = false;
-      return;
-    }
-    telaDeLista();
-  });
-  return b;
+export async function apagarGravacao(g) {
+  // Um segundo pedido para a mesma gravação, com o primeiro em voo, não faz nada.
+  if (apagando.has(g.caminho)) return;
+  apagando.add(g.caminho);
+  try {
+    await apagarSemTrava(g);
+  } finally {
+    apagando.delete(g.caminho);
+  }
+}
+
+async function apagarSemTrava(g) {
+  const { abertas } = await noRegistro(pedir, g);
+  const doProjeto = abertas === 0 ? "" : `\nEsta reunião tem ${abertas === 1 ? "1 pendência aberta" : `${abertas} pendências abertas`} `
+    + `no projeto ${g.projeto}. Apagá-la as tira do painel.`;
+  if (!await confirmar(
+    "Isto apaga o áudio, os metadados e a transcrição desta reunião.\n"
+    + "O áudio original não pode ser recuperado." + doProjeto,
+    { titulo: `Apagar "${tituloDe(g)}"?`, ok: "Apagar" })) return;
+
+  try {
+    await pedir("apagar-gravacao", { gravacao: g.caminho });
+  } catch (e) {
+    await avisar(e.message, { titulo: "Não deu para apagar" });
+    return;
+  }
+  telaDeLista();
 }
 
 // ───────────────────────────────────────────── preparar / transcrever
 
 /** O preparo mora em preparo.js; daqui ele leva a moldura e o que fazer no fim. */
-function telaDePreparo(g) {
-  return montarPreparo(g, { cabecalho, tela, navegar, aoTerminar: abrirResultado });
+function telaDePreparo(g, voltar = null) {
+  return montarPreparo(g, { cabecalho, tela, navegar, acoesDaBarra, voltar,
+                            aoTerminar: (x) => abrirResultado(x, voltar) });
 }
 
 /** Abre a revisão do que acabou de ficar pronto, lendo o que foi salvo em disco. */
-async function abrirResultado(g) {
+async function abrirResultado(g, voltar = null) {
   try {
     const r = await pedir("transcricao", { gravacao: g.caminho });
     if (!r.transcricao) throw new Error("a transcrição não foi encontrada");
     g.transcrita = true;
-    telaDaReuniao(g, JSON.parse(r.transcricao), { cabecalho, tela });
+    telaDaReuniao(g, JSON.parse(r.transcricao), { cabecalho, tela, voltar });
   } catch (e) {
     tela.replaceChildren(alerta(e.message, "erro"));
   }
@@ -235,37 +302,44 @@ async function abrirResultado(g) {
  *
  * @param aba qual aba da reunião abrir — "transcricao" (o padrão), "ata" ou
  *   "notas". O painel de Reuniões pede "ata" para o próximo passo da ata.
+ * @param acao o passo a dar ao abrir ("conferir-ata"), ver telaDaReuniao.
+ * @param voltar `{ rotulo, ir }` do ← da barra, para quem abre a reunião de fora
+ *   da lista (a página do projeto volta para si, na aba de onde veio). Sem ele,
+ *   "← Reuniões". O trilho não muda: continua no destino de onde se veio.
  */
-export async function abrirGravacao(g, { aba = "transcricao" } = {}) {
+export async function abrirGravacao(g, { aba = "transcricao", acao = null, voltar = null } = {}) {
   navegar();
-  if (!g.transcrita) return telaDePreparo(g);
+  const minha = navegacao;
+  if (!g.transcrita) return telaDePreparo(g, voltar);
 
   // Refazer é ação de exceção: some da tela a menos que tenha sido ligada nas
   // configurações. Ver ConfiguracoesDoApp.PermitirRetranscrever.
   const { config } = await pedir("config");
+  if (minha !== navegacao) return;
   if (config?.permitir_retranscrever) {
     const r = await pedir("transcricao", { gravacao: g.caminho });
+    if (minha !== navegacao) return;
     if (r.transcricao) {
-      cabecalho(tituloDe(g), "carregando…", true);
+      cabecalho(tituloDe(g), "carregando…", voltar ?? true);
       tela.replaceChildren();
       telaDaReuniao(g, JSON.parse(r.transcricao), {
-        cabecalho, tela, aba,
-        aoRefazer: () => { g.transcrita = false; telaDePreparo(g); },
-        aoApagar: botaoApagarGravacao(g),
+        cabecalho, tela, aba, acao, voltar,
+        aoRefazer: () => { g.transcrita = false; telaDePreparo(g, voltar); },
       });
       return;
     }
   }
 
-  cabecalho(tituloDe(g), "carregando a transcrição…", true);
+  cabecalho(tituloDe(g), "carregando a transcrição…", voltar ?? true);
   tela.replaceChildren();
   const r = await pedir("transcricao", { gravacao: g.caminho });
+  if (minha !== navegacao) return;
   if (!r.transcricao) {
     tela.replaceChildren(alerta("A transcrição não foi encontrada.", "erro"));
     return;
   }
   telaDaReuniao(g, JSON.parse(r.transcricao), {
-    cabecalho, tela, aba, aoApagar: botaoApagarGravacao(g),
+    cabecalho, tela, aba, acao, voltar,
   });
 }
 
@@ -281,6 +355,36 @@ export function abrirAjustes(aba) {
   navegar();
   destino("ir-config");
   return telaDeAjustes({ cabecalho, tela }, aba);
+}
+
+// ─────────────────────────────────────────────────────── projetos
+
+/** A lista dos projetos: o terceiro destino do trilho. */
+export function abrirProjetos() {
+  navegar();
+  destino("ir-projetos");
+  return telaDeProjetos({ cabecalho, tela, abrirProjeto });
+}
+
+/**
+ * A página de um projeto, em três abas: Visão geral, Reuniões e Parâmetros.
+ *
+ * @param briefing o aviso da véspera que trouxe até aqui (`{ titulo, inicio, serie }`):
+ *   a página abre direto no briefing daquela série, com o assunto daquela reunião.
+ * @param aba "geral", "reunioes" ou "parametros": quem sabe onde quer chegar (Ajustes
+ *   › Clientes leva aos parâmetros) o diz. Sem ela, a página escolhe.
+ */
+export function abrirProjeto(cliente, projeto, { briefing = null, aba = null } = {}) {
+  navegar();
+  destino("ir-projetos");
+  const minha = navegacao;
+  return telaDoProjeto(cliente, projeto, {
+    cabecalho, tela, briefing, aba, abasDaBarra, acoesDaBarra,
+    ativa: () => minha === navegacao,
+    voltarAosProjetos: () => abrirProjetos(),
+    voltarAoProjeto: (abaDeVolta) => abrirProjeto(cliente, projeto, { aba: abaDeVolta }),
+    abrirGravacao: (g, opcoes) => abrirGravacao(g, opcoes),
+  });
 }
 
 // ─────────────────────────────────────────────────────── gravador
@@ -306,7 +410,8 @@ document.getElementById("ir-config").addEventListener("click", () => abrirAjuste
 document.getElementById("ir-gravador").addEventListener("click", abrirGravador);
 
 document.getElementById("ir-reunioes").addEventListener("click", telaDeLista);
-voltar.addEventListener("click", telaDeLista);
+document.getElementById("ir-projetos").addEventListener("click", () => abrirProjetos());
+voltar.addEventListener("click", () => irParaVoltar());
 
 for (const b of document.querySelectorAll("[data-fechar]"))
   b.addEventListener("click", fecharGavetas);
@@ -369,6 +474,11 @@ async function inicio() {
   // a tela por nada. "#config=vozes" cai direto na aba.
   if (tela === "config") return abrirAjustes(arg || "geral");
   if (tela === "gravador") return abrirGravador();
+  if (tela === "projetos") return abrirProjetos();
+  if (tela === "projeto") {
+    const { cliente, projeto } = lerEndereco(arg);
+    return abrirProjeto(cliente, projeto);
+  }
   // Atas deixou de ser destino (a ata é uma aba da reunião): o endereço antigo
   // cai na lista, e não numa tela em branco.
   if (tela === "atas") return telaDeLista();

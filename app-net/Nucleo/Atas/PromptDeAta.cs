@@ -31,6 +31,12 @@ public sealed record ContextoDaReuniao
 
     /// <summary>Os termos do projeto, que são as grafias certas.</summary>
     public string Vocabulario { get; init; } = "";
+
+    /// <summary>
+    /// O nome da empresa de quem grava: é como a ata diz "nós" num pendente sem
+    /// nome. Ver <see cref="ConfiguracoesDoApp.NomeDaCasa"/>.
+    /// </summary>
+    public string Casa { get; init; } = "";
 }
 
 /// <summary>

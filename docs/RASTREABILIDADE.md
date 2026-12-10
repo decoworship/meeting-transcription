@@ -2,14 +2,15 @@
 
 Aberto em 10/11/2026. É um roteiro de quatro passos, e não o desenho de nenhum
 deles: cada passo tem o seu desenho em `docs/superpowers/specs/` e o seu plano em
-`docs/superpowers/plans/`, e nenhum virou código ainda.
+`docs/superpowers/plans/`. Os passos 1 a 3 foram construídos em 12 e 13/11/2026,
+e as partes A e B do passo 4 em 19/11/2026.
 
-| passo | desenho | plano | estado em 12/11/2026 |
+| passo | desenho | plano | estado em 13/11/2026 |
 |---|---|---|---|
-| 1 · Ata em que dá para confiar | [a ata conferida](superpowers/specs/2026-11-11-ata-conferida-design.md) | [plano](superpowers/plans/2026-11-11-ata-conferida.md) | discutido com o dono ponto a ponto, com protótipo visto; plano escrito, nada construído |
-| 2 · Pendências que atravessam reuniões | [as pendências do projeto](superpowers/specs/2026-11-11-pendencias-do-projeto-design.md) | [plano](superpowers/plans/2026-11-11-pendencias-do-projeto.md) | desenho inicial; plano escrito sobre respostas assumidas |
-| 3 · Briefing antes da reunião | [o briefing da reunião](superpowers/specs/2026-11-11-briefing-da-reuniao-design.md) | [plano](superpowers/plans/2026-11-11-briefing-da-reuniao.md) | desenho inicial; plano escrito sobre respostas assumidas |
-| 4 · Envio e compartilhamento | [envio e compartilhamento](superpowers/specs/2026-11-11-envio-e-compartilhamento-design.md) | [plano](superpowers/plans/2026-11-11-envio-e-compartilhamento.md) | desenho inicial; plano escrito, com um portão antes do envio pelo Gmail |
+| 1 · Ata em que dá para confiar | [a ata conferida](superpowers/specs/2026-11-11-ata-conferida-design.md) | [plano](superpowers/plans/2026-11-11-ata-conferida.md) | **construído, em validação** (13/11/2026): tarefas 1 a 15 do plano, no ramo `ata-conferida`; falta a 16, a validação com o dono em reuniões reais |
+| 2 · Pendências que atravessam reuniões | [as pendências do projeto](superpowers/specs/2026-11-11-pendencias-do-projeto-design.md) | [plano](superpowers/plans/2026-11-11-pendencias-do-projeto.md) | **construído, em validação** (13/11/2026): tarefas 1 a 13 no ramo `pendencias-do-projeto`, com as respostas do dono e as séries; Projetos virou destino do trilho |
+| 3 · Briefing antes da reunião | [o briefing da reunião](superpowers/specs/2026-11-11-briefing-da-reuniao-design.md) | [plano](superpowers/plans/2026-11-11-briefing-da-reuniao.md) | **construído, em validação** (13/11/2026): no ramo `briefing-da-reuniao`, por série de reunião; o lembrete da véspera nasce desligado |
+| 4 · Envio e compartilhamento | [envio e compartilhamento](superpowers/specs/2026-11-11-envio-e-compartilhamento-design.md) | [plano](superpowers/plans/2026-11-11-envio-e-compartilhamento.md) | **partes A e B construídas** (19/11/2026), no ramo `envio-e-compartilhamento`: *Abrir no e-mail* na ata conferida e o painel de pendências numa pasta que sincroniza; as respostas do dono confirmaram as seis assumidas. **A parte C (Gmail) espera o portão** da Tarefa 6: o estado do cliente OAuth e o teste da conta, no console do Google com o dono |
 
 **Os planos dos passos 2 a 4 foram escritos em 12/11/2026, a pedido do dono,
 antes de as perguntas dos desenhos serem respondidas.** Cada um abre com a
@@ -114,7 +115,16 @@ poucos minutos, e o cliente não precisa reescrevê-la.
 O que se propôs em 10/11, e que o
 [desenho](superpowers/specs/2026-11-11-ata-conferida-design.md) fechou — os
 itens 2, 4 e 5 entraram nele; o 1 virou a régua do §9 dele; o 3 ficou para
-depois da régua, como experimento medido:
+depois da régua, como experimento medido.
+
+**O que deixou de ser plano em 13/11/2026:** cada item da formalização guarda a
+fala de onde saiu (`conferencia.json`); a aba Ata confere item por item, com
+*Ouvir*, e a ata tem estado — rascunho, conferida, enviada —, que a lista de
+reuniões mostra como "Ata a conferir"; o prazo que a régua reprova fica com
+aviso em vez de apagado; o Claude Desktop escreve o rascunho por
+`preparar_ata`/`propor_ata` e o pedido `fazer-ata`; e `tools/medir_conferencia.py`
+imprime a régua do §9. O que falta é a validação: o dono conferir três reuniões
+reais com cada rascunho, com o tempo registrado.
 
 1. **A régua antes do conserto.** O gabarito é a ata que foi de fato por e-mail,
    guardada como `ata-email.md` na pasta da gravação (plano de 08/11, meta de
@@ -171,6 +181,16 @@ quando, e a história de cada item.
 - absorve o `ATA-2` (a ata anterior como contexto) e entra no MCP, para o
   Claude ler as pendências.
 
+**O que deixou de ser plano em 13/11/2026:** o registro do projeto, derivado
+das atas conferidas, com a história de cada item; as ligações entre atas,
+sugeridas pelo app ou pelo Claude e confirmadas na conferência; a data do prazo
+proposta e confirmada; o que acontece fora de reunião (concluir, prazo, nota
+interna, item acrescentado); **Projetos** como destino do trilho, com as séries
+de reunião dentro do projeto e a linha do tempo que abre o rastreio; e
+`listar_pendencias` no MCP. As séries respondem ao jeito como o dono separava os
+tipos de reunião criando projetos à parte: juntar esses projetos é refazer o
+vínculo das reuniões, à mão.
+
 ## Passo 3 — Briefing antes da reunião recorrente
 
 **Pronto quando:** na véspera de uma reunião de série, existe um texto curto
@@ -189,6 +209,14 @@ que foi entregue desde então.
   da reunião. Responder dentro da conversa do convite exige ler a caixa de
   entrada, que é o escopo mais caro do Gmail. Quando o dono é o organizador,
   escrever o briefing na descrição do evento fica como opção.
+
+**O que deixou de ser plano em 13/11/2026:** o painel Briefing na página do
+projeto — pendências de cada lado, o que se decidiu na última reunião, o que foi
+entregue desde então, a próxima reunião —, por série: o briefing da Semanal conta
+da última Semanal. A pessoa tira o que não quer daquele texto, escreve uma
+abertura e copia, com o assunto. O lembrete pela bandeja na véspera (17h), ou na
+manhã do dia, liga-se por projeto em Ajustes › Clientes. As cinco respostas do
+desenho foram as assumidas no plano.
 
 ## Passo 4 — Envio e compartilhamento
 

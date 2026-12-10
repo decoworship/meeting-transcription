@@ -40,6 +40,12 @@
       <path d="M6 3h9l4 4v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/>
       <path d="M14 3v5h5M8.5 13l1.5 1.5 3-3M8.5 17.5l1.5 1.5 3-3"/>
     </g>
+    <!-- Projetos (passo 2 do RASTREABILIDADE): uma pasta com a lista do que está aberto. -->
+    <g id="i-projetos" fill="none" stroke="currentColor" stroke-width="1.6"
+       stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+      <path d="M8 12.5l1.5 1.5 3-3M14.5 13H17"/>
+    </g>
     <g id="i-config" fill="none" stroke="currentColor" stroke-width="1.6"
        stroke-linecap="round" stroke-linejoin="round">
       <circle cx="12" cy="12" r="3"/>
@@ -92,8 +98,21 @@
       </span>
       <span>Reuniões</span>
     </button>
-    <button class="trilho__item trilho__item--fim" id="ir-config" type="button">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-config"/></svg>
+    <!-- Projetos (dono, 13/11/2026): as pendências que atravessam reuniões e a
+         linha do tempo de cada projeto. Os parâmetros continuam em Ajustes. -->
+    <button class="trilho__item" id="ir-projetos" type="button">
+      <span class="trilho__icone">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-projetos"/></svg>
+      </span>
+      <span>Projetos</span>
+    </button>
+    <!-- O ponto do Ajustes é o de versão nova (trilho.js, pintarNovidade): parado,
+         sem o pulso das bolinhas de trabalho. -->
+    <button class="trilho__item trilho__item--fim" id="ir-config" type="button" data-novidade="false">
+      <span class="trilho__icone">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-config"/></svg>
+        <span class="trilho__ponto" aria-hidden="true"></span>
+      </span>
       <span>Ajustes</span>
     </button>
   </nav>
@@ -112,6 +131,10 @@
         <span class="chip-gravando__ponto" aria-hidden="true"></span><span class="chip-gravando__texto"></span>
       </button>
       <div class="barra__acoes" id="acoes-da-barra"></div>
+      <!-- As abas da tela, numa linha própria sob o título: só a reunião aberta as
+           põe (abasDaBarra, app.js), e trocar de tela as tira. Vazio, não ocupa
+           linha. -->
+      <div class="barra__abas" id="abas-da-barra"></div>
     </header>
 
     <main class="aa-pagina" id="tela" aria-busy="true">

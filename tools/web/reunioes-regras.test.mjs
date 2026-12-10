@@ -102,15 +102,18 @@ test("a busca ignora acento, casa todas as palavras, e olha projeto, convidado e
                    ["Comunicação Beegol + App"]);
 });
 
-test("a busca também acha pelo estado que a etiqueta mostra, e pelas pendências", () => {
+test("a busca também acha pelo estado que a etiqueta mostra, e pelos itens na ata", () => {
   // Achado no percurso do dono em 24/09/2026: digitar "ata pronta" não achava
   // nada, embora a etiqueta estivesse ali na linha.
   assert.deepEqual(titulos(R.filtrar(acervo, { texto: "ata pronta" }, opcoes)),
                    ["Comunicação Beegol + App", "Kickoff"]);
   assert.deepEqual(titulos(R.filtrar(acervo, { texto: "nao transcrita" }, opcoes)),
                    ["Semanal — Uberlândia"]);
-  assert.deepEqual(titulos(R.filtrar(acervo, { texto: "pendencias" }, opcoes)),
+  // A linha diz "3 itens na ata" (D2 do desenho de 08/12/2026), e é isso que
+  // quem lê a tela digita; "pendência" é do projeto, e a busca não a acha mais.
+  assert.deepEqual(titulos(R.filtrar(acervo, { texto: "itens na ata" }, opcoes)),
                    ["Comunicação Beegol + App"]);
+  assert.deepEqual(titulos(R.filtrar(acervo, { texto: "pendencias" }, opcoes)), []);
   const rodandoDe = (c) => (c === acervo[1].caminho ? { tarefa: "transcricao", etapa: "asr" } : null);
   assert.deepEqual(titulos(R.filtrar(acervo, { texto: "transcrevendo" }, { ...opcoes, rodandoDe })),
                    ["Semanal — Uberlândia"]);
@@ -262,4 +265,77 @@ test("um estado escrito inteiro na busca vale como estado, e não como palavras 
   assert.deepEqual(titulos("não transcrita"), ["Semanal — Uberlândia"]);
   // Palavra solta continua solta: "ata" acha tudo o que tem "ata" em algum lugar.
   assert.deepEqual(titulos("ata"), ["Sherlock Diário", "Semanal — Beegol", "Update Squad"]);
+});
+
+test("a ata em rascunho não é pronta: falta conferir", () => {
+  const rascunho = G("a", { tem_ata: true, ata_estado: "rascunho" });
+  assert.deepEqual(R.estadoDe(rascunho), { chave: "ata-a-conferir", rotulo: "Ata a conferir", tom: "atencao" });
+  assert.deepEqual(R.proximoPasso(rascunho), { acao: "conferir-ata", rotulo: "Conferir a ata" });
+  // Conferida é pronta; desatualizada continua mandando, porque conferir uma ata velha não adianta.
+  assert.equal(R.estadoDe(G("a", { tem_ata: true, ata_estado: "conferida" })).chave, "ata-pronta");
+  assert.equal(R.estadoDe(G("a", { tem_ata: true, ata_velha: true, ata_estado: "rascunho" })).chave, "ata-velha");
+  assert.ok(R.ESTADOS.some(([v]) => v === "ata-a-conferir"));
+});
+
+test("a busca acha a ata a conferir pelo nome do estado", () => {
+  const lista = [G("2026-10-21_11-30-00", { tem_ata: true, ata_estado: "rascunho" }),
+                 G("2026-10-22_11-30-00", { tem_ata: true })];
+  assert.deepEqual(R.filtrar(lista, { texto: "ata a conferir" }).map((g) => g.nome), ["2026-10-21_11-30-00"]);
+  assert.deepEqual(R.filtrar(lista, { estado: "ata-a-conferir" }).map((g) => g.nome), ["2026-10-21_11-30-00"]);
+});
+
+test("abrirRepete: o Abrir some quando o principal já abre a gravação", () => {
+  assert.equal(R.abrirRepete("transcrever"), true);
+  assert.equal(R.abrirRepete("acompanhar-transcricao"), true);
+  assert.equal(R.abrirRepete("gerar-ata"), false);
+  assert.equal(R.abrirRepete("conferir-ata"), false);
+});
+
+test("ultimaGravacao pula a importada sem data e a que está gravando", () => {
+  const g = (nome) => ({ nome, caminho: "C:\\R\\" + nome });
+  const lista = [g("reuniao-importada"), g("2026-12-03_14-00-00"), g("2026-12-03_10-30-00")];
+  assert.equal(R.ultimaGravacao(lista, null).nome, "2026-12-03_14-00-00");
+  assert.equal(R.ultimaGravacao(lista, "C:\\R\\2026-12-03_14-00-00").nome, "2026-12-03_10-30-00");
+  assert.equal(R.ultimaGravacao([g("so-importada")], null).nome, "so-importada");
+  assert.equal(R.ultimaGravacao([], null), null);
+});
+
+// ─────────────────────────────────────────── o cartão do briefing (4A)
+
+test("chipsDoBriefing: vencidas, pendências e nossas do projeto, e a última conferida", () => {
+  assert.deepEqual(R.chipsDoBriefing({ cliente_nome: "Ponte", contagens: {
+    vencidas_cliente: 1, abertas_cliente: 2, abertas_nossas: 2, ultima_conferida: "30/11" } }),
+  ["1 vencida da Ponte", "2 pendências da Ponte", "2 nossas", "última conferida em 30/11"]);
+  assert.deepEqual(R.chipsDoBriefing({ cliente_nome: "Ponte", contagens: {
+    vencidas_cliente: 2, abertas_cliente: 1, abertas_nossas: 1, ultima_conferida: "" } }),
+  ["2 vencidas da Ponte", "1 pendência da Ponte", "1 nossa"]);
+});
+
+test("chipsDoBriefing: contagem zero some, e sem contagens não há chip", () => {
+  assert.deepEqual(R.chipsDoBriefing({ cliente_nome: "Ponte", contagens: {
+    vencidas_cliente: 0, abertas_cliente: 3, abertas_nossas: 0, ultima_conferida: "" } }),
+  ["3 pendências da Ponte"]);
+  assert.deepEqual(R.chipsDoBriefing({ cliente_nome: "Ponte", contagens: null }), []);
+  assert.deepEqual(R.chipsDoBriefing({ cliente_nome: "Ponte" }), []);
+  assert.deepEqual(R.chipsDoBriefing(null), []);
+});
+
+test("quandoDoBriefing: hoje, amanhã, ou o dia da semana com a data", () => {
+  const agora = new Date(2026, 11, 9, 15, 0);   // quarta, 9 de dezembro
+  assert.equal(R.quandoDoBriefing("2026-12-09T10:00:00", agora), "hoje, 10:00");
+  assert.equal(R.quandoDoBriefing("2026-12-10T10:00:00", agora), "amanhã, 10:00");
+  assert.equal(R.quandoDoBriefing("2026-12-17T10:00:00", agora), "qui, 17/12, 10:00");
+  assert.equal(R.quandoDoBriefing("2027-01-01T09:05:00", agora), "sex, 01/01, 09:05");
+  assert.equal(R.quandoDoBriefing("", agora), "");
+  assert.equal(R.quandoDoBriefing("não é data", agora), "");
+});
+
+test("itensNaAta: o mesmo texto na linha, no painel e na busca", () => {
+  assert.equal(R.itensNaAta(1), "1 item na ata");
+  assert.equal(R.itensNaAta(3), "3 itens na ata");
+});
+
+test("o filtro de estado chama os itens da ata pelo nome da linha", () => {
+  assert.deepEqual(R.ESTADOS.find(([v]) => v === "com-pendencias"), ["com-pendencias", "Com itens na ata"]);
+  assert.ok(!R.ESTADOS.some(([, t]) => /pend/i.test(t)));
 });

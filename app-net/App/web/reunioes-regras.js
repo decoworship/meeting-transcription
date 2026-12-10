@@ -32,8 +32,11 @@ export const ESTADOS = [
   ["", "Todos os estados"],
   ["nao-transcrita", "Não transcritas"],
   ["sem-ata", "Sem ata"],
-  ["com-pendencias", "Com pendências"],
+  // A chave continua a de antes (o filtro lembrado na memória e as provas a
+  // usam); o texto é o da linha, "itens na ata" (D2 do desenho de 08/12/2026).
+  ["com-pendencias", "Com itens na ata"],
   ["ata-velha", "Ata desatualizada"],
+  ["ata-a-conferir", "Ata a conferir"],
   ["ata-pronta", "Ata pronta"],
 ];
 
@@ -237,6 +240,18 @@ export function diasComGravacao(gravacoes) {
 }
 
 /**
+ * A "última gravação" da tela do gravador: a primeira com data no nome, porque
+ * o núcleo lista pelo nome da pasta decrescente. Uma importada ("reuniao-x")
+ * não tem data, e as letras vêm depois dos dígitos, então ela fica no topo da
+ * lista e não pode ganhar só por estar lá. Sem nenhuma com data, vale a
+ * primeira que não está gravando.
+ */
+export function ultimaGravacao(gravacoes, emGravacao = null) {
+  const candidatas = gravacoes.filter((g) => g.caminho !== emGravacao);
+  return candidatas.find((g) => diaDe(g.nome)) ?? candidatas[0] ?? null;
+}
+
+/**
  * As colunas da semana: segunda a sexta sempre, e sábado e domingo juntos
  * quando um dos dois tem gravação. Dentro do dia, em ordem de hora — é uma
  * agenda, e não a lista, que põe a mais nova em cima.
@@ -283,6 +298,9 @@ export function estadoDe(g, rodando = null) {
   if (!g.transcrita) return { chave: "nao-transcrita", rotulo: "Não transcrita", tom: "neutro" };
   if (!g.tem_ata) return { chave: "sem-ata", rotulo: "Sem ata", tom: "neutro" };
   if (g.ata_velha) return { chave: "ata-velha", rotulo: "Ata desatualizada", tom: "atencao" };
+  // A formalização escrita e ainda não conferida item por item: existe, pode
+  // ser copiada, e não é pronta — é o que lembra de conferir antes de mandar.
+  if (g.ata_estado === "rascunho") return { chave: "ata-a-conferir", rotulo: "Ata a conferir", tom: "atencao" };
   return { chave: "ata-pronta", rotulo: "Ata pronta", tom: "sucesso" };
 }
 
@@ -295,7 +313,13 @@ export function proximoPasso(g, rodando = null) {
   if (!g.transcrita) return { acao: "transcrever", rotulo: "Transcrever" };
   if (!g.tem_ata) return { acao: "gerar-ata", rotulo: "Gerar a ata" };
   if (g.ata_velha) return { acao: "refazer-ata", rotulo: "Refazer a ata" };
+  if (g.ata_estado === "rascunho") return { acao: "conferir-ata", rotulo: "Conferir a ata" };
   return { acao: "abrir-ata", rotulo: "Abrir a ata" };
+}
+
+/** O botão principal já abre a gravação, e o "Abrir" do painel seria o mesmo botão. */
+export function abrirRepete(acao) {
+  return acao === "transcrever" || acao === "acompanhar-transcricao";
 }
 
 /** "2026-09-17_…" → "17/09/2026", para achar a reunião sem título pela data. */
@@ -307,16 +331,27 @@ function dataCurta(nome) {
 }
 
 /**
+ * "3 itens na ata", e não "3 pendências" (D2 do desenho de 08/12/2026): a
+ * linha conta o que a ata desta reunião pede, e "pendência" fica com o item do
+ * projeto, que atravessa reuniões. Duas listas com números diferentes sob o
+ * mesmo nome fariam a pessoa perguntar qual está errada.
+ *
+ * Um texto só para a linha, o painel e a busca: se um mudasse sem os outros,
+ * a busca deixaria de achar o que a linha mostra.
+ */
+export const itensNaAta = (n) => (n === 1 ? "1 item na ata" : `${n} itens na ata`);
+
+/**
  * Tudo o que a busca olha numa gravação, normalizado.
  *
- * O estado entra pelo mesmo rótulo da etiqueta, e as pendências pela mesma
- * contagem da linha: quem digita "ata pronta" ou "pendências" está lendo a
+ * O estado entra pelo mesmo rótulo da etiqueta, e os itens da ata pela mesma
+ * contagem da linha: quem digita "ata pronta" ou "itens na ata" está lendo a
  * tela, e a busca tem de achar o que a tela mostra.
  */
 export function textoDeBusca(g, rodando = null) {
-  const pendencias = g.tem_ata && g.pendencias > 0 ? `${g.pendencias} pendências` : null;
+  const itens = g.tem_ata && g.pendencias > 0 ? itensNaAta(g.pendencias) : null;
   return normalizar([g.titulo, g.cliente, g.projeto, dataCurta(g.nome), ...(g.nomes ?? []),
-                     estadoDe(g, rodando).rotulo, pendencias]
+                     estadoDe(g, rodando).rotulo, itens]
     .filter(Boolean).join(" "));
 }
 
@@ -326,7 +361,7 @@ export function textoDeBusca(g, rodando = null) {
  * achava a "Semanal" com a ata pronta — o "sem" do título, o "ata" do estado.
  * Do mais longo ao mais curto, para "escrevendo a ata" não virar "a ata".
  */
-const FRASES_DE_ESTADO = ["Não transcrita", "Sem ata", "Ata desatualizada", "Ata pronta",
+const FRASES_DE_ESTADO = ["Não transcrita", "Sem ata", "Ata desatualizada", "Ata a conferir", "Ata pronta",
                           "Escrevendo a ata", "Separando falantes", "Somando as faixas"]
   .map((f) => normalizar(f)).sort((a, b) => b.length - a.length);
 
@@ -391,4 +426,56 @@ export function clientesDe(gravacoes) {
   return [...contagem.entries()]
     .sort((a, b) => a[0].localeCompare(b[0], "pt-BR"))
     .map(([nome, n]) => ({ nome, n }));
+}
+
+// ─────────────────────────────────────────── o cartão do briefing (4A)
+
+const SEMANA_CURTA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+
+/**
+ * Os chips do cartão do briefing: "1 vencida da Ponte", "2 pendências da
+ * Ponte", "2 nossas", "última conferida em 30/11".
+ *
+ * Os números vêm do núcleo (ContagensDoBriefing.cs) — "vencida" é regra de
+ * produto, e a página só põe em palavras. Contagem zero não vira chip: "0
+ * nossas" ocupa lugar para dizer que não há nada. Sem `contagens` (um núcleo
+ * antigo, ou um projeto que não se leu), nenhum chip, e o cartão fica com o
+ * título.
+ *
+ * **"da", sempre**: o núcleo dá o nome do cliente e não o gênero dele, e o
+ * desenho (§5.5) escreve "da Ponte".
+ */
+export function chipsDoBriefing(b) {
+  const c = b?.contagens;
+  if (!c) return [];
+  const quem = b.cliente_nome || b.cliente || "cliente";
+  const chips = [];
+  const n = (x) => Number(x) || 0;
+  if (n(c.vencidas_cliente) > 0)
+    chips.push(`${c.vencidas_cliente} ${n(c.vencidas_cliente) === 1 ? "vencida" : "vencidas"} da ${quem}`);
+  if (n(c.abertas_cliente) > 0)
+    chips.push(`${c.abertas_cliente} ${n(c.abertas_cliente) === 1 ? "pendência" : "pendências"} da ${quem}`);
+  if (n(c.abertas_nossas) > 0)
+    chips.push(`${c.abertas_nossas} ${n(c.abertas_nossas) === 1 ? "nossa" : "nossas"}`);
+  if (c.ultima_conferida) chips.push(`última conferida em ${c.ultima_conferida}`);
+  return chips;
+}
+
+/**
+ * Quando é a reunião do briefing, no rótulo do cartão: "hoje, 10:00",
+ * "amanhã, 10:00", e fora disso "qui, 17/12, 10:00".
+ *
+ * No fuso da máquina, como o resto da lista. `agora` é um Date (o da página,
+ * ou o da prova). Início vazio ou ilegível dá "" — o cartão diz só "Briefing
+ * pronto".
+ */
+export function quandoDoBriefing(inicioIso, agora = new Date()) {
+  const d = inicioIso ? new Date(inicioIso) : null;
+  if (!d || Number.isNaN(d.getTime())) return "";
+  const p = (x) => String(x).padStart(2, "0");
+  const hora = `${p(d.getHours())}:${p(d.getMinutes())}`;
+  const distancia = diasEntre(hojeLocal(agora), hojeLocal(d));
+  if (distancia === 0) return `hoje, ${hora}`;
+  if (distancia === 1) return `amanhã, ${hora}`;
+  return `${SEMANA_CURTA[d.getDay()]}, ${p(d.getDate())}/${p(d.getMonth() + 1)}, ${hora}`;
 }

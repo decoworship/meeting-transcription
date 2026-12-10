@@ -54,9 +54,15 @@ function relogio(segundos) {
  *        gravação correndo. Sem ela, não há botão de marcar momento.
  * @param opcoes.aoMudar chamado depois de cada gravação bem-sucedida, com os
  *        termos que o núcleo achou no texto.
+ * @param opcoes.aoMudarTexto `(texto) => void`, a cada vez que o texto muda (ao
+ *        carregar, digitar ou entrar uma imagem): o selo da aba Notas conta
+ *        os momentos por ele.
  * @param opcoes.aoTocar `(segundos) => void`. Com ela, as linhas com tempo
  *        marcado (`[00:12:34]`) viram botões que tocam dali — UI-4 do BACKLOG.
  *        Só a reunião a passa: no Gravador a gravação ainda está correndo.
+ * @param opcoes.listarMomentos a mesma coluna de momentos, sem tocar: é o
+ *        Gravador, onde não há o que tocar enquanto a gravação corre. O clique
+ *        leva o cursor ao começo da linha do momento, e a coluna diz quantos são.
  */
 export function blocoDeNotas(gravacao, opcoes = {}) {
   const raiz = document.createElement("div");
@@ -138,6 +144,9 @@ export function blocoDeNotas(gravacao, opcoes = {}) {
     campo.value = campo.value.slice(0, pos) + marca + campo.value.slice(pos);
     if (focar) campo.focus();
     campo.selectionStart = campo.selectionEnd = pos + marca.length;
+    // A coluna de momentos e o selo da aba contam a linha nova já: ela não
+    // passou pelo "input", que só o teclado dispara.
+    aoEditar();
     agendar();
     return true;
   }
@@ -285,8 +294,10 @@ export function blocoDeNotas(gravacao, opcoes = {}) {
   function aoEditar() {
     desenharMomentos();
     desenharImagens();
+    opcoes.aoMudarTexto?.(campo.value);
   }
   campo.addEventListener("input", desenharImagens);
+  campo.addEventListener("input", () => opcoes.aoMudarTexto?.(campo.value));
 
   // O print do atalho e do botão chega por evento: o núcleo já pôs a linha no
   // notas.md, e o campo aberto precisa tê-la também — senão o próximo
@@ -314,9 +325,10 @@ export function blocoDeNotas(gravacao, opcoes = {}) {
   // do campo, e não dentro dele — uma <textarea> não tem botão —, refeita a
   // cada tecla sem tocar no campo: quem escreve não perde o cursor (F-2).
   let momentos = null;
+  let rotuloDosMomentos = null;
   function desenharMomentos() {
     if (!momentos) return;
-    const botoes = momentosDasNotas(campo.value).map((m) => {
+    const botoes = momentosDasNotas(campo.value).map((m, i) => {
       const b = document.createElement("button");
       b.type = "button";
       b.className = "notas__momento";
@@ -326,18 +338,51 @@ export function blocoDeNotas(gravacao, opcoes = {}) {
       b.append(marca);
       if (m.imagem) b.append(" ", miniatura({ caminho: m.imagem, legenda: m.texto }, "notas__momento-imagem"));
       b.append(document.createTextNode(m.texto ? ` ${m.texto}` : m.imagem ? " imagem" : ""));
-      b.title = `Ouvir a partir de ${m.marca}`;
-      b.addEventListener("click", () => opcoes.aoTocar(m.segundos));
+      if (opcoes.aoTocar) {
+        b.title = `Ouvir a partir de ${m.marca}`;
+        b.addEventListener("click", () => opcoes.aoTocar(m.segundos));
+      } else {
+        b.title = `Ir à linha de ${m.marca}`;
+        b.addEventListener("click", () => irAoMomento(i));
+      }
       return b;
     });
-    momentos.replaceChildren(...botoes);
+    if (rotuloDosMomentos) {
+      rotuloDosMomentos.textContent = `Momentos · ${botoes.length}`;
+      momentos.replaceChildren(rotuloDosMomentos, ...botoes);
+    } else {
+      momentos.replaceChildren(...botoes);
+    }
     momentos.hidden = botoes.length === 0;
   }
-  if (opcoes.aoTocar) {
+
+  /**
+   * O cursor no começo da linha do n-ésimo momento. Conta as linhas pela mesma
+   * régua da lista (`momentosDasNotas`), e na hora do clique: o texto pode ter
+   * mudado depois que a lista foi desenhada.
+   */
+  function irAoMomento(n) {
+    let pos = 0;
+    let achados = 0;
+    for (const linha of campo.value.split("\n")) {
+      if (momentosDasNotas(linha).length && achados++ === n) {
+        campo.focus();
+        campo.setSelectionRange(pos, pos);
+        return;
+      }
+      pos += linha.length + 1;
+    }
+  }
+
+  if (opcoes.aoTocar || opcoes.listarMomentos) {
     momentos = document.createElement("div");
     momentos.className = "notas__momentos";
     momentos.setAttribute("aria-label", "Momentos marcados");
     momentos.hidden = true;
+    if (!opcoes.aoTocar) {
+      rotuloDosMomentos = document.createElement("p");
+      rotuloDosMomentos.className = "notas__momentos-rotulo";
+    }
     raiz.appendChild(momentos);
     campo.addEventListener("input", desenharMomentos);
   }

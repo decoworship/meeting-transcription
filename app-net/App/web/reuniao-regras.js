@@ -1,6 +1,31 @@
 // As regras da reunião aberta e do preparo, sem DOM — para o `node --test`
 // alcançá-las (tools/web/reuniao-regras.test.mjs). Ver o plano 2b,
 // docs/superpowers/plans/2026-09-25-ui-02b-reuniao-resto.md.
+//
+// Caminho relativo, e não "/…": é assim que o `node --test` também o acha.
+import { itensNaAta } from "./reunioes-regras.js";
+
+/**
+ * "40 s", "52 min", "1h 13": a duração é para dar noção, não para cronometrar,
+ * então o minuto é redondo e a hora traz os minutos colados.
+ */
+export function duracao(segundos) {
+  const s = Math.round(segundos);
+  if (s < 60) return `${s} s`;
+  const min = Math.round(s / 60);
+  if (min < 60) return `${min} min`;
+  return `${Math.floor(min / 60)}h ${String(min % 60).padStart(2, "0")}`;
+}
+
+const NOMES_DE_DIARIZADOR = {
+  "community-1": "Pyannote Community-1",
+  "nemotron-3": "Nemotron 3",
+};
+
+/** O id da pasta do modelo vira o nome que a pessoa lê; o desconhecido fica como veio. */
+export function nomeDoDiarizador(id) {
+  return NOMES_DE_DIARIZADOR[id] ?? id;
+}
 
 /**
  * O vocabulário gravado, em termos.
@@ -222,4 +247,46 @@ export function legendaNoInstante(segments, t, folga = 0.8) {
 /** Onde o vídeo deve estar no instante `t` do áudio; negativo é antes de ele começar. */
 export function tempoNoVideo(t, inicioDoVideo) {
   return (Number(t) || 0) - (Number(inicioDoVideo) || 0);
+}
+
+/**
+ * O próximo passo da reunião aberta, que é o botão principal da barra: segue a
+ * ata do início ao e-mail, e cada passo cabe num rótulo só.
+ *
+ * @param rodando o registro em curso desta gravação (emCurso), ou nulo.
+ */
+export function passoDaReuniao(g, rodando) {
+  if (rodando?.tarefa === "ata") return { acao: "acompanhar-ata", rotulo: "Acompanhar a ata" };
+  if (!g.tem_ata) return { acao: "gerar-ata", rotulo: "Gerar a ata" };
+  if (g.ata_velha) return { acao: "refazer-ata", rotulo: "Refazer a ata" };
+  if (g.ata_estado === "rascunho") return { acao: "conferir-ata", rotulo: "Conferir a ata" };
+  if (g.ata_estado === "conferida") return { acao: "abrir-no-email", rotulo: "Abrir no e-mail" };
+  return { acao: "copiar-ata", rotulo: "Copiar a ata" };
+}
+
+/**
+ * O selo da aba Ata: o rascunho diz quantos itens pedem atenção, que é o que
+ * lembra de conferir; sem conferência, os itens abertos da ata, com o mesmo
+ * nome que a lista de Reuniões dá a esse número (itensNaAta, D2).
+ *
+ * @param quantosPedemAtencao nulo enquanto a conferência não foi lida.
+ */
+export function seloDaAta(g, quantosPedemAtencao) {
+  if (!g.tem_ata) return null;
+  if (g.ata_estado === "rascunho") {
+    const n = quantosPedemAtencao;
+    if (!(n > 0)) return "rascunho";
+    return `rascunho · ${n} ${n === 1 ? "pede" : "pedem"} atenção`;
+  }
+  if (g.ata_estado === "conferida") return "conferida";
+  const n = g.pendencias;
+  if (!(n > 0)) return null;
+  return itensNaAta(n);
+}
+
+/** O selo da aba Notas: quantos momentos marcados o texto tem. */
+export function seloDasNotas(texto) {
+  const n = momentosDasNotas(texto).length;
+  if (n === 0) return null;
+  return n === 1 ? "1 momento" : `${n} momentos`;
 }

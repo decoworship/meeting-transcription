@@ -150,4 +150,24 @@ public sealed class EstadoDaAtaTests : IDisposable
 
         Assert.True(e.Existe);
     }
+
+    [Fact]
+    public void OEstadoDaAtaDizSeAConferenciaERascunhoOuConferida()
+    {
+        string pasta = Directory.CreateTempSubdirectory("estado-conf").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(pasta, "ata.md"), "**Pendentes**\n\n- x\n");
+            Assert.Null(EstadoDaAta.Ler(pasta).Conferencia);
+
+            var c = ConferenciaTests.Exemplo();
+            c.Salvar(pasta);
+            Assert.Equal("rascunho", EstadoDaAta.Ler(pasta).Conferencia);
+
+            File.WriteAllText(Path.Combine(pasta, "conferencia.json"), "{ quebrado");
+            Assert.True(EstadoDaAta.Ler(pasta).Existe);          // a reunião não some da lista
+            Assert.Null(EstadoDaAta.Ler(pasta).Conferencia);
+        }
+        finally { Directory.Delete(pasta, recursive: true); }
+    }
 }

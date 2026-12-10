@@ -253,3 +253,21 @@ dono quiser, é um passo 5, e a pergunta do §9 existe para decidir isso cedo.
 6. **O app vai ser usado por mais gente** com o envio ligado? Para uma pessoa
    só, o cliente OAuth em modo de teste pode bastar; para outras, a verificação
    do Google entra no caminho, com o prazo dela.
+
+### As respostas do dono, em 19/11/2026
+
+As seis confirmaram o que o plano tinha assumido, e por isso ele valeu como
+estava:
+
+1. **As atas saem da mesma conta do Google** em que a agenda está conectada —
+   o degrau 2 é só o escopo `gmail.send` a mais;
+2. o **time e o cliente** veem as pendências;
+3. **ver basta** — duas vias continua fora (§5.3);
+4. **o arquivo numa pasta sincronizada serve** como primeiro degrau;
+5. **o e-mail basta** — nada na descrição do convite;
+6. **só o dono** usa o envio, por ora — o cliente OAuth em modo de teste pode
+   bastar.
+
+O que continua aberto é o §4.3: o estado do cliente OAuth no console e o teste
+com a conta de onde as atas saem. É a Tarefa 6 do plano, e as Tarefas 7 a 10
+esperam por ela.

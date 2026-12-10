@@ -19,6 +19,7 @@ Requer o Chromium do Playwright (ver tools/ui_check.py para a instalação).
 
 from __future__ import annotations
 
+import os
 import socketserver
 import sys
 import threading
@@ -292,7 +293,7 @@ def main() -> int:
         threading.Thread(target=srv.serve_forever, daemon=True).start()
 
         with sync_playwright() as pw:
-            navegador = pw.chromium.launch()
+            navegador = pw.chromium.launch(executable_path=os.environ.get("PROVA_CHROMIUM") or None)
             pagina = navegador.new_page(viewport={"width": 1280, "height": 800})
             # Um erro de JS não derruba a página: ele some no console e o teste
             # morre depois, esperando um seletor que nunca aparece. Repetir aqui
@@ -309,7 +310,7 @@ def main() -> int:
 
             # ---- o vínculo com cliente/projeto, que é anterior a transcrever
             abrir_da_lista(pagina, "C:/g/a")
-            pagina.wait_for_selector("#vocabulario")
+            pagina.wait_for_selector("#vocabulario", state="attached")
             pagina.fill("#cliente", "Vivo")
             pagina.dispatch_event("#cliente", "change")
             pagina.fill("#projeto", "Faturamento B2B")
@@ -323,7 +324,7 @@ def main() -> int:
                      meta.replace("\n", " | "))
 
             abrir_da_lista(pagina, "C:/g/a")
-            pagina.wait_for_selector("#vocabulario")
+            pagina.wait_for_selector("#vocabulario", state="attached")
             voltou = pagina.input_value("#cliente"), pagina.input_value("#projeto")
             conferir("sair da tela e voltar não apaga cliente/projeto",
                      voltou == ("Vivo", "Faturamento B2B"), str(voltou))
@@ -373,7 +374,7 @@ def main() -> int:
             pagina.click("#voltar")
             pagina.wait_for_selector(".reuniao-linha")
             abrir_da_lista(pagina, "C:/g/b")
-            pagina.wait_for_selector("#vocabulario")
+            pagina.wait_for_selector("#vocabulario", state="attached")
             pagina.click("text=Transcrever")
             pagina.wait_for_selector(".aa-alerta, .alerta")
             recusa = pagina.inner_text(".aa-pagina")
@@ -398,7 +399,7 @@ def main() -> int:
             pagina.click("#ir-reunioes")
             pagina.wait_for_selector(".reuniao-linha")
             abrir_da_lista(pagina, "C:/g/b")
-            pagina.wait_for_selector("#vocabulario")
+            pagina.wait_for_selector("#vocabulario", state="attached")
             pagina.click("text=Transcrever")
             pagina.wait_for_selector(".aa-progresso")
             pagina.click("#ir-gravador")
@@ -410,7 +411,7 @@ def main() -> int:
             pagina.click("#ir-reunioes")
             pagina.wait_for_selector(".reuniao-linha")
             abrir_da_lista(pagina, "C:/g/b")
-            pagina.wait_for_selector("#vocabulario")
+            pagina.wait_for_selector("#vocabulario", state="attached")
             pagina.wait_for_timeout(100)
             texto = pagina.inner_text(".aa-pagina")
             conferir("o erro espera na tela de preparo", "não respondeu" in texto)
@@ -430,7 +431,7 @@ def main() -> int:
             pagina.click("#ir-reunioes")
             pagina.wait_for_selector(".reuniao-linha")
             abrir_da_lista(pagina, "C:/g/c")
-            pagina.wait_for_selector("#vocabulario")
+            pagina.wait_for_selector("#vocabulario", state="attached")
             pagina.click("text=Transcrever")
             pagina.wait_for_selector(".aa-progresso")
             conferir("a transcrição em curso oferece parar",
@@ -490,6 +491,8 @@ def main() -> int:
                      pagina.locator(".sugestao").count() >= 2,
                      pagina.inner_text(".sugestoes").replace("\n", " "))
 
+            # O vocabulário mora no bloco dobrado de vocabulário e parâmetros.
+            pagina.click(".preparo__ajustes summary")
             pagina.click(".sugestao >> nth=0")
             pagina.wait_for_timeout(80)
             n_termos = pagina.locator("#vocabulario .etiquetas__termo").count()
@@ -502,8 +505,8 @@ def main() -> int:
             pagina.wait_for_selector(".reuniao-linha")
             conferir("Atas não é mais destino do trilho", pagina.locator("#ir-atas").count() == 0)
             abrir_da_lista(pagina, "C:/g/a")
-            pagina.wait_for_selector(".reuniao-aberta [data-aba='ata']", timeout=5000)
-            pagina.click(".reuniao-aberta [data-aba='ata']")
+            pagina.wait_for_selector(".barra [data-aba='ata']", timeout=5000)
+            pagina.click(".barra [data-aba='ata']")
             pagina.wait_for_selector("#painel-ata .ata__tipo select")
             conferir("a aba Ata oferece o tipo de reunião",
                      pagina.locator("#painel-ata .ata__tipo select").count() == 1)
@@ -524,8 +527,8 @@ def main() -> int:
             pagina.wait_for_selector("#painel-ata .ata__texto", timeout=5000)
             conferir("a ata pronta aparece na aba",
                      "decidido" in pagina.inner_text("#painel-ata .ata__texto"))
-            conferir("o estado da ata conta as pendências",
-                     "pendência" in pagina.inner_text("#painel-ata .ata__estado"),
+            conferir("o estado da ata conta os itens na ata (1 item, no singular)",
+                     "1 item na ata" in pagina.inner_text("#painel-ata .ata__estado"),
                      pagina.inner_text("#painel-ata .ata__estado"))
             conferir("a bolinha de Reuniões apaga quando a ata fica pronta", estado() == "false")
 

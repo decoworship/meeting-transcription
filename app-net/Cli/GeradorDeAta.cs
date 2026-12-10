@@ -46,8 +46,9 @@ public static class GeradorDeAta
 
         // O mesmo contexto que o app monta, com título e vocabulário: é esta ata
         // que as ferramentas de medição leem. Ver Nucleo/Atas/GeracaoDeAta.cs.
-        var ctx = GeracaoDeAta.Contexto(pasta, dados,
-            ConfiguracoesDoApp.Carregar().DominiosDaCasa, new Projetos());
+        var cfgDoApp = ConfiguracoesDoApp.Carregar();
+        var ctx = GeracaoDeAta.Contexto(pasta, dados, cfgDoApp.DominiosDaCasa, new Projetos(),
+            cfgDoApp.NomeDaCasa());
 
         var roteiro = RoteiroDeFatos.De(dados.Segments);
         string prompt = PromptDeAta.Montar(tipo, ctx, dados.Segments, roteiro, formato);
@@ -73,7 +74,8 @@ public static class GeradorDeAta
         var relogio = Stopwatch.StartNew();
 
         var ata = await GeracaoDeAta.GerarAsync(pasta, tipo, dados, ctx, motor.GerarAsync,
-            p => Console.WriteLine($"  {p.Etapa}: {p.Texto}"), ct, formato, motor.AbrirSessaoAsync);
+            p => Console.WriteLine($"  {p.Etapa}: {p.Texto}"), ct, formato, motor.AbrirSessaoAsync,
+            modelo ?? cfgDoApp.ModeloDeAta);
 
         Console.WriteLine($"gerou em {relogio.Elapsed.TotalSeconds:F0} s: "
                           + $"{ata.Secoes.Count} seções, {ata.Decisoes.Count} decisões, "

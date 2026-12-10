@@ -7,6 +7,14 @@
  * na tela mesmo escondido. */
 [hidden] { display: none !important; }
 
+/* Só para o leitor de tela: some da vista e continua na árvore de acessibilidade.
+ * O único lugar desta receita; o rótulo estreito do Gravador (.grav-rotulo-largo)
+ * é o mesmo corte, mas só abaixo de uma largura, e por isso mora no @media dele. */
+.so-leitor {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}
+
 /* A altura da barra do topo, num lugar só.
  *
  * Os blocos que grudam abaixo dela — os controles da revisão, as abas da
@@ -184,6 +192,14 @@ html {
   animation: pulsar 1.6s ease-in-out infinite;
 }
 
+/* O ponto do Ajustes: saiu versão nova (trilho.js, pintarNovidade). Parado, e
+ * não pulsando: o pulso quer dizer "trabalhando", e uma versão nova não está
+ * fazendo nada — só esperando ser vista. */
+.trilho__item[data-novidade="true"] .trilho__ponto {
+  opacity: 1;
+  transform: none;
+}
+
 @keyframes pulsar {
   50% { opacity: .25; }
 }
@@ -203,21 +219,36 @@ html {
   z-index: var(--z-suspenso);
   display: grid;
   grid-template-columns: auto 1fr auto auto;
-  grid-template-areas: "voltar titulo chip acoes" "voltar sub chip acoes";
+  grid-template-areas: "voltar titulo chip acoes" "voltar sub chip acoes" "abas abas abas abas";
   align-items: center;
   gap: 0 var(--espaco-4);
-  padding: var(--espaco-4) var(--espaco-6);
+  padding: var(--espaco-3) var(--espaco-6);
   background: var(--cor-superficie);
   border-bottom: 1px solid var(--cor-borda);
 }
 
-.barra__voltar { grid-area: voltar; padding-left: 0; }
+/* O rótulo pode ser o nome de um projeto ("← Faturamento B2B semanal"): corta
+   com reticência antes de espremer o título. */
+.barra__voltar {
+  grid-area: voltar;
+  padding-left: 0;
+  max-width: calc(var(--espaco-8) * 4);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 .barra__titulo {
   grid-area: titulo;
   font-family: var(--fonte-display);
   font-size: var(--texto-titulo-g);
   margin: 0;
+  /* Uma linha em toda tela: um título de 90 caracteres não pode empurrar o
+   * conteúdo para baixo. min-width:0 deixa a coluna 1fr encolher. */
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .barra__sub {
@@ -225,7 +256,24 @@ html {
   margin: 0;
   color: var(--cor-texto-suave);
   font-size: var(--texto-pequeno);
+  /* Uma linha, como o título — mas sem overflow aqui: o popover do chip mora
+   * dentro do subtítulo, e um overflow o cortaria numa faixa e o faria rolar
+   * quando o campo ganha foco. Só o último pedaço de texto ("N convidados")
+   * encolhe com reticência; o resto e o chip têm o tamanho que têm. */
+  display: flex;
+  align-items: center;
+  gap: var(--espaco-2);
+  min-width: 0;
+  white-space: nowrap;
 }
+.barra__sub-texto, .barra__sub-sep { flex: none; }
+.barra__sub-texto--ultimo {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.barra__sub .popover__ancora { flex: 0 1 auto; min-width: 0; }
 
 .barra__acoes {
   grid-area: acoes;
@@ -237,11 +285,15 @@ html {
 }
 .barra__acoes:empty { display: none; }
 
+/* A linha das abas ocupa a largura toda, também no corte de 899 px. */
+.barra__abas { grid-area: abas; }
+.barra__abas:empty { display: none; }
+
 /* Sem largura, as ações descem para uma linha própria, em vez de espremer o
  * título. A barra muda de altura, e os blocos que grudam abaixo dela seguem —
  * a altura é medida (app.js). */
 @media (max-width: 899px) {
-  .barra { grid-template-columns: auto 1fr; grid-template-areas: "voltar titulo" "voltar sub" "chip chip" "acoes acoes"; }
+  .barra { grid-template-columns: auto 1fr; grid-template-areas: "voltar titulo" "voltar sub" "chip chip" "acoes acoes" "abas abas"; }
   .chip-gravando { justify-self: start; margin-top: var(--espaco-2); }
   .barra__acoes { justify-content: flex-start; margin-top: var(--espaco-2); }
 }
@@ -279,8 +331,13 @@ html {
   gap: var(--espaco-2);
   align-items: center;
 }
-.reunioes__busca { flex: 1 1 18rem; }
-.reunioes__filtro { flex: 0 0 auto; width: auto; min-width: 11rem; }
+/* Numa linha só a 945 px (prancha 4A): a busca cede largura, e os filtros
+ * ficam do tamanho do que dizem. Com 11rem cada um e a busca pedindo 18rem, o
+ * Estado caía sozinho na segunda linha. O teto de cada filtro é o que segura a
+ * linha quando o cliente escolhido tem nome comprido. Mais estreita, a barra
+ * ainda quebra: melhor que espremer a busca até não caber uma palavra. */
+.reunioes__busca { flex: 1 1 12rem; min-width: 10rem; }
+.reunioes__filtro { flex: 0 1 auto; width: auto; min-width: 0; max-width: 11rem; }
 
 /* O filtro de data é um botão, e parece com os seletores ao lado — a seta
  * inclusive, que o <select> ganha do sistema e o botão desenha aqui. Ligado,
@@ -307,6 +364,51 @@ html {
 .reunioes__data--ligada { border-color: var(--cor-acao); color: var(--cor-acao); }
 .reunioes__limpar-data { padding-inline: var(--espaco-2); }
 
+/* O briefing da véspera, entre os filtros e a lista (prancha 4A, reunioes.js,
+ * cartaoDoBriefingDe). Da cor de informação, com o filete de ação à esquerda:
+ * é a única coisa da tela que fala do que vem, e não do que já foi. */
+.reunioes__briefing {
+  display: flex;
+  align-items: center;
+  gap: var(--espaco-4);
+  padding: var(--espaco-3) var(--espaco-3) var(--espaco-3) var(--espaco-4);
+  background: var(--cor-info-bg);
+  border: 1px solid var(--cor-acao);
+  border-radius: var(--raio-grande);
+  box-shadow: inset var(--espaco-1) 0 0 var(--cor-acao);
+  color: var(--cor-texto-forte);
+}
+.reunioes__briefing-textos { flex: 1; min-width: 0; display: grid; gap: var(--espaco-1); }
+.reunioes__briefing-rotulo {
+  margin: 0;
+  font: 700 var(--texto-rotulo) / 1.2 var(--fonte-ui);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cor-info);
+}
+.reunioes__briefing-titulo {
+  margin: 0;
+  font-family: var(--fonte-display);
+  font-size: var(--texto-titulo-m);
+  font-weight: 600;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.reunioes__briefing-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espaco-2);
+  font-size: var(--texto-rotulo);
+}
+/* Os chips do que está aberto na cor da superfície, para se lerem sobre o
+ * azul do cartão; a vencida leva a etiqueta de erro do design system. */
+.reunioes__briefing-chip { background: var(--cor-superficie); color: var(--cor-texto); }
+.reunioes__briefing-data { color: var(--cor-info); }
+.reunioes__briefing-fechar { align-self: flex-start; padding-inline: var(--espaco-2); }
+
 /* ─────────────────────────────────────────── a semana
  *
  * Colunas de cartões (reunioes.js, desenharSemana). O número de colunas é dito,
@@ -330,7 +432,9 @@ html {
  * não é o da lista. */
 .semana__detalhe {
   position: fixed;
-  top: calc(var(--altura-da-barra) + var(--espaco-4));
+  /* Abaixo da barra de filtros, e não do topo da janela: medido em
+   * mostrarDetalhe (reunioes.js), porque a barra quebra de linha. */
+  top: calc(var(--topo-do-detalhe, var(--altura-da-barra)) + var(--espaco-2));
   right: var(--espaco-6);
   z-index: calc(var(--z-suspenso) - 1);
   width: min(24rem, calc(100vw - 2 * var(--espaco-4)));
@@ -340,7 +444,7 @@ html {
 .semana__detalhe .reunioes__painel {
   display: grid;
   position: static;
-  max-height: calc(100vh - var(--altura-da-barra) - 2 * var(--espaco-4));
+  max-height: calc(100vh - var(--topo-do-detalhe, var(--altura-da-barra)) - var(--espaco-2) - var(--espaco-4));
 }
 .semana__detalhe .reunioes__painel-titulo { padding-right: var(--espaco-6); }
 /* Quando abrir à direita cairia sobre o cartão que se acabou de clicar
@@ -394,7 +498,11 @@ html {
 
 /* Lista e Semana, e a navegação da semana, na barra do topo. */
 .vistas { display: inline-flex; gap: var(--espaco-1); }
+/* Mesma fonte e mesmo respiro vertical dos botões da navegação da semana
+ * (.semana-nav): os dois grupos ficam lado a lado na barra. */
+.vistas .atalho { font-size: var(--texto-pequeno); line-height: normal; }
 .semana-nav { display: inline-flex; align-items: center; gap: var(--espaco-1); }
+.semana-nav .aa-btn--pequeno { padding-block: var(--espaco-1); }
 .semana-nav__seta { padding-inline: var(--espaco-3); }
 .semana-nav__hoje--agora { border-color: var(--cor-acao); color: var(--cor-acao); }
 
@@ -658,7 +766,6 @@ html {
 .campo > span { font-size: var(--texto-pequeno); font-weight: 600; }
 .campo__dica { color: var(--cor-texto-suave); font-size: var(--texto-pequeno); margin: 0; }
 
-select.aa-entrada { appearance: auto; }
 textarea.aa-entrada { font-family: inherit; resize: vertical; }
 
 /* O rótulo do campo de etiquetas não é o <span> filho direto de .campo que a
@@ -738,8 +845,21 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 .preparo__etapas li[data-estado="feita"]::before { content: "✓ "; color: var(--cor-acao); }
 .preparo__etapas li[data-estado="atual"] { color: var(--cor-texto-forte); font-weight: 600; }
 .preparo__resumo { margin: 0 0 var(--espaco-4); color: var(--cor-texto-suave); font-size: var(--texto-pequeno); }
-.preparo__motor > summary { cursor: pointer; color: var(--cor-texto-suave); font-size: var(--texto-pequeno); }
-.preparo__motor[open] > summary { margin-bottom: var(--espaco-3); }
+/* Vocabulário e parâmetros dobrados: a linha fechada diz o que vale, e a
+ * etiqueta das sugestões das notas fica nela, à vista, para não sumirem com o
+ * bloco. */
+.preparo__ajustes > summary { cursor: pointer; color: var(--cor-texto-suave); font-size: var(--texto-pequeno); }
+.preparo__ajustes[open] > summary { margin-bottom: var(--espaco-3); }
+/* Fechado, o conteúdo escondido ainda conta como item da grade do .bloco, e o
+ * vão até ele deixava o cartão mais alto embaixo do que em cima. */
+.preparo__ajustes:not([open]) { gap: 0; }
+.preparo__ajustes-sugestoes { margin-left: var(--espaco-2); }
+/* A página da largura da janela, aberta ou fechada. Sem o width, a .aa-pagina
+ * (margin auto num item de grade) encolhia até o que estava à vista: com o
+ * bloco fechado o formulário ficava estreito, e abri-lo alargava a página
+ * inteira debaixo do mouse. Mesmo remendo de .aa-pagina:has(> .reunioes). */
+.aa-pagina:has(> .preparo__formulario) { box-sizing: border-box; width: 100%; }
+.preparo__vocabulario { display: grid; gap: var(--espaco-3); }
 
 /* ────────────────────────────────────────────────── notas da reunião */
 
@@ -767,8 +887,31 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 
 .notas__acoes { display: flex; gap: var(--espaco-2); }
 
+/* Na reunião há largura: os momentos vão para uma coluna ao lado do campo, e
+ * ficam à vista sem rolar. Abaixo de 720 px (media query não lê token) voltam
+ * para baixo. Só na reunião: o Gravador tem o layout próprio dele. */
+@media (min-width: 721px) {
+  .reuniao-aberta .notas:has(> .notas__momentos:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr) calc(var(--espaco-8) * 4);
+    column-gap: var(--espaco-4);
+  }
+  .reuniao-aberta .notas:has(> .notas__momentos:not([hidden])) > * { grid-column: 1; }
+  .reuniao-aberta .notas:has(> .notas__momentos:not([hidden])) > .notas__momentos {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+    align-self: start;
+    margin-top: 0;
+  }
+}
+
 /* Os momentos marcados (UI-4): uma coluna de botões com a marca em mono. */
 .notas__momentos { display: grid; gap: var(--espaco-1); margin-top: var(--espaco-3); }
+/* "Momentos · N", só onde a coluna não toca (o Gravador). */
+.notas__momentos-rotulo {
+  margin: 0; padding: 0 var(--espaco-2) var(--espaco-1);
+  font-size: var(--texto-rotulo); font-weight: 700; letter-spacing: .06em;
+  text-transform: uppercase; color: var(--cor-texto-suave);
+}
 .notas__momento {
   display: block;
   text-align: left;
@@ -902,7 +1045,7 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 .aa-pagina:has(> .reuniao-aberta) {
   box-sizing: border-box;
   width: 100%;
-  padding-top: var(--espaco-5);
+  padding-top: var(--espaco-3);
   padding-bottom: 0;
 }
 
@@ -916,8 +1059,9 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
  * grudar no fundo mesmo numa reunião de dois trechos (ref/aberta.png) — sem
  * altura mínima, a coluna encolhe até o conteúdo e o tocador flutua logo
  * abaixo do último trecho, longe do pé. A conta desconta a barra do topo (a
- * mesma --altura-da-barra que .reuniao-aberta__abas usa) e o respiro do topo
- * da .aa-pagina desta tela (--espaco-5 — ver .aa-pagina:has(> .reuniao-aberta)
+ * --altura-da-barra medida, que já inclui as abas da reunião, porque elas
+ * moram dentro dela) e o respiro do topo
+ * da .aa-pagina desta tela (--espaco-3 — ver .aa-pagina:has(> .reuniao-aberta)
  * mais abaixo, que também zera o respiro de baixo pelo mesmo motivo). Numa
  * reunião comprida o painel da aba cresce além disso, a coluna passa da
  * altura mínima, e quem rola é o .conteudo — o tocador continua grudado por
@@ -926,32 +1070,25 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
   display: flex;
   flex-direction: column;
   gap: var(--espaco-4);
-  --altura-das-abas: 2.5rem;
-  min-height: calc(100vh - var(--altura-da-barra) - var(--espaco-5));
+  min-height: calc(100vh - var(--altura-da-barra) - var(--espaco-3));
 }
 
 /* O painel da aba aberta cresce para ocupar o que sobra da coluna — é o que
- * empurra o tocador até o fim mesmo quando o conteúdo é curto. As abas têm
- * altura fixa (--altura-das-abas) e por isso não crescem; o tocador também não
- * cresce, só gruda embaixo. */
+ * empurra o tocador até o fim mesmo quando o conteúdo é curto. As abas ficam
+ * na barra do topo; o tocador não cresce, só gruda embaixo. */
 .reuniao-aberta__painel { flex: 1 1 auto; }
 
-/* As abas grudam abaixo da barra do topo, como as de Ajustes: no minuto 50 de
- * uma reunião de duas horas, anotar ou conferir a ata não pode custar rolar até
- * o topo. A altura é fixa porque a barra da revisão gruda logo abaixo delas —
- * são dois sticky irmãos, e sem a conta um cobre o outro (ver .controles). */
+/* As abas moram na barra do topo (reuniao.js › abasDaBarra), numa linha sob o
+ * título: no minuto 50 de uma reunião de duas horas, anotar ou conferir a ata
+ * não custa rolar até o topo, e a janela de 945×610 ganha ~40 px que eram de
+ * uma segunda faixa pegajosa. Sem o respiro de baixo da barra, o fio da aba
+ * escolhida (margin-bottom: -1px) assenta sobre o filete da própria barra. */
 .reuniao-aberta__abas {
   display: flex;
   gap: var(--espaco-5);
-  border-bottom: 1px solid var(--cor-borda);
-  position: sticky;
-  top: var(--altura-da-barra);
-  z-index: calc(var(--z-suspenso) - 1);
-  box-sizing: border-box;
-  height: var(--altura-das-abas);
-  background: var(--cor-fundo);
 }
-.reuniao-aberta .controles { top: calc(var(--altura-da-barra) + var(--altura-das-abas)); }
+.barra:has(.barra__abas:not(:empty)) { padding-bottom: 0; }
+.reuniao-aberta .controles { top: var(--altura-da-barra); }
 
 .reuniao-aberta__aba {
   display: inline-flex;
@@ -1020,7 +1157,7 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
   border-radius: var(--raio-m, 8px);
   overflow: hidden;
   aspect-ratio: 16 / 9;
-  max-height: calc(100vh - var(--altura-da-barra) - var(--altura-das-abas) - 9rem);
+  max-height: calc(100vh - var(--altura-da-barra) - 9rem);
   margin-inline: auto;
   width: 100%;
   --legenda: 1.15rem;
@@ -1086,6 +1223,7 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 @media (max-width: 720px) {
   .tocador__dica { display: none; }
 }
+.reuniao-aberta:not([data-aba="transcricao"]) .tocador__dica { display: none; }
 
 /* Busca, estado e botões ficam colados no topo junto com os filtros: são as
  * ferramentas de revisar, e revisar é justamente percorrer o texto. Ter de
@@ -1109,18 +1247,6 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
  * para a linha de baixo. */
 .ferramentas > .aa-entrada { flex: 1 1 12rem; min-width: 0; }
 
-/* As duas que destroem trabalho, empurradas para a direita e atrás de um
- * fio. Continuam a um clique — as duas já perguntam antes —, mas param de
- * dividir vizinhança com o que se clica todo dia. */
-.ferramentas__perigo {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: var(--espaco-2);
-  padding-left: var(--espaco-3);
-  border-left: 1px solid var(--cor-borda);
-}
-
 .filtros { display: flex; gap: var(--espaco-2); flex-wrap: wrap; padding-bottom: var(--espaco-2); }
 
 /* O bloco inteiro gruda abaixo da barra do topo, e não cada peça por si: com
@@ -1133,6 +1259,12 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
   border-bottom: 1px solid var(--cor-borda);
   margin-bottom: var(--espaco-3);
 }
+
+/* Busca e etiquetas de falante na mesma fileira quando cabem: a busca fica com
+ * ao menos um terço dela (33%), e falantes demais descem em vez de espremê-la. */
+.controles { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--espaco-3); }
+.controles > .ferramentas { flex: 1 1 33%; min-width: 0; padding: var(--espaco-1) 0; }
+.controles > .filtros { flex: 0 1 auto; padding-bottom: var(--espaco-1); padding-top: var(--espaco-1); }
 
 /* O filtro é uma etiqueta clicável: ocupa menos que caixa de seleção e deixa
  * ver de relance quem está ligado. */
@@ -1638,6 +1770,32 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 .aba:focus-visible { outline: var(--anel-foco); outline-offset: -2px; }
 .aba[aria-selected="true"] { background: var(--cor-acao-suave); color: var(--cor-acao); }
 
+/* Abaixo de 1100 px a coluna de seções sobe para uma fileira sob o título (spec
+ * §5.7): são ~230 px de volta ao conteúdo, que é o que deixa a lista e o
+ * detalhe de Clientes lado a lado a 945. É a MESMA navegação, mudada por CSS —
+ * uma segunda no DOM dobraria o que a leitura de tela anuncia. A fileira rola
+ * na horizontal em vez de quebrar, e a versão fecha a fileira. */
+@media (max-width: 1099px) {
+  .ajustes { grid-template-columns: minmax(0, 1fr); gap: var(--espaco-4); }
+  /* Com a fileira de abas no topo, o respiro de página de trabalho sobrava:
+   * eram ~35 px de nada entre a barra do app e as abas. */
+  .aa-pagina:has(> .ajustes) { padding-top: var(--espaco-2); }
+  .abas {
+    display: flex;
+    align-items: center;
+    gap: var(--espaco-1);
+    max-height: none;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-block: var(--espaco-2);
+    background: var(--cor-fundo);
+    border-bottom: 1px solid var(--cor-borda);
+    z-index: var(--z-suspenso);
+  }
+  .aba { flex: none; white-space: nowrap; }
+  .abas__versao { flex: none; margin: 0 0 0 auto; white-space: nowrap; }
+}
+
 /* Coluna flexível, e não grade: o "salvo" (.ajustes__estado) tem altura zero e
  * margem negativa do tamanho do vão, para não ocupar lugar. Na grade a linha
  * não encolhe abaixo de zero, o vão sobrava, e o primeiro cartão de toda seção
@@ -1696,10 +1854,7 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 .ajuste--sub .ajuste__titulo::before { content: "↳"; color: var(--cor-texto-suave); font-weight: 400; }
 .ajuste__linha { color: var(--cor-texto-suave); font-size: var(--texto-pequeno); }
 .ajuste__linha--perigo { color: var(--cor-erro); }
-/* A seta é a do design system; a do navegador (o appearance:auto global de
- * select.aa-entrada) vinha junto, como em Clientes. */
 .ajuste > select.aa-entrada { flex: 0 1 20rem; min-width: 0; }
-.ajustes select.aa-entrada { appearance: none; }
 .bloco__titulo > .dica { margin-left: var(--espaco-2); vertical-align: 0.15em; }
 .ajuste > .acoes { margin: 0; }
 
@@ -1902,8 +2057,6 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
   align-items: end;
 }
 
-.projeto { border-top: 1px solid var(--cor-borda); }
-
 /* O topo é um botão que ocupa a linha toda, e as ações ficam ao lado dele —
  * fora, porque botão dentro de botão é HTML inválido. */
 .projeto__linha { display: grid; grid-template-columns: 1fr auto; align-items: center; }
@@ -1967,7 +2120,9 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
   max-width: 90rem;
   padding-top: var(--espaco-5);
 }
-.gravador-tela { display: grid; gap: var(--espaco-4); }
+/* O container é a tela, e não a seção gravando: a seção também muda de altura
+ * pela largura que tem, e um container não consulta a si mesmo. */
+.gravador-tela { display: grid; gap: var(--espaco-4); container-type: inline-size; }
 .grav-antes { display: grid; gap: var(--espaco-4); }
 /* **Gravando, a seção tem a altura da janela, e a grade fica com o que sobra.**
  * A grade tinha altura própria, calculada contando a faixa e nada mais: o aviso
@@ -1976,10 +2131,11 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
  * O container é o que deixa a faixa saber a própria largura, e não a da janela
  * (o trilho e o padding da página comem uns 140 px que a media query não vê). */
 .grav-gravando {
-  display: flex; flex-direction: column; gap: var(--espaco-4);
+  display: flex; flex-direction: column; gap: var(--espaco-3);
   height: calc(100vh - var(--altura-da-barra, 64px) - var(--espaco-5) - var(--espaco-4));
-  min-height: 34rem;
-  container-type: inline-size;
+  /* O piso cede à janela de 610 px: com 34rem a seção passava da dobra e o
+   * rodapé das notas (Inserir imagem, salvo) ficava fora da tela. */
+  min-height: calc(var(--espaco-8) * 7);
 }
 .grav-antes[hidden], .grav-gravando[hidden] { display: none; }
 
@@ -2087,18 +2243,16 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 
 /* ---- a faixa gravando
  *
- * **Duas linhas: o que é a gravação e o que fazer em cima, os medidores
- * embaixo, de ponta a ponta.** Numa linha só eram cinco colunas, e as quatro
- * fixas comiam a do título: numa janela de 1100 px sobravam uns 120 px para
- * ele, e a pílula do cliente quebrava em duas linhas por cima do medidor. */
+ * **Uma linha de controle** (1B, revisão de 08/12/2026): relógio, título com o
+ * vínculo, os dois medidores compactos e os quatro botões. Os medidores eram
+ * uma linha própria de ponta a ponta, e cada linha aqui é uma linha a menos de
+ * notas — que agora têm a tela. Abaixo de 62rem de faixa, só os botões descem. */
 .grav-faixa {
-  grid-template-columns: auto auto minmax(0, 1fr) auto;
-  grid-template-areas:
-    "ponto tempo info acoes"
-    "medidores medidores medidores medidores";
+  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+  grid-template-areas: "ponto tempo info medidores acoes";
   align-items: center;
   gap: var(--espaco-3) var(--espaco-4);
-  padding: var(--espaco-4) var(--espaco-5);
+  padding: var(--espaco-3) var(--espaco-4);
 }
 .grav-faixa > .gravador__ponto { grid-area: ponto; }
 .grav-faixa > .grav-faixa__tempo { grid-area: tempo; }
@@ -2114,30 +2268,30 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
   font-variant-numeric: tabular-nums;
   color: var(--cor-texto-forte);
 }
-.grav-faixa__info { display: grid; gap: var(--espaco-2); min-width: 0; }
+.grav-faixa__info { display: grid; gap: var(--espaco-1); min-width: 0; }
 .grav-faixa__titulo {
   margin: 0; font-weight: 600; color: var(--cor-texto-forte);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.grav-faixa__linha { display: flex; align-items: center; gap: var(--espaco-3); flex-wrap: wrap; }
-.grav-faixa__convidados { font-size: var(--texto-pequeno); color: var(--cor-texto-suave); }
-/* O rótulo ao lado da barra, e não em cima: a linha dos medidores fica com a
- * altura de uma linha de texto. */
-.grav-faixa__medidores {
-  display: grid; grid-template-columns: 1fr 1fr; gap: var(--espaco-6);
-  padding-top: var(--espaco-3);
-  border-top: 1px solid var(--cor-borda);
-}
-.grav-faixa__medidores .faixa { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--espaco-3); }
+.grav-faixa__linha { display: flex; align-items: center; gap: var(--espaco-3); min-width: 0; }
+/* Os dois medidores lado a lado, barras curtas com o rótulo ao lado: a linha
+ * fica com a altura do relógio. O dispositivo está no title de cada um. */
+.grav-faixa__medidores { display: flex; align-items: center; gap: var(--espaco-4); }
+.grav-faixa__medidores .faixa { display: flex; align-items: center; gap: var(--espaco-2); }
 .grav-faixa__medidores .faixa__nome { font-weight: 400; font-size: var(--texto-rotulo); color: var(--cor-texto-suave); white-space: nowrap; }
-.grav-faixa__medidores .medidor { height: 6px; }
+.grav-faixa__medidores .medidor { width: var(--espaco-7); height: var(--espaco-1); }
 .medidor[data-morto="true"] { background: var(--cor-erro-bg); outline: 1px solid var(--cor-erro); }
 .faixa[data-mudo="true"] .medidor > div { background: var(--cor-texto-suave); }
 .grav-faixa__acoes { display: flex; gap: var(--espaco-2); }
 .grav-faixa__acoes > .aa-btn { white-space: nowrap; }
 /* A pílula do cliente não quebra: encolhe com reticências. Quebrada, ela
  * crescia para baixo e cobria o medidor. */
-.grav-faixa .grav-vinculo { max-width: 100%; white-space: nowrap; }
+.grav-faixa .grav-vinculo { min-width: 0; max-width: 100%; white-space: nowrap; }
+/* Numa faixa estreita a linha do vínculo encolhe por dentro, com reticências,
+ * em vez de vazar por cima dos medidores. Sem overflow na linha: ele cortaria
+ * o popover do vínculo, que abre logo abaixo dela. */
+.grav-faixa__linha > * { min-width: 0; flex: 0 1 auto; }
+.grav-faixa__linha > .popover__ancora { max-width: 100%; }
 .grav-faixa .grav-vinculo__texto { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .grav-parar { color: var(--cor-erro); border-color: var(--cor-erro); }
 .grav-parar::before {
@@ -2153,28 +2307,70 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 .grav-avisos .aa-alerta { display: flex; align-items: center; gap: var(--espaco-3); }
 .grav-desmutar { margin-left: auto; }
 
-/* ---- a legenda e as abas (D-B) */
+/* ---- a faixa da legenda: as três últimas falas
+ *
+ * Altura fixa de três linhas de texto, com reticências: a fala que cresce não
+ * pode empurrar as notas para baixo a cada pedaço que firma. */
+.grav-legenda {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--espaco-4);
+  padding: var(--espaco-1) var(--espaco-4);
+  border-radius: var(--raio-medio);
+  flex: 0 0 auto;
+}
+.grav-legenda[hidden] { display: none; }
+.grav-legenda__rotulo { display: flex; align-items: center; gap: var(--espaco-2); }
+.grav-legenda__falas {
+  display: grid; align-content: center;
+  min-height: calc(3 * 1.4 * var(--texto-pequeno));
+  font-size: var(--texto-pequeno); line-height: 1.4;
+}
+.grav-legenda__fala { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grav-legenda__fala[hidden] { display: none; }
+.grav-legenda__quem { font-weight: 600; color: var(--cor-texto-suave); }
+.grav-legenda__fala[data-dono="true"] .grav-legenda__quem { color: var(--cor-acao); }
+.grav-legenda__vazia { color: var(--cor-texto-suave); }
+.grav-legenda__ver { white-space: nowrap; }
+
+/* Sem legenda: uma linha discreta no lugar da faixa. */
+.grav-sem-legenda {
+  display: flex; align-items: center; gap: 0 var(--espaco-1);
+  margin: 0; flex: 0 0 auto;
+  font-size: var(--texto-pequeno); color: var(--cor-texto-suave);
+}
+.grav-sem-legenda[hidden] { display: none; }
+/* Uma linha só: o motivo longo corta com reticência, e o link fica inteiro. */
+.grav-sem-legenda__texto { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.grav-sem-legenda > .aa-btn { flex: none; }
+
+/* ---- as notas, e a legenda inteira ao lado quando aberta
+ *
+ * As notas têm a largura toda; "Ver a legenda ›" abre o painel numa segunda
+ * coluna. A ordem do DOM é notas e depois painel, e é ela que vale quando a
+ * grade empilha. */
 .grav-grade {
   display: grid;
-  grid-template-columns: minmax(0, 1.9fr) minmax(18rem, 1fr);
-  gap: var(--espaco-4);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--espaco-3);
   align-items: stretch;
   flex: 1 1 0;
   min-height: 18rem;
 }
+/* Sem mínimo na coluna da legenda: abaixo de 50rem a grade empilha, e acima
+ * dele os três quartos já dão uns 340 px. */
+.grav-grade[data-aberta="true"] { grid-template-columns: minmax(0, 1fr) minmax(0, 0.75fr); }
 .grav-gravando > .grav-faixa { flex: 0 0 auto; }
 .grav-grade > * { min-height: 0; }
-.grav-grade > .aovivo { display: flex; flex-direction: column; gap: 0; padding: var(--espaco-4) var(--espaco-5); }
-.grav-grade > .aovivo > .aovivo__topo { padding-bottom: var(--espaco-3); margin-bottom: 0; border-bottom: 1px solid var(--cor-borda); }
+.grav-grade > .aovivo { display: flex; flex-direction: column; gap: 0; padding: var(--espaco-3) var(--espaco-4); }
+.grav-grade > .aovivo > .aovivo__topo { padding-bottom: var(--espaco-2); margin-bottom: 0; border-bottom: 1px solid var(--cor-borda); }
+.grav-grade > .aovivo > .aovivo__topo > .bloco__titulo { margin-right: auto; }
 .grav-grade > [hidden] { display: none; }
-/* Sem legenda: as notas ficam largas, à esquerda, e o cartão explica ao lado. */
-.grav-grade[data-legenda="false"] > .grav-abas { grid-column: 1; grid-row: 1; }
-.grav-grade[data-legenda="false"] > .grav-sem-legenda { grid-column: 2; grid-row: 1; align-self: start; }
 
-.grav-abas { display: flex; flex-direction: column; gap: 0; padding: var(--espaco-3) var(--espaco-4) var(--espaco-4); }
-.grav-abas__lista { display: flex; gap: var(--espaco-2); padding-bottom: var(--espaco-3); border-bottom: 1px solid var(--cor-borda); }
+.grav-abas { display: flex; flex-direction: column; gap: 0; padding: var(--espaco-2) var(--espaco-3); }
+.grav-abas__lista { display: flex; gap: var(--espaco-2); padding-bottom: var(--espaco-1); border-bottom: 1px solid var(--cor-borda); }
 .grav-abas__aba {
-  padding: var(--espaco-2) var(--espaco-3);
+  padding: var(--espaco-1) var(--espaco-3);
   border: 0; border-radius: var(--raio-medio);
   background: transparent;
   color: var(--cor-texto-suave);
@@ -2184,7 +2380,7 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 .grav-abas__aba[hidden] { display: none; }
 .grav-abas__aba[aria-selected="true"] { background: var(--cor-superficie-2); color: var(--cor-texto-forte); }
 .grav-abas__aba:focus-visible { outline: none; box-shadow: var(--anel-foco); }
-.grav-abas__painel { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; padding-top: var(--espaco-3); }
+.grav-abas__painel { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; padding-top: var(--espaco-2); }
 .grav-abas__painel[hidden] { display: none; }
 /* Dentro da aba o bloco de notas perde a moldura e o título: a aba já diz. */
 .grav-abas .notas, .grav-abas .perguntar { border: 0; padding: 0; background: none; flex: 1 1 auto; min-height: 0; }
@@ -2192,11 +2388,35 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
  * fora o campo caía na primeira (auto) e a do meio (1fr) sobrava vazia. */
 .grav-abas .notas { grid-template-rows: minmax(0, 1fr); }
 .grav-abas .notas__texto { height: 100%; resize: none; }
+/* Os momentos ao lado do campo, como na reunião aberta (onda 1), e só quando
+ * há algum: antes do primeiro, o campo fica com a largura toda. */
+.grav-abas .notas:has(> .notas__momentos:not([hidden])) {
+  grid-template-columns: minmax(0, 1fr) calc(var(--espaco-8) * 3);
+  column-gap: var(--espaco-3);
+}
+.grav-abas .notas > .notas__momentos {
+  grid-column: 2; grid-row: 1;
+  align-content: start;
+  margin-top: 0;
+  min-height: 0; overflow-y: auto;
+  padding-left: var(--espaco-3);
+  border-left: 1px solid var(--cor-borda);
+}
+/* Com a legenda aberta ao lado, a coluna de momentos desce para baixo do
+ * campo: três colunas lado a lado deixavam o campo mais estreito que a lista. */
+.grav-grade[data-aberta="true"] .notas:has(> .notas__momentos:not([hidden])) {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+.grav-grade[data-aberta="true"] .notas > .notas__momentos {
+  grid-column: 1; grid-row: 2;
+  max-height: calc(var(--espaco-8) * 2);
+  padding: var(--espaco-2) 0 0; border-left: 0; border-top: 1px solid var(--cor-borda);
+}
 /* O Marcar momento das notas mora na faixa enquanto grava. */
 .grav-abas .notas__acoes { display: none; }
-.grav-abas .perguntar > .bloco__titulo { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .grav-abas__dica {
-  display: flex; justify-content: space-between; gap: var(--espaco-3);
+  display: flex; justify-content: space-between; align-items: center; gap: var(--espaco-3);
   margin: var(--espaco-2) 0 0; font-size: var(--texto-rotulo); color: var(--cor-texto-suave);
 }
 .grav-abas .notas__topo { display: none; }
@@ -2211,36 +2431,59 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 /* O rows=14 é a altura que o campo quer, não a que ele tem: sem um mínimo
  * explícito, a grade não o deixa encolher e o rodapé sai da janela. */
 .grav-abas .notas__texto { min-height: 5rem; }
-.grav-abas__dica { align-items: center; }
 .grav-abas__inserir { flex: 0 0 auto; }
-
-.grav-sem-legenda[hidden] { display: none; }
 
 .grav-resto { display: grid; gap: var(--espaco-4); }
 
 .grav-selo { white-space: nowrap; }
 
-/* Janela estreita: nada lado a lado, e a grade perde a altura fixa. A tela do
- * app que está gravando nunca pode ficar apertada. */
 /* Os quatro botões pedem uns 560 px; abaixo de 62rem de faixa o título ficaria
- * com menos de 200, e eles descem para uma linha própria. */
+ * com menos de 200, e eles descem para uma linha própria. Os medidores ficam
+ * na linha do relógio. */
 @container (max-width: 62rem) {
-  .grav-faixa {
-    grid-template-columns: auto auto minmax(0, 1fr);
-    grid-template-areas:
-      "ponto tempo info"
-      "acoes acoes acoes"
-      "medidores medidores medidores";
+  /* Abaixo de 62rem a faixa continua numa linha (cada linha dela é uma linha a
+   * menos de notas), e é ela que encolhe: o Capturar tela fica só com o
+   * ícone, o Marcar momento só com "Marcar", o relógio desce um degrau e os medidores ficam um sobre o
+   * outro. O título e o vínculo ficam com a largura: é o vínculo que se
+   * confere durante a gravação. */
+  .grav-faixa { gap: var(--espaco-2); padding: var(--espaco-2) var(--espaco-3); }
+  .grav-faixa__tempo { font-size: var(--texto-titulo-m); }
+  /* Mesma altura dos botões normais, um degrau a menos de lado. */
+  .grav-faixa__acoes > .aa-btn { padding-inline: var(--espaco-3); }
+  .grav-faixa__medidores .medidor { width: var(--espaco-6); }
+  /* A receita de .so-leitor, só nesta largura: acima dela o rótulo aparece, e
+   * uma classe aplicada pelo CSS não se liga e desliga por container query. */
+  .grav-rotulo-largo {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip: rect(0 0 0 0); white-space: nowrap;
   }
-  .grav-faixa__acoes { flex-wrap: wrap; }
+  .grav-faixa__medidores { flex-direction: column; align-items: stretch; gap: var(--espaco-1); }
+  .grav-faixa__medidores .faixa { justify-content: space-between; }
 }
-@media (max-width: 960px) {
-  .grav-heroi, .grav-antes__baixo, .grav-grade { grid-template-columns: minmax(0, 1fr); }
+/* **Nada empilha por cima das notas.** Abaixo de 50rem de seção (uns 930 px
+ * de janela; o trilho e a página comem o resto), lado a lado não cabe: os
+ * momentos descem para baixo do campo, e a legenda aberta para baixo das
+ * notas — o campo é sempre o primeiro bloco depois das faixas. É container, e
+ * não media query, pelo mesmo motivo da faixa: a 945 px de janela as duas
+ * colunas ainda cabem. */
+@container (max-width: 50rem) {
   .grav-gravando { height: auto; }
   .grav-grade { flex: 0 0 auto; }
-  .grav-grade > .aovivo { height: 60vh; }
+  .grav-grade, .grav-grade[data-aberta="true"] { grid-template-columns: minmax(0, 1fr); }
   .grav-grade > .grav-abas { min-height: 24rem; }
-  .grav-grade[data-legenda="false"] > .grav-sem-legenda { grid-column: 1; grid-row: auto; }
+  .grav-grade > .aovivo { height: 60vh; }
+  .grav-abas .notas:has(> .notas__momentos:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .grav-abas .notas > .notas__momentos {
+    grid-column: 1; grid-row: 2;
+    max-height: calc(var(--espaco-8) * 2);
+    padding: var(--espaco-2) 0 0; border-left: 0; border-top: 1px solid var(--cor-borda);
+  }
+}
+@media (max-width: 960px) {
+  .grav-heroi, .grav-antes__baixo { grid-template-columns: minmax(0, 1fr); }
   .reuniao.grav-agenda__linha { grid-template-columns: minmax(0, 1fr) auto; }
   .grav-agenda__linha .reuniao__hora { grid-column: 1 / -1; }
 }
@@ -2462,6 +2705,170 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
   .ata__topo { grid-template-columns: 1fr; align-items: stretch; }
 }
 
+/* ───── A conferência da ata de formalização (conferencia.js) ─────
+ * Item por item, com a fala de onde saiu. Só tokens do tema: a tela tem que
+ * ficar certa no claro e no escuro sem uma cor escrita à mão. */
+.conferencia { display: grid; gap: var(--espaco-3); max-width: 68ch; }
+.conferencia__topo { display: grid; gap: var(--espaco-3); }
+.conferencia__cabeca { display: flex; align-items: center; gap: var(--espaco-2); flex-wrap: wrap; }
+.conferencia__estado { margin: 0 auto 0 0; font-size: var(--texto-pequeno); color: var(--cor-texto-suave); }
+.conferencia__email { margin-top: var(--espaco-2); padding: var(--espaco-2) var(--espaco-3); border-radius: var(--raio-medio); background: var(--cor-superficie-2); font-size: var(--texto-pequeno); }
+.conferencia__email p { margin: 0 0 var(--espaco-1); }
+.conferencia__email-fora { user-select: all; word-break: break-all; color: var(--cor-texto-suave); }
+.conferencia__bloqueios { margin: var(--espaco-2) 0 0; padding-left: var(--espaco-4); }
+
+.conferencia__proposta {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--espaco-2) var(--espaco-3);
+  padding: var(--espaco-3) var(--espaco-4); margin-bottom: var(--espaco-3);
+  border: 1px solid var(--cor-borda); border-radius: var(--raio-medio); background: var(--cor-info-bg);
+}
+.conferencia__proposta p { margin: 0 auto 0 0; flex: 1; min-width: 16rem; }
+
+.conferencia__grupo-cabeca { display: flex; align-items: baseline; gap: var(--espaco-2); margin-top: var(--espaco-3); }
+.conferencia__grupo-cabeca h3 {
+  margin: 0; font-size: var(--texto-pequeno); letter-spacing: .06em; text-transform: uppercase;
+  color: var(--cor-texto-suave); font-weight: 700;
+}
+.conferencia__grupo-cabeca span { font-size: var(--texto-pequeno); color: var(--cor-texto-suave); margin: 0; }
+
+.conferencia__item {
+  display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: var(--espaco-1) var(--espaco-3);
+  padding: var(--espaco-3) var(--espaco-4);
+  border: 1px solid var(--cor-borda); border-radius: var(--raio-medio); background: var(--cor-superficie);
+}
+.conferencia__etiqueta { margin: 0; font-size: var(--texto-rotulo); color: var(--cor-texto-suave); }
+.conferencia__motivo { margin: 0; font-size: var(--texto-pequeno); color: var(--cor-texto-suave); font-style: italic; }
+.conferencia__aviso {
+  justify-self: start; margin: 0; padding: 4px var(--espaco-3); border-radius: var(--raio-pequeno);
+  font-size: var(--texto-pequeno); color: var(--cor-atencao); background: var(--cor-atencao-bg);
+}
+.conferencia__fala {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--espaco-2); align-items: start;
+  padding: 2px 0 2px var(--espaco-3); border-left: 3px solid var(--cor-borda-forte);
+  font-size: var(--texto-pequeno); color: var(--cor-texto-suave);
+}
+.conferencia__dito { overflow-wrap: anywhere; }
+.conferencia__dito q { color: var(--cor-texto); }
+.conferencia__quem { font-weight: 600; color: var(--cor-texto); font-variant-numeric: tabular-nums; }
+.conferencia__ver-tudo {
+  font: inherit; font-size: var(--texto-rotulo); color: var(--cor-acao); background: none; border: 0;
+  padding: 0; cursor: pointer; text-decoration: underline;
+}
+.conferencia__ouvir {
+  font: inherit; font-size: var(--texto-rotulo); font-weight: 600; white-space: nowrap; cursor: pointer;
+  color: var(--cor-acao); background: var(--cor-superficie);
+  border: 1px solid var(--cor-borda-forte); border-radius: var(--raio-pilula); padding: 2px var(--espaco-3);
+}
+.conferencia__ouvir:hover { background: var(--cor-acao-suave); }
+.conferencia__ouvir:focus-visible, .conferencia__ver-tudo:focus-visible { outline: none; box-shadow: var(--anel-foco); }
+.conferencia__acoes { display: flex; flex-wrap: wrap; gap: var(--espaco-1); }
+
+.conferencia__editor { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--espaco-2); }
+.conferencia__extra .conferencia__editor { display: grid; margin-top: var(--espaco-2); }
+.conferencia__editor label { display: grid; gap: 2px; font-size: var(--texto-rotulo); color: var(--cor-texto-suave); }
+.conferencia__editor label[hidden] { display: none; }
+.conferencia__editor input, .conferencia__editor select, .conferencia__editor textarea {
+  font: inherit; font-size: var(--texto-pequeno); color: var(--cor-texto); width: 100%; box-sizing: border-box;
+  background: var(--cor-superficie); border: 1px solid var(--cor-borda-controle);
+  border-radius: var(--raio-pequeno); padding: 6px var(--espaco-2);
+}
+.conferencia__editor textarea { resize: vertical; min-height: 3.2em; }
+.conferencia__editor .aa-btn { justify-self: start; }
+.conferencia__largo { grid-column: 1 / -1; }
+
+.conferencia__mais {
+  font: inherit; font-size: var(--texto-pequeno); font-weight: 600; color: var(--cor-acao); cursor: pointer;
+  width: 100%; padding: var(--espaco-2); background: transparent;
+  border: 1px dashed var(--cor-borda-forte); border-radius: var(--raio-medio);
+}
+.conferencia__mais:hover { background: var(--cor-acao-suave); }
+.conferencia__mais:focus-visible { outline: none; box-shadow: var(--anel-foco); }
+.conferencia__extra summary { cursor: pointer; font-size: var(--texto-pequeno); color: var(--cor-texto-suave); }
+.conferencia__observacoes { margin: var(--espaco-2) 0 0; padding-left: var(--espaco-4); font-size: var(--texto-pequeno); }
+
+@media (max-width: 620px) {
+  .conferencia__editor { grid-template-columns: 1fr; }
+}
+
+/* ───── A conferência um item por vez (3B): o cartão e o mapa ao lado ─────
+ * Enquanto ela dura, a aba é só ela: o tipo de ata, o Refazer e a proposta do
+ * Claude somem, e a coluna de leitura (68ch) dá lugar à largura toda. O
+ * andamento de uma geração (.ata__painel) fica: é onde estão o "Escrevendo…",
+ * o Parar e o erro, e a ata nova vai trocar a que se está conferindo. */
+.ata__corpo:has(.conferencia-seq) { max-width: none; }
+.ata:has(.conferencia-seq) > .ata__topo,
+.ata:has(.conferencia-seq) > .ata__painel:empty,
+.ata__corpo:has(.conferencia-seq) > .conferencia__proposta { display: none; }
+
+.conferencia-seq {
+  display: grid; grid-template-columns: minmax(0, 1fr) 28%; gap: var(--espaco-3); align-items: start;
+}
+.conferencia-seq__palco { display: grid; gap: var(--espaco-3); min-width: 0; }
+.conferencia-seq__cartao {
+  display: grid; gap: var(--espaco-3); padding: var(--espaco-4) var(--espaco-5);
+  border: 1px solid var(--cor-borda); border-radius: var(--raio-grande); background: var(--cor-superficie);
+}
+.conferencia-seq__cartao--retirado { border-style: dashed; background: transparent; }
+.conferencia-seq__tipo { display: flex; align-items: center; gap: var(--espaco-2); }
+.conferencia-seq__tipo-nome {
+  font-size: var(--texto-rotulo); font-weight: 700; text-transform: uppercase; color: var(--cor-texto-suave);
+}
+.conferencia-seq__atencao {
+  padding: 0 var(--espaco-2); border-radius: var(--raio-pilula);
+  font-size: var(--texto-rotulo); font-weight: 600; background: var(--cor-atencao-bg); color: var(--cor-atencao);
+}
+.conferencia-seq__texto {
+  margin: 0; font-family: var(--fonte-display); font-size: var(--texto-titulo-m); font-weight: 600;
+  color: var(--cor-texto-forte); overflow-wrap: anywhere;
+}
+.conferencia-seq__cartao--retirado .conferencia-seq__texto { text-decoration: line-through; color: var(--cor-texto-suave); }
+.conferencia-seq__abertura { margin: 0; color: var(--cor-texto-forte); overflow-wrap: anywhere; white-space: pre-line; }
+.conferencia-seq__dados { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--espaco-2); margin: 0; }
+.conferencia-seq__dados dt { font-size: var(--texto-rotulo); color: var(--cor-texto-suave); }
+.conferencia-seq__dados dd { margin: 0; color: var(--cor-texto); overflow-wrap: anywhere; }
+.conferencia-seq__acoes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--espaco-2); }
+.conferencia-seq__nav { display: flex; gap: var(--espaco-1); margin-left: auto; }
+.conferencia-seq kbd {
+  margin-left: var(--espaco-1); padding: 0 var(--espaco-1); font-family: var(--fonte-mono); font-size: var(--texto-rotulo);
+  border: 1px solid currentColor; border-radius: calc(var(--raio-pequeno) / 2);
+}
+
+.conferencia-seq__mapa {
+  /* minmax(0, …): sem isto a coluna cresce até o texto inteiro, e a reticência não corta. */
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--espaco-1); padding: var(--espaco-3) var(--espaco-2);
+  border: 1px solid var(--cor-borda); border-radius: var(--raio-grande); background: var(--cor-superficie);
+}
+.conferencia-seq__grupo {
+  justify-content: space-between; margin: var(--espaco-2) 0 0; padding: var(--espaco-2) var(--espaco-2) 0;
+  border-top: 1px solid var(--cor-borda);
+}
+.conferencia-seq__passo {
+  display: flex; align-items: center; gap: var(--espaco-2); width: 100%; box-sizing: border-box;
+  padding: var(--espaco-1) var(--espaco-2); font: inherit; font-size: var(--texto-pequeno); color: var(--cor-texto); text-align: left; cursor: pointer;
+  background: transparent; border: 0; border-radius: var(--raio-pequeno);
+}
+.conferencia-seq__passo > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conferencia-seq__passo:hover { background: var(--cor-linha-hover); }
+.conferencia-seq__passo:focus-visible { outline: none; box-shadow: var(--anel-foco); }
+.conferencia-seq__passo[aria-current="step"] { background: var(--cor-acao-suave); color: var(--cor-texto-forte); font-weight: 600; }
+.conferencia-seq__passo--fora > span:last-child { text-decoration: line-through; color: var(--cor-texto-suave); }
+.conferencia-seq__marca {
+  flex: none; display: grid; place-items: center; width: var(--espaco-4); height: var(--espaco-4);
+  border: 1px solid var(--cor-borda-controle); border-radius: 50%;
+  font-size: var(--texto-rotulo); color: var(--cor-texto-invertido);
+}
+.conferencia-seq__passo--visto .conferencia-seq__marca { background: var(--cor-sucesso); border-color: var(--cor-sucesso); }
+.conferencia-seq__passo--atencao .conferencia-seq__marca { background: var(--cor-atencao-bg); border-color: var(--cor-atencao); }
+.conferencia-seq__pe { display: grid; gap: var(--espaco-1); margin-top: var(--espaco-2); padding-top: var(--espaco-2); border-top: 1px solid var(--cor-borda); }
+.conferencia-seq__pe .conferencia__mais { box-sizing: border-box; }
+.conferencia-seq__concluir { justify-content: center; font-weight: 600; color: var(--cor-acao); }
+
+/* Abaixo de 720 px o mapa desce para baixo do cartão. */
+@media (max-width: 720px) {
+  .conferencia-seq { grid-template-columns: 1fr; }
+  .conferencia-seq__dados { grid-template-columns: 1fr; }
+}
+
 /* A bolinha do Gravador é vermelha: é a cor que o app inteiro usa para "está
  * gravando", do ícone da bandeja ao ponto da tela do Gravador. Usar a cor de
  * ação aqui faria o usuário traduzir duas linguagens para o mesmo fato. */
@@ -2483,7 +2890,7 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 .clientes__cabeca .bloco__texto { margin-top: var(--espaco-1); }
 .clientes > .campo__dica { padding: var(--espaco-5); }
 
-.clientes__corpo { display: grid; grid-template-columns: minmax(12rem, 16rem) 1fr; min-height: 30rem; }
+.clientes__corpo { display: grid; grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr); min-height: 30rem; }
 .clientes__mestre { border-right: 1px solid var(--cor-borda); min-width: 0; }
 .clientes__busca { display: block; width: calc(100% - 2 * var(--espaco-3)); margin: var(--espaco-3); }
 .clientes__nada { padding: var(--espaco-3) var(--espaco-4); }
@@ -2503,8 +2910,7 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 }
 .clientes__cliente:hover { background: var(--cor-superficie-2); }
 .clientes__cliente[aria-current="true"] { background: var(--cor-acao-suave); }
-.clientes__cliente:focus-visible,
-.clientes__projeto-topo:focus-visible { outline: none; box-shadow: inset var(--anel-foco); }
+.clientes__cliente:focus-visible { outline: none; box-shadow: inset var(--anel-foco); }
 
 .clientes__nome { font-weight: 600; font-size: var(--texto-pequeno); overflow-wrap: anywhere; }
 .clientes__sub { color: var(--cor-texto-suave); font-size: var(--texto-rotulo); margin: 0; }
@@ -2525,47 +2931,56 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 .clientes__menu .aa-btn { justify-content: flex-start; }
 .clientes__vazio { padding: var(--espaco-4) var(--espaco-5); }
 
-.clientes__projeto { border-bottom: 1px solid var(--cor-borda); }
-.clientes__projeto-topo {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: var(--espaco-3);
-  width: 100%;
-  padding: var(--espaco-4) var(--espaco-5);
-  border: 0;
-  background: transparent;
-  color: var(--cor-texto);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.clientes__projeto-topo:hover { background: var(--cor-superficie-2); }
-.clientes__projeto--aberto > .clientes__projeto-topo { background: var(--cor-acao-suave); }
-.clientes__projeto-nome { display: grid; gap: var(--espaco-1); min-width: 0; }
-.clientes__tipo {
+/* Uma linha por projeto: o nome e a contagem à esquerda, as ações à direita.
+   Em grade, e não em flex com quebra: a 945 a quebra mandava as ações para
+   baixo e cada projeto gastava o dobro da altura. As ações ficam no topo, e não
+   no meio: quando o nome é longo e a contagem desce, o botão continua na
+   altura do nome, que é o que ele abre. */
+.clientes__projeto {
   display: grid;
-  justify-items: end;
-  gap: var(--espaco-1);
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--espaco-3);
+  /* Respiro vertical de lista, e não de cartão: com a contagem embaixo do nome,
+     o de antes passava de 64 px por projeto a 945. */
+  padding: var(--espaco-2) var(--espaco-5);
+  border-bottom: 1px solid var(--cor-borda);
+}
+.clientes__projeto:hover { background: var(--cor-superficie-2); }
+/* Nome e contagem lado a lado quando cabem; senão a contagem desce, inteira,
+   colada no nome — a entrelinha já separa as duas. */
+.clientes__projeto-nome {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--espaco-3);
+  min-width: 0;
+  /* A primeira linha do texto na altura do rótulo do botão, que tem respiro em cima. */
+  padding-top: var(--espaco-1);
+}
+.clientes__projeto-meta {
+  display: flex;
+  flex-wrap: wrap;
   color: var(--cor-texto-suave);
   font-size: var(--texto-rotulo);
-  text-align: right;
 }
-.clientes__resumo { opacity: .8; }
+/* O separador só entre o que tem texto: o tipo chega depois, com as preferências. */
+.clientes__projeto-meta > :not(:first-child):not(:empty)::before { content: "\00a0·\00a0"; }
+.clientes__projeto-acoes { display: flex; align-items: flex-start; gap: var(--espaco-2); }
+/* O ⋯ na altura do "Abrir o projeto ›": com o respiro de botão grande ele tinha
+   46 px, e era ele que fazia cada linha passar de 64. */
+.clientes__projeto-acoes .menu-acoes__gatilho { padding-block: var(--espaco-1); }
+.clientes__projeto-acoes .popover { left: auto; right: 0; }
 
-.clientes__projeto-corpo {
-  display: grid;
-  gap: var(--espaco-4);
-  padding: var(--espaco-3) var(--espaco-5) var(--espaco-5);
-}
+/* O editor de parâmetros (parametros-do-projeto.js): a mesma pilha que o corpo do projeto
+   já era, para que montá-lo noutra tela não mude o espaçamento. */
+.clientes__parametros { display: grid; gap: var(--espaco-4); }
 .clientes__campos {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
   gap: var(--espaco-3);
 }
 .clientes__campos .aa-entrada { min-width: 0; width: 100%; }
-.clientes__acoes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--espaco-2); }
-.clientes__ver { margin-right: auto; padding-left: 0; text-decoration: underline; }
 .clientes__perigo { color: var(--cor-erro); }
 .clientes__mais {
   display: grid;
@@ -2574,16 +2989,14 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
   border-top: 1px solid var(--cor-borda);
 }
 
-/* Estreito, a lista de clientes vai para cima do detalhe. */
-@media (max-width: 1100px) {
+/* Estreito de verdade, a lista de clientes vai para cima do detalhe. Não é mais
+ * o corte de 1100 px: ali as abas já subiram e a 945 as duas colunas cabem. */
+@media (max-width: 899px) {
   .clientes__corpo { grid-template-columns: 1fr; }
   .clientes__mestre { border-right: 0; border-bottom: 1px solid var(--cor-borda); }
   .clientes__lista { max-height: 14rem; overflow: auto; }
 }
 
-/* Uma seta só nos seletores de Clientes: o DS já desenha a dele, e o
- * appearance:auto global (select.aa-entrada) punha a do navegador junto. */
-.clientes select.aa-entrada { appearance: none; }
 
 /* A marca e a versão no pé do menu de Ajustes. */
 .abas__versao {
@@ -2632,7 +3045,7 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 .vozes { padding: 0; gap: 0; overflow: hidden; }
 .vozes__cabeca { padding: var(--espaco-5); border-bottom: 1px solid var(--cor-borda); }
 .vozes__cabeca .bloco__texto { margin-top: var(--espaco-1); }
-.vozes__corpo { display: grid; grid-template-columns: minmax(14rem, 17rem) 1fr; min-height: 34rem; }
+.vozes__corpo { display: grid; grid-template-columns: minmax(14rem, 17rem) minmax(0, 1fr); min-height: 34rem; }
 .vozes__mestre {
   display: flex;
   flex-direction: column;
@@ -2785,8 +3198,9 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 
 .vozes-obra { margin: 0; }
 
-/* Estreito, a lista de pessoas vai para cima do detalhe. */
-@media (max-width: 1100px) {
+/* Estreito de verdade, a lista de pessoas vai para cima do detalhe; a 945 as
+ * abas do topo já devolveram a largura e as duas colunas cabem. */
+@media (max-width: 899px) {
   .vozes__corpo { grid-template-columns: 1fr; }
   .vozes__mestre { border-right: 0; border-bottom: 1px solid var(--cor-borda); }
   .vozes__pessoas { max-height: 16rem; overflow: auto; }
@@ -2805,7 +3219,6 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
  * sozinho (estilos.css). Fica no fim de propósito: vence as regras de cada
  * componente acima sem mexer nelas. */
 .barra,
-.reuniao-aberta__abas,
 .popover,
 .semana__detalhe .reunioes__painel,
 .tocador,
@@ -2815,7 +3228,7 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
   -webkit-backdrop-filter: var(--camada-filtro);
   backdrop-filter: var(--camada-filtro);
 }
-.barra, .reuniao-aberta__abas { border-bottom-color: var(--cor-borda-camada); }
+.barra { border-bottom-color: var(--cor-borda-camada); }
 .tocador { border-top-color: var(--cor-borda-camada); }
 .popover, .semana__detalhe .reunioes__painel, .modal { border-color: var(--cor-borda-camada); }
 .gaveta { border-left-color: var(--cor-borda-camada); }
@@ -2874,3 +3287,237 @@ textarea.modelos-ata__texto {
   .modelos-ata__corpo { grid-template-columns: 1fr; }
   .modelos-ata__mestre { border-right: 0; border-bottom: 1px solid var(--cor-borda); }
 }
+
+/* ───── Projetos (projetos.js): a lista e a página de cada projeto ─────
+ * O passo 2 do RASTREABILIDADE. Só tokens do tema, como a conferência. */
+/* O .aa-pagina respira 64px em cima e encolhe até o conteúdo (margin auto num
+ * item de grade): a lista dos projetos e a página de cada um são telas de
+ * trabalho, como Reuniões e Ajustes — o topo é o delas e a largura é a do
+ * design system (--largura-maxima), a mesma nas três abas do projeto. */
+.aa-pagina:has(> .projetos),
+.aa-pagina:has(> .projeto) {
+  box-sizing: border-box;
+  width: 100%;
+  padding-top: var(--espaco-5);
+}
+.projetos { display: grid; gap: var(--espaco-3); }
+/* Sem border-radius: com border-collapse o raio é ignorado (o canto sai reto de
+ * qualquer jeito), e a regra só prometia o que a tabela não faz. */
+.projetos__tabela {
+  width: 100%; border-collapse: collapse; font-size: var(--texto-pequeno);
+  background: var(--cor-superficie); border: 1px solid var(--cor-borda);
+}
+.projetos__tabela th {
+  text-align: left; vertical-align: bottom; padding: var(--espaco-2) var(--espaco-3);
+  font-size: var(--texto-rotulo); font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--cor-texto-suave); border-bottom: 1px solid var(--cor-borda);
+}
+.projetos__sub { display: block; text-transform: none; letter-spacing: 0; font-weight: 600; }
+.projetos__grupo td {
+  padding: var(--espaco-3) var(--espaco-3) var(--espaco-1); font-size: var(--texto-rotulo); font-weight: 700;
+  letter-spacing: .08em; text-transform: uppercase; color: var(--cor-texto-suave);
+}
+.projetos__linha { cursor: pointer; }
+.projetos__linha td { padding: var(--espaco-2) var(--espaco-3); border-bottom: 1px solid var(--cor-borda); vertical-align: top; }
+.projetos__linha:hover { background: var(--cor-linha-hover); }
+.projetos__linha:focus-within { box-shadow: inset 0 0 0 1px var(--cor-borda-forte); }
+.projetos__nome { overflow-wrap: anywhere; }
+.projetos__abrir {
+  display: block; padding: 0; border: 0; background: none; cursor: pointer; text-align: left;
+  font: inherit; font-weight: 600; color: var(--cor-texto-forte);
+}
+.projetos__abrir:focus-visible { outline: none; box-shadow: var(--anel-foco); border-radius: var(--raio-pequeno); }
+.projetos__cliente { display: block; font-size: var(--texto-rotulo); color: var(--cor-texto-suave); }
+.projetos__proxima { font-weight: 600; color: var(--cor-texto-forte); }
+.projetos__numero { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.projetos__mudo { color: var(--cor-texto-suave); }
+.projetos__atencao { display: flex; flex-wrap: wrap; gap: var(--espaco-1); }
+.projetos__vazio, .projetos__dica { margin: 0; font-size: var(--texto-pequeno); color: var(--cor-texto-suave); }
+
+.projeto { display: grid; gap: var(--espaco-4); }
+.projeto__perdidas { margin: var(--espaco-2) 0 0; padding-left: var(--espaco-4); }
+/* O "Conferir agora" mora dentro do aviso, abaixo do texto. */
+.projeto__conferir { margin-top: var(--espaco-2); }
+
+/* A aba Parâmetros: o editor de parâmetros (parametros-do-projeto.js) em duas
+ * colunas. Em Ajustes ele continua em coluna só; estas regras são só da página
+ * do projeto. O rótulo inteiro importa mais que a largura do campo: nada de
+ * "Formaliza" no lugar de "Formalização". */
+.projeto__parametros .clientes__campos,
+.projeto__parametros .clientes__mais { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--espaco-3) var(--espaco-4); }
+/* O painel de pendências entra na grade como um seletor qualquer (a caixa dele
+ * some, `contents`), com a diarização ao lado; as duas dicas vão por último,
+ * ocupando as duas colunas. */
+.projeto__parametros .clientes__painel { display: contents; }
+.projeto__parametros .clientes__painel > .campo { order: 2; }
+.projeto__parametros .clientes__painel > .campo__dica { order: 3; grid-column: 1 / -1; }
+.projeto__parametros .clientes__mais > .campo__dica { order: 4; grid-column: 1 / -1; }
+.projeto__series { display: flex; flex-wrap: wrap; gap: var(--espaco-2); align-items: center; }
+.projeto__series-rotulo { font-size: var(--texto-pequeno); color: var(--cor-texto-suave); }
+.projeto__serie {
+  font: inherit; font-size: var(--texto-pequeno); color: var(--cor-texto); cursor: pointer;
+  border: 1px solid var(--cor-borda-forte); background: transparent; border-radius: var(--raio-pilula);
+  padding: 3px var(--espaco-3);
+}
+.projeto__serie b { font-variant-numeric: tabular-nums; }
+.projeto__serie[aria-pressed="true"] { background: var(--cor-acao-suave); border-color: var(--cor-acao); color: var(--cor-acao); font-weight: 600; }
+.projeto__serie:focus-visible { outline: none; box-shadow: var(--anel-foco); }
+.projeto__secao { display: grid; gap: var(--espaco-2); }
+.projeto__secao-cab { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--espaco-2); }
+.projeto__secao-cab h2 {
+  margin: 0; font-size: var(--texto-pequeno); letter-spacing: .06em; text-transform: uppercase;
+  color: var(--cor-texto-suave); font-weight: 700;
+}
+.projeto__secao-cab span, .projeto__vazio { font-size: var(--texto-pequeno); color: var(--cor-texto-suave); margin: 0; }
+.projeto__lados { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--espaco-4); }
+.projeto__lado { display: grid; gap: var(--espaco-2); align-content: start; min-width: 0; }
+.projeto__lado h3 { margin: 0; font-size: var(--texto-corpo); color: var(--cor-texto-forte); }
+.projeto__item { border: 1px solid var(--cor-borda); border-radius: var(--raio-medio); background: var(--cor-superficie); min-width: 0; }
+.projeto__item--vencida { border-color: var(--cor-erro); }
+.projeto__cab, .projeto__marco-cab {
+  width: 100%; text-align: left; cursor: pointer; font: inherit; color: var(--cor-texto);
+  background: none; border: 0; border-radius: var(--raio-medio);
+}
+.projeto__cab { display: grid; gap: 2px; padding: var(--espaco-3) var(--espaco-4); }
+.projeto__cab:focus-visible, .projeto__marco-cab:focus-visible { outline: none; box-shadow: var(--anel-foco); }
+.projeto__texto { color: var(--cor-texto-forte); overflow-wrap: anywhere; }
+.projeto__rotulo { font-size: var(--texto-pequeno); color: var(--cor-texto-suave); }
+.projeto__item--vencida .projeto__rotulo { color: var(--cor-erro); }
+.projeto__corpo { display: grid; gap: var(--espaco-3); padding: 0 var(--espaco-4) var(--espaco-4); border-top: 1px solid var(--cor-borda); }
+.projeto__historia { list-style: none; margin: var(--espaco-3) 0 0; padding: 0; display: grid; gap: var(--espaco-2); }
+.projeto__passo, .projeto__marco-cab {
+  display: grid; grid-template-columns: 3.4rem minmax(0, 1fr); gap: var(--espaco-3); font-size: var(--texto-pequeno);
+}
+.projeto__quando { color: var(--cor-texto-suave); font-variant-numeric: tabular-nums; }
+.projeto__o-que { display: grid; gap: 4px; min-width: 0; }
+.projeto__frase { color: var(--cor-texto-forte); font-weight: 600; }
+.projeto__nota { background: var(--cor-info-bg); color: var(--cor-texto); border-radius: var(--raio-pequeno); padding: 2px var(--espaco-2); justify-self: start; }
+.projeto__reuniao {
+  justify-self: start; font: inherit; font-size: var(--texto-rotulo); color: var(--cor-acao);
+  background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline;
+}
+.projeto__fala {
+  border-left: 3px solid var(--cor-borda-forte); padding-left: var(--espaco-3); color: var(--cor-texto-suave);
+  overflow-wrap: anywhere;
+}
+.projeto__fala q { color: var(--cor-texto); }
+.projeto__quem { font-weight: 600; color: var(--cor-texto); font-variant-numeric: tabular-nums; }
+.projeto__ouvir {
+  margin-left: var(--espaco-2); font: inherit; font-size: var(--texto-rotulo); font-weight: 600; cursor: pointer;
+  color: var(--cor-acao); background: var(--cor-superficie); border: 1px solid var(--cor-borda-forte);
+  border-radius: var(--raio-pilula); padding: 0 var(--espaco-2);
+}
+.projeto__reuniao:focus-visible, .projeto__ouvir:focus-visible, .projeto__mais:focus-visible { outline: none; box-shadow: var(--anel-foco); }
+.projeto__acoes { display: flex; flex-wrap: wrap; gap: var(--espaco-1); }
+.projeto__form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--espaco-2); align-items: end; }
+.projeto__form label { display: grid; gap: 2px; font-size: var(--texto-rotulo); color: var(--cor-texto-suave); }
+.projeto__form input, .projeto__form select, .projeto__form textarea {
+  font: inherit; font-size: var(--texto-pequeno); color: var(--cor-texto); width: 100%; box-sizing: border-box;
+  background: var(--cor-superficie); border: 1px solid var(--cor-borda-controle); border-radius: var(--raio-pequeno);
+  padding: 6px var(--espaco-2);
+}
+.projeto__largo { grid-column: 1 / -1; }
+.projeto__mais {
+  font: inherit; font-size: var(--texto-pequeno); font-weight: 600; color: var(--cor-acao); cursor: pointer;
+  width: 100%; padding: var(--espaco-2); background: transparent;
+  border: 1px dashed var(--cor-borda-forte); border-radius: var(--raio-medio);
+}
+.projeto__tempo { list-style: none; margin: 0; padding: 0; display: grid; }
+.projeto__marco { border-bottom: 1px solid var(--cor-borda); padding: var(--espaco-1) 0; }
+.projeto__marco > .projeto__historia { margin: 0 0 var(--espaco-2) 3.4rem; padding-left: var(--espaco-3); }
+.projeto__marco-cab { grid-template-columns: 3.4rem 1.2rem minmax(0, 1fr); padding: var(--espaco-2) 0; align-items: baseline; }
+.projeto__marca { font-weight: 700; text-align: center; }
+.projeto__marca--decisao { color: var(--cor-acao); }
+.projeto__marca--concluida { color: var(--cor-sucesso); }
+.projeto__marca--revista { color: var(--cor-texto-suave); }
+
+@media (max-width: 760px) {
+  .projeto__lados { grid-template-columns: 1fr; }
+  .projeto__form { grid-template-columns: 1fr; }
+}
+
+/* A ligação com o projeto e a data do prazo, na conferência (passo 2). */
+.conferencia__liga, .conferencia__prazo {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--espaco-1) var(--espaco-2); margin: 0;
+  font-size: var(--texto-pequeno); color: var(--cor-texto-suave);
+}
+.conferencia__liga--proposta { color: var(--cor-acao); }
+.conferencia__liga.conferencia__editor { display: grid; }
+.conferencia__prazo input { font: inherit; font-size: var(--texto-pequeno); color: var(--cor-texto);
+  background: var(--cor-superficie); border: 1px solid var(--cor-borda-controle); border-radius: var(--raio-pequeno); padding: 4px var(--espaco-2); }
+.conferencia__nao-faladas {
+  display: grid; gap: var(--espaco-2); padding: var(--espaco-3) var(--espaco-4);
+  border: 1px solid var(--cor-borda); border-radius: var(--raio-medio); background: var(--cor-info-bg);
+}
+
+/* O estado que o Claude propôs para um projeto em andamento, à espera de aceite. */
+.projeto__proposta {
+  display: grid; gap: var(--espaco-2); padding: var(--espaco-3) var(--espaco-4);
+  border: 1px solid var(--cor-acao); border-radius: var(--raio-medio); background: var(--cor-info-bg);
+}
+.projeto__proposta h3 { margin: var(--espaco-2) 0 0; font-size: var(--texto-pequeno); color: var(--cor-texto-suave); }
+.projeto__proposto {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--espaco-2); align-items: start; cursor: pointer;
+  padding: var(--espaco-2); border-radius: var(--raio-pequeno); background: var(--cor-superficie);
+}
+.projeto__proposto input { margin-top: 3px; accent-color: var(--cor-acao); }
+.projeto__aviso { font-size: var(--texto-rotulo); color: var(--cor-atencao); }
+
+/* As reuniões do projeto com o tipo de cada uma (projetos.js). */
+.projeto__reunioes summary { cursor: pointer; font-size: var(--texto-pequeno); color: var(--cor-texto-suave); }
+.projeto__reunioes { display: grid; gap: var(--espaco-1); }
+.projeto__reuniao-tipo {
+  display: grid; grid-template-columns: 6rem minmax(0, 1fr) 11rem; gap: var(--espaco-2); align-items: center;
+  font-size: var(--texto-pequeno); padding: 2px 0; border-bottom: 1px solid var(--cor-borda);
+}
+.projeto__reuniao-tipo input {
+  font: inherit; color: var(--cor-texto); background: var(--cor-superficie); width: 100%; box-sizing: border-box;
+  border: 1px solid var(--cor-borda-controle); border-radius: var(--raio-pequeno); padding: 3px var(--espaco-2);
+}
+@media (max-width: 620px) { .projeto__reuniao-tipo { grid-template-columns: 5rem minmax(0, 1fr); } .projeto__reuniao-tipo input { grid-column: 1 / -1; } }
+
+/* Os tipos de reunião de um projeto, em Ajustes › Clientes. */
+.clientes__tipos { display: grid; gap: var(--espaco-2); margin-top: var(--espaco-2); }
+.clientes__tipos-titulo { margin: 0; font-size: var(--texto-pequeno); color: var(--cor-texto-suave); font-weight: 700;
+  letter-spacing: .06em; text-transform: uppercase; }
+.clientes__tipo-de-reuniao { border: 1px solid var(--cor-borda); border-radius: var(--raio-medio); padding: var(--espaco-2) var(--espaco-3); }
+.clientes__tipo-de-reuniao summary { cursor: pointer; font-weight: 600; color: var(--cor-texto-forte); }
+.clientes__tipo-de-reuniao .clientes__campos { margin-top: var(--espaco-2); }
+
+/* O briefing antes da reunião, na página do projeto (passo 3). */
+.projeto__briefing-titulo { margin: var(--espaco-2) 0 0; font-size: var(--texto-pequeno); color: var(--cor-texto-suave); }
+.projeto__briefing-item { display: flex; gap: var(--espaco-2); align-items: flex-start; font-size: var(--texto-pequeno); cursor: pointer; }
+.projeto__briefing-item input { margin-top: 3px; accent-color: var(--cor-acao); }
+.projeto__briefing-abertura { display: grid; gap: 2px; font-size: var(--texto-rotulo); color: var(--cor-texto-suave); }
+.projeto__briefing-abertura input {
+  font: inherit; font-size: var(--texto-pequeno); color: var(--cor-texto); background: var(--cor-superficie);
+  border: 1px solid var(--cor-borda-controle); border-radius: var(--raio-pequeno); padding: 6px var(--espaco-2);
+}
+.projeto__previa {
+  padding: var(--espaco-3) var(--espaco-4); border: 1px solid var(--cor-borda); border-radius: var(--raio-medio);
+  background: var(--cor-superficie);
+}
+
+
+/* ---- o ⋯ e o chip do vínculo na barra da reunião */
+.menu-acoes { display: grid; min-width: calc(var(--espaco-8) * 3.5); padding: var(--espaco-1) 0; }
+.menu-acoes__item {
+  padding: var(--espaco-2) var(--espaco-4);
+  border: 0;
+  background: transparent;
+  color: var(--cor-texto-forte);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.menu-acoes__item:hover { background: var(--cor-superficie-2); }
+.menu-acoes__item:focus-visible { outline: none; box-shadow: var(--anel-foco); }
+.menu-acoes__perigo { color: var(--cor-erro); }
+.menu-acoes__filete { width: 100%; margin: var(--espaco-1) 0; border: 0; border-top: 1px solid var(--cor-borda); }
+/* O ⋯ é um ícone de texto: sem o recheio de um botão de rótulo. */
+.menu-acoes__gatilho { font-size: var(--texto-titulo-g); line-height: 1; }
+/* O popover do menu não tem o recheio dos de formulário. */
+.popover:has(> .menu-acoes) { padding: 0; }
+/* O chip no subtítulo acompanha a linha de texto em volta. */
+.barra__sub .grav-vinculo { font-size: inherit; padding-top: 0; padding-bottom: 0; max-width: 100%; white-space: nowrap; }
+.barra__sub .grav-vinculo__texto { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
