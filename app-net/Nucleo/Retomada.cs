@@ -129,24 +129,75 @@ public sealed record Retomada(List<SegmentoFinal> Segmentos, string? Idioma, dou
     /// Se esta gravação tem um parcial esperando a diarização.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Serve à lista de gravações, que precisa dizer por que a transcrição não
     /// tem falantes — e não pode pagar a leitura dos parâmetros do ASR por
     /// cartão. Só a pergunta, sem a validação que <see cref="Ler"/> faz.
+    /// </para>
+    /// <para>
+    /// <b>Sem desserializar o arquivo.</b> A lista é pedida a cada troca de
+    /// tela, e desserializar todas as transcrições eram 20 MB de JSON no acervo
+    /// do dono (11/12/2026, 249 reuniões) — boa parte dos 3 a 5 s que cada tela
+    /// levava. A varredura procura <c>pending.steps</c> na raiz, e a resposta
+    /// fica guardada pela data e pelo tamanho do arquivo. Quando ela acha uma
+    /// etapa, o caminho de sempre confirma: o sim continua sendo o da
+    /// desserialização, e os parciais são raros.
+    /// </para>
     /// </remarks>
     public static bool EstaPendente(string pastaDaGravacao)
     {
         try
         {
-            string caminho = Path.Combine(pastaDaGravacao, "transcricao.json");
-            return File.Exists(caminho)
-                   && ResultadoDaTranscricao.DeJson(File.ReadAllText(caminho))
-                      is { Pending.Steps.Count: > 0 };
+            var arquivo = new FileInfo(Path.Combine(pastaDaGravacao, "transcricao.json"));
+            if (!arquivo.Exists) return false;
+            var marca = (arquivo.LastWriteTimeUtc, arquivo.Length);
+            if (_jaVistas.TryGetValue(arquivo.FullName, out var visto) && visto.Marca == marca)
+                return visto.Pendente;
+
+            byte[] bytes = File.ReadAllBytes(arquivo.FullName);
+            ReadOnlySpan<byte> json = bytes;
+            if (json.StartsWith(Bom)) json = json[Bom.Length..];
+            bool pendente = TemEtapaNaRaiz(json)
+                            && System.Text.Json.JsonSerializer.Deserialize(
+                                   json, TranscricaoJson.Default.ResultadoDaTranscricao)
+                               is { Pending.Steps.Count: > 0 };
+            _jaVistas[arquivo.FullName] = (marca, pendente);
+            return pendente;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException
                                        or System.Text.Json.JsonException)
         {
             return false;
         }
+    }
+
+    private static ReadOnlySpan<byte> Bom => [0xEF, 0xBB, 0xBF];
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<
+        string, ((DateTime, long) Marca, bool Pendente)> _jaVistas = new();
+
+    /// <summary>Se a raiz tem <c>pending.steps</c> com ao menos um item.</summary>
+    private static bool TemEtapaNaRaiz(ReadOnlySpan<byte> json)
+    {
+        var leitor = new System.Text.Json.Utf8JsonReader(json);
+        if (!leitor.Read() || leitor.TokenType != System.Text.Json.JsonTokenType.StartObject) return false;
+        while (leitor.Read() && leitor.TokenType == System.Text.Json.JsonTokenType.PropertyName)
+        {
+            bool ehPending = leitor.ValueTextEquals("pending"u8);
+            leitor.Read();
+            if (!ehPending) { leitor.Skip(); continue; }
+            if (leitor.TokenType != System.Text.Json.JsonTokenType.StartObject) return false;
+            while (leitor.Read() && leitor.TokenType == System.Text.Json.JsonTokenType.PropertyName)
+            {
+                bool ehSteps = leitor.ValueTextEquals("steps"u8);
+                leitor.Read();
+                if (!ehSteps) { leitor.Skip(); continue; }
+                return leitor.TokenType == System.Text.Json.JsonTokenType.StartArray
+                       && leitor.Read() && leitor.TokenType != System.Text.Json.JsonTokenType.EndArray;
+            }
+            return false;
+        }
+        return false;
     }
 
     /// <summary>O motor de um parcial; ausente e vazio são o clássico.</summary>

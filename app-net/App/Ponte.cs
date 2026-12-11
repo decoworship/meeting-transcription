@@ -1035,12 +1035,17 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
             return;
         }
 
+        // Quanto cada pedido levou, quando passou de meio segundo: em 11/12 o dono
+        // disse que toda tela levava 3 a 5 s, e a ponte não media nada.
+        var relogio = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             switch (p.Op)
             {
                 case "gravacoes":
-                    Responder(new Resposta { Id = p.Id, Gravacoes = Listar() });
+                    // Fora da thread da interface: são todas as pastas do acervo,
+                    // pedidas a cada troca de tela, e a janela congelava enquanto isso.
+                    Responder(new Resposta { Id = p.Id, Gravacoes = await Task.Run(Listar) });
                     break;
 
                 case "clientes":
@@ -1566,7 +1571,7 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                     var vinculo = p.Gravacao is { Length: > 0 } apagada ? DadosDaReuniao.Ler(apagada) : new DadosDaReuniao();
                     ApagarGravacao(p.Gravacao);
                     AtualizarOPainel(vinculo.Cliente, vinculo.Projeto);
-                    Responder(new Resposta { Id = p.Id, Gravacoes = Listar() });
+                    Responder(new Resposta { Id = p.Id, Gravacoes = await Task.Run(Listar) });
                     break;
                 }
 
@@ -1912,6 +1917,11 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
             // A página precisa poder mostrar o erro; derrubar a janela por causa
             // de uma pasta ilegível seria pior que a falha original.
             Responder(new Resposta { Id = p.Id, Erro = e.Message });
+        }
+        finally
+        {
+            if (relogio.ElapsedMilliseconds >= 500)
+                Registro.Escrever("ponte", $"{p.Op} levou {relogio.ElapsedMilliseconds} ms");
         }
     }
 

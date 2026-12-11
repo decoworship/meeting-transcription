@@ -70,6 +70,19 @@ export function popover(gatilho, rotulo, montar) {
     // na direita do botão.
     if (painel.getBoundingClientRect().right > document.documentElement.clientWidth)
       painel.classList.add("popover--a-direita");
+    // Embaixo do botão ele pode ser cortado: pelo fim da janela, ou por um
+    // cartão com overflow hidden — o de Clientes cortava o ⋯ do último projeto
+    // e só o primeiro item aparecia (11/12). Sobe se couber em cima; senão
+    // rola até ele, que é o que resolve numa lista que rola.
+    const caixa = painel.getBoundingClientRect();
+    const { topo, fundo } = areaVisivel(ancora);
+    if (caixa.bottom > fundo) {
+      const folga = caixa.top - ancora.getBoundingClientRect().bottom;
+      if (ancora.getBoundingClientRect().top - folga - caixa.height >= topo)
+        painel.classList.add("popover--acima");
+      else
+        painel.scrollIntoView({ block: "nearest" });
+    }
     gatilho.setAttribute("aria-expanded", "true");
     document.addEventListener("pointerdown", aoApontar, true);
     // O calendário redesenha a grade ao trocar de mês, e o foco se perde no
@@ -80,4 +93,18 @@ export function popover(gatilho, rotulo, montar) {
 
   gatilho.addEventListener("click", () => (painel ? fechar() : abrir()));
   return { ancora, fechar };
+}
+
+/** A faixa da janela em que `el` aparece: a da janela, apertada por cada
+ *  ancestral que corta o que transborda (hidden, clip, auto, scroll). */
+function areaVisivel(el) {
+  let topo = 0;
+  let fundo = document.documentElement.clientHeight;
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    if (getComputedStyle(p).overflowY === "visible") continue;
+    const r = p.getBoundingClientRect();
+    topo = Math.max(topo, r.top);
+    fundo = Math.min(fundo, r.bottom);
+  }
+  return { topo, fundo };
 }

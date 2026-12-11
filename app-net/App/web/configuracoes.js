@@ -1612,9 +1612,6 @@ const ABAS = [
 
 let recarregar = () => {};
 
-/** A largura em que as abas viram fileira (a mesma do @media de app.css). */
-const LARGURA_ESTREITA = window.matchMedia("(max-width: 1099px)");
-let aoMudarALargura = null;
 
 /**
  * Desenha a tela de ajustes dentro de <main>.
@@ -1690,15 +1687,9 @@ export async function telaDeAjustes(ctx, aba = "geral") {
   const colunaAbas = document.createElement("div");
   colunaAbas.className = "abas";
   colunaAbas.setAttribute("role", "tablist");
-  // A orientação acompanha o CSS (coluna a partir de 1100 px, fileira abaixo):
-  // o leitor de tela diz quais setas usar, e o padrão do tablist é horizontal.
-  const orientar = () => colunaAbas.setAttribute("aria-orientation", LARGURA_ESTREITA.matches ? "horizontal" : "vertical");
-  // Um ouvinte só, de módulo: cada desenho da tela troca o anterior, que senão
-  // ficaria preso ao MediaQueryList até o próximo cruzamento dos 1100 px.
-  if (aoMudarALargura) LARGURA_ESTREITA.removeEventListener("change", aoMudarALargura);
-  aoMudarALargura = orientar;
-  orientar();
-  LARGURA_ESTREITA.addEventListener("change", aoMudarALargura);
+  // Uma fileira sob o título em qualquer largura (app.css): o leitor de tela
+  // anuncia as setas da esquerda e da direita.
+  colunaAbas.setAttribute("aria-orientation", "horizontal");
 
   const painel = document.createElement("div");
 
