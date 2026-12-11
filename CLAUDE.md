@@ -136,6 +136,13 @@ código — mas **o winget faz esse degrau sem que o app aprenda nada**: desde
 o `winget upgrade` ainda não funciona: falta separar os motores do instalador,
 que é o que torna 1,59 GB submissível e um update de 18 MB possível.
 
+**A política de privacidade é pública desde 03/12/2026**
+([PRIVACIDADE.md](PRIVACIDADE.md)), e o winget a exige: o `PrivacyUrl` do
+manifesto aponta para ela na `main` (`DIST-6`). Ela foi escrita conferindo o
+código, e promete mudar **antes** de sair uma versão que mude o que o app
+acessa, guarda ou envia — integração nova, download novo, arquivo novo com dado
+da reunião. Feature assim não está pronta sem a política.
+
 **O Claude lê as reuniões desde 22/10/2026** (`UI-13`): `PulseMeet.exe --mcp`
 é um servidor MCP que o Claude Desktop abre, e que lê o acervo — a única escrita é a
 proposta de ata, num arquivo à parte, que só vira ata por um gesto no app
