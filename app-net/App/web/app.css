@@ -524,6 +524,7 @@ html {
   box-shadow: var(--sombra-media);
 }
 .popover--a-direita { left: auto; right: 0; }
+.popover--acima { top: auto; bottom: calc(100% + var(--espaco-1)); }
 
 .filtro-data { display: grid; gap: var(--espaco-3); max-width: 20rem; }
 .filtro-data__atalhos { display: flex; flex-wrap: wrap; gap: var(--espaco-2); }
@@ -1713,13 +1714,14 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 
 /* ─────────────────────────────────────────────────── configurações */
 
-/* Abas à esquerda, e não no topo: são cinco, duas delas (Clientes e Vozes) são
- * telas de trabalho com lista longa, e coluna dá para crescer sem virar duas
- * fileiras de aba. O topo fica livre para o título do que se está ajustando. */
+/* As seções numa fileira de abas sob o título, em qualquer largura. Até 10/12
+ * a coluna à esquerda voltava a partir de 1100 px (spec §5.7); o dono, com a
+ * janela larga, esperava as abas em cima — e a coluna custava ~230 px que
+ * Clientes e Vozes, as telas de trabalho, usam melhor. */
 .ajustes {
   display: grid;
-  grid-template-columns: 12rem 1fr;
-  gap: var(--espaco-6);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--espaco-4);
   align-items: start;
 }
 
@@ -1734,26 +1736,32 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
   box-sizing: border-box;
   width: 100%;
   max-width: 76rem;
-  padding-top: var(--espaco-5);
+  /* Com a fileira de abas no topo, o respiro de página de trabalho sobrava:
+   * eram ~35 px de nada entre a barra do app e as abas. */
+  padding-top: var(--espaco-2);
 }
 
 /* As abas acompanham a rolagem do painel: com Clientes ou Vozes longos, ter de
  * voltar ao topo só para trocar de aba é o incômodo que sticky existe para
  * resolver. O topo é a altura da barra — encostar em zero as esconde atrás
- * dela. */
+ * dela. A fileira rola na horizontal em vez de quebrar, e a versão a fecha. */
 .abas {
-  display: grid;
-  gap: 2px;
-  align-content: start;
+  display: flex;
+  align-items: center;
+  gap: var(--espaco-1);
   position: sticky;
   top: var(--altura-da-barra);
-  /* O painel pode ser mais alto que a janela; as abas nunca. Sem isto, uma
-   * lista de abas maior que a tela ficaria com a última inalcançável. */
-  max-height: calc(100vh - var(--altura-da-barra) - var(--espaco-6));
-  overflow: auto;
+  z-index: var(--z-suspenso);
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-block: var(--espaco-2);
+  background: var(--cor-fundo);
+  border-bottom: 1px solid var(--cor-borda);
 }
 
 .aba {
+  flex: none;
+  white-space: nowrap;
   text-align: left;
   padding: var(--espaco-2) var(--espaco-3);
   border: 0;
@@ -1769,32 +1777,6 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 .aba:hover { background: var(--cor-superficie-2); color: var(--cor-texto); }
 .aba:focus-visible { outline: var(--anel-foco); outline-offset: -2px; }
 .aba[aria-selected="true"] { background: var(--cor-acao-suave); color: var(--cor-acao); }
-
-/* Abaixo de 1100 px a coluna de seções sobe para uma fileira sob o título (spec
- * §5.7): são ~230 px de volta ao conteúdo, que é o que deixa a lista e o
- * detalhe de Clientes lado a lado a 945. É a MESMA navegação, mudada por CSS —
- * uma segunda no DOM dobraria o que a leitura de tela anuncia. A fileira rola
- * na horizontal em vez de quebrar, e a versão fecha a fileira. */
-@media (max-width: 1099px) {
-  .ajustes { grid-template-columns: minmax(0, 1fr); gap: var(--espaco-4); }
-  /* Com a fileira de abas no topo, o respiro de página de trabalho sobrava:
-   * eram ~35 px de nada entre a barra do app e as abas. */
-  .aa-pagina:has(> .ajustes) { padding-top: var(--espaco-2); }
-  .abas {
-    display: flex;
-    align-items: center;
-    gap: var(--espaco-1);
-    max-height: none;
-    overflow-x: auto;
-    overflow-y: hidden;
-    padding-block: var(--espaco-2);
-    background: var(--cor-fundo);
-    border-bottom: 1px solid var(--cor-borda);
-    z-index: var(--z-suspenso);
-  }
-  .aba { flex: none; white-space: nowrap; }
-  .abas__versao { flex: none; margin: 0 0 0 auto; white-space: nowrap; }
-}
 
 /* Coluna flexível, e não grade: o "salvo" (.ajustes__estado) tem altura zero e
  * margem negativa do tamanho do vão, para não ocupar lugar. Na grade a linha
@@ -2998,9 +2980,11 @@ textarea.aa-entrada { font-family: inherit; resize: vertical; }
 }
 
 
-/* A marca e a versão no pé do menu de Ajustes. */
+/* A marca e a versão no fim da fileira de abas de Ajustes. */
 .abas__versao {
-  margin: var(--espaco-4) 0 0;
+  flex: none;
+  margin: 0 0 0 auto;
+  white-space: nowrap;
   padding: 0 var(--espaco-3);
   color: var(--cor-texto-suave);
   font-size: var(--texto-rotulo);

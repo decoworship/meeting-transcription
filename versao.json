@@ -1,6 +1,6 @@
 {
-  "versao": "0.15.2",
-  "publicada": "2026-11-11",
-  "notas": "Numa instalação nova, a janela abria vazia até a primeira gravação. Agora abre direto.",
-  "onde": "https://github.com/decoworship/meeting-transcription/releases/tag/v0.15.2"
+  "versao": "0.16.0",
+  "publicada": "2026-12-11",
+  "notas": "Projetos no trilho, com as pendências de uma reunião para a outra; a ata conferida item a item; e as telas abrem mais rápido.",
+  "onde": "https://github.com/decoworship/meeting-transcription/releases/tag/v0.16.0"
 }

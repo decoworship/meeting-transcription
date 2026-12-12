@@ -253,6 +253,24 @@ def prova_projeto_na_lista(pagina) -> None:
     pagina.keyboard.press("Escape")
 
 
+def prova_menu_do_ultimo_projeto_cabe(pagina) -> None:
+    # 11/12, na máquina do dono: o ⋯ do último projeto abria para baixo, e o
+    # cartão (.clientes, overflow hidden) cortava tudo menos o "Renomear…". Sem
+    # a altura mínima o cartão termina logo depois da última linha, como no print.
+    escolher_cliente(pagina, "Vivo")
+    pagina.evaluate("document.querySelector('.clientes__corpo').style.minHeight = '0'")
+    ultimo = textos(pagina, ".clientes__projeto .clientes__nome")[-1]
+    abrir_menu(pagina, ultimo)
+    visiveis = pagina.evaluate("""() => [...document.querySelectorAll('.popover .menu-acoes__item')].map(b => {
+        const r = b.getBoundingClientRect();
+        const alvo = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return [b.textContent, alvo === b || b.contains(alvo)];
+    })""")
+    conferir(all(v for _, v in visiveis) and len(visiveis) == 3,
+             f"todos os itens do ⋯ do último projeto à vista e clicáveis ({visiveis})")
+    pagina.keyboard.press("Escape")
+
+
 def prova_sem_parametros_em_ajustes(pagina) -> None:
     # D1: nenhum parâmetro do projeto se edita em Ajustes. (O que sumir daqui tem
     # de estar na página do projeto: prova_parametros_na_pagina_do_projeto.)
@@ -777,7 +795,7 @@ def prova_vozes_lado_a_lado_em_945(pagina) -> None:
 
 prova_vozes_lado_a_lado_em_945.janela = (945, 610)
 
-PROVAS = [prova_mestre, prova_projeto_na_lista, prova_sem_parametros_em_ajustes,
+PROVAS = [prova_mestre, prova_projeto_na_lista, prova_menu_do_ultimo_projeto_cabe, prova_sem_parametros_em_ajustes,
           prova_parametros_na_pagina_do_projeto, prova_lado_a_lado, prova_juntar_pelo_menu, prova_busca, prova_gravar, prova_criar,
           prova_renomear_e_apagar, prova_renomear_cliente_sem_reuniao, prova_renomear_com_arquivo_preso,
           prova_juntar_diz_quantas_foram, prova_limpar, prova_renomear_para_nome_existente,
@@ -1001,15 +1019,19 @@ prova_secoes_no_topo_em_945.janela = (945, 610)
 
 
 @secao("Geral")
-def prova_secoes_na_coluna_em_1280(pagina) -> None:
-    caixas = pagina.evaluate("""() => [...document.querySelectorAll('.abas .aba')].map(a => a.getBoundingClientRect().left)""")
-    conferir(max(caixas) - min(caixas) <= 1, "a 1280 as seções seguem numa coluna à esquerda")
+def prova_secoes_no_topo_em_1280(pagina) -> None:
+    # Até 10/12 a 1280 as seções voltavam a uma coluna; o dono esperava as abas
+    # em cima também na janela larga.
     tops = pagina.evaluate("() => [...document.querySelectorAll('.abas .aba')].map(a => a.getBoundingClientRect().top)")
-    conferir(tops == sorted(tops) and tops[-1] > tops[0] + 100, "uma embaixo da outra")
-    conferir(pagina.get_attribute(".abas", "aria-orientation") == "vertical", "a 1280 o tablist é vertical")
+    conferir(max(tops) - min(tops) <= 1, "a 1280 as seções também ficam numa fileira no topo")
+    conferir(pagina.get_attribute(".abas", "aria-orientation") == "horizontal", "a 1280 o tablist é horizontal")
+    barra = pagina.eval_on_selector(".abas", "e => e.getBoundingClientRect().bottom")
+    painel = pagina.evaluate("() => document.querySelector('.ajustes > :not(.abas)').getBoundingClientRect().top")
+    conferir(painel >= barra, "o painel começa abaixo da fileira")
+prova_secoes_no_topo_em_1280.janela = (1280, 800)
 
 
-PROVAS += [prova_secoes_no_topo_em_945, prova_secoes_na_coluna_em_1280, prova_gravador_dispositivos, prova_gravador_travado_gravando,
+PROVAS += [prova_secoes_no_topo_em_945, prova_secoes_no_topo_em_1280, prova_gravador_dispositivos, prova_gravador_travado_gravando,
            prova_gravador_durante_a_reuniao, prova_dica, prova_transcricao_enxuta,
            prova_avancado_ligado_aparece, prova_modelos_falantes, prova_geral_nome_do_dono,
            prova_geral_versao_nova, prova_ajustes_estreita]

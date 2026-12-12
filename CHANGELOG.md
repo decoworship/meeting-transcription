@@ -3,6 +3,49 @@
 Escrito para quem usa o app, não para quem o compila. O histórico técnico está
 nos commits e nos `docs/*-HANDOFF.md`.
 
+## 0.16.0 — 11/12/2026
+
+**Projetos ganhou um lugar no trilho.** A lista mostra primeiro o que precisa
+de você — pendências vencidas, a reunião que vem aí pela agenda — e cada
+projeto abre numa página só, com três abas: **Geral** (as pendências abertas e
+a linha do tempo do que foi combinado), **Reuniões** e **Parâmetros**. O
+vocabulário, o idioma e o tipo de ata de um projeto agora moram ali.
+
+**As pendências passam de uma reunião para a outra.** O que fica combinado na
+ata vira pendência do projeto, com o prazo dito convertido em data quando é
+seguro; uma reunião seguinte pode fechá-la, e dá para concluir, cancelar,
+reabrir ou anotar algo que aconteceu fora de reunião. Na véspera, o app pode
+avisar pela bandeja que o briefing da próxima reunião está pronto — desligado
+por padrão, ligado por projeto. Com uma pasta escolhida em Ajustes › Geral ›
+**Pasta dos painéis compartilhados**, cada projeto ganha um painel em HTML e
+uma planilha com as pendências, que se atualizam sozinhos.
+
+**A ata se confere item a item.** Na aba Ata, cada decisão e pendência aparece
+junto da fala de onde saiu, com um mapa ao lado do que já foi visto, e tudo
+funciona pelo teclado. Conferida, o botão **Abrir no e-mail** abre o seu
+programa de e-mail com os participantes e o assunto preenchidos. O Claude
+Desktop também pode propor a ata; a proposta só vira ata quando você a aceita
+no app.
+
+**A reunião aberta cabe na janela.** O cabeçalho virou uma linha, o botão
+principal é sempre o próximo passo (transcrever, gerar a ata, conferir, enviar)
+e o que é de vez em quando — apagar, exportar, mudar o vínculo — foi para o ⋯.
+
+**Gravando, as notas ficam com a tela**, e a legenda ao vivo vira uma faixa.
+O botão **Capturar tela** guarda a janela da reunião mesmo sem a gravação de
+tela ligada.
+
+**Ajustes:** as seções numa fileira de abas no topo; em Clientes, cada projeto
+numa linha, com Renomear, Juntar e Apagar no ⋯ — e renomear cliente ou projeto
+leva as reuniões junto. No preparo da reunião, vocabulário e parâmetros ficam
+num bloco fechado, que se abre quando há o que ajustar.
+
+**As telas abrem mais rápido.** A cada troca de tela o app relia todas as
+transcrições do acervo; agora não relê, e a janela não congela enquanto
+lista as reuniões.
+
+Esta atualização não baixa de novo o pacote de motores.
+
 ## 0.15.2 — 11/11/2026
 
 **Numa instalação nova, a janela abre.** Até aqui, num computador em que o

@@ -172,6 +172,48 @@ public sealed class RetomadaTests : IDisposable
     }
 
     [Fact]
+    public void ALitaDeGravacoesNaoSeEnganaComOFormatoDoArquivo()
+    {
+        // A lista não desserializa mais o arquivo inteiro (20 MB no acervo do
+        // dono, a cada troca de tela): varre atrás de pending.steps. Os casos
+        // em que uma varredura ingênua erraria.
+        string caminho = Path.Combine(_pasta, "transcricao.json");
+        void Escrever(string json) => File.WriteAllText(caminho, json);
+
+        Escrever("""{"segments": [{"text": "\"pending\": {\"steps\": [\"diarizacao\"]}"}], "pending": null}""");
+        Assert.False(Retomada.EstaPendente(_pasta)); // a palavra dentro de um texto não conta
+
+        Escrever("""{"pending": {"steps": []}, "segments": []}""");
+        Assert.False(Retomada.EstaPendente(_pasta)); // sem etapa, não falta nada
+
+        Escrever("""{"outro": {"pending": {"steps": ["diarizacao"]}}, "segments": []}""");
+        Assert.False(Retomada.EstaPendente(_pasta)); // só o pending da raiz
+
+        Escrever("""{"pending": {"steps": ["diarizacao"]}, "segments": [""");
+        Assert.False(Retomada.EstaPendente(_pasta)); // ilegível, como antes
+
+        // Com BOM, como um editor do Windows salvaria.
+        GravarParcial();
+        File.WriteAllText(caminho, File.ReadAllText(caminho),
+                          new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+        Assert.True(Retomada.EstaPendente(_pasta));
+    }
+
+    [Fact]
+    public void ALitaDeGravacoesVeAMudancaNoArquivo()
+    {
+        // A resposta fica guardada pela data e pelo tamanho do arquivo: regravar
+        // tem de valer na próxima listagem.
+        string caminho = Path.Combine(_pasta, "transcricao.json");
+        GravarParcial();
+        Assert.True(Retomada.EstaPendente(_pasta));
+        File.WriteAllText(caminho, UmTexto().ParaJson());
+        Assert.False(Retomada.EstaPendente(_pasta));
+        GravarParcial();
+        Assert.True(Retomada.EstaPendente(_pasta));
+    }
+
+    [Fact]
     public void OArquivoCompletoNaoGanhouCampoNovo()
     {
         // "pending" é o único campo que se omite quando nulo. Um arquivo
