@@ -165,7 +165,7 @@ $EDITOR versao.json                       # "onde": a URL do release
 git push                                  # é o push que faz o aviso aparecer
 ```
 
-Três coisas que já custaram tempo, todas na primeira vez:
+O que já custou tempo:
 
 - **`--target` quer o SHA completo.** Abreviado, a API responde
   `422 Release.target_commitish is invalid` e não diz por quê;
@@ -182,7 +182,13 @@ Três coisas que já custaram tempo, todas na primeira vez:
 - **`ManifestVersion: 1.28.0`, e o cabeçalho `$schema` da mesma versão.** O
   `winget-pkgs` recusa o `1.6.0` por obsoleto (PR 444966, 30/10/2026). As pastas
   até a 0.15.1 ainda estão em `1.6.0`; a partir da 0.15.2, copiar da anterior
-  já traz o certo. O `winget validate` sem nenhum aviso é a régua.
+  já traz o certo. O `winget validate` sem nenhum aviso é a régua;
+- **a política de privacidade anda junto com o app.** Uma versão que muda o que
+  ele acessa, guarda ou envia (uma integração nova, um download novo, um arquivo
+  novo com dado da reunião) atualiza a [PRIVACIDADE.md](../PRIVACIDADE.md) e a
+  `Description` do manifesto **antes** do release. O `PrivacyUrl` aponta para a
+  `main`, então o que estiver lá é o que o moderador do `winget-pkgs` e quem
+  instala leem (PR 444966, 26/11/2026).
 
 **O `versao.json` só vale depois do push**, porque o canal é o repositório. Subir
 o número antes de o instalador existir avisa todo mundo de uma versão que ninguém

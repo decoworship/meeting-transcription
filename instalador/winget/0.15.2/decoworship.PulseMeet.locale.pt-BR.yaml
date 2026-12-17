@@ -5,6 +5,7 @@ PackageLocale: pt-BR
 Publisher: decoworship
 PublisherUrl: https://github.com/decoworship
 PublisherSupportUrl: https://github.com/decoworship/meeting-transcription/issues
+PrivacyUrl: https://github.com/decoworship/meeting-transcription/blob/main/PRIVACIDADE.md
 PackageName: PulseMeet
 PackageUrl: https://github.com/decoworship/meeting-transcription
 License: MIT
@@ -12,10 +13,32 @@ LicenseUrl: https://github.com/decoworship/meeting-transcription/blob/main/LICEN
 ShortDescription: Grava reuniões em duas faixas e as transcreve separando os falantes.
 Description: |-
   Aplicativo Windows que grava a reunião em duas faixas — o seu microfone e o
-  áudio que sai do computador —, transcreve o que foi dito e separa quem falou
-  o quê. A transcrição e a separação de falantes rodam na sua máquina: o
-  instalador baixa os modelos (cerca de 1,6 GB) uma vez, e nada da reunião é
-  enviado para fora.
+  áudio que sai do computador —, transcreve o que foi dito, separa quem falou o
+  quê e escreve a ata. Transcrição, separação de falantes, reconhecimento de
+  vozes e ata rodam na sua máquina. O desenvolvedor não recebe nenhum dado: não
+  há conta, servidor nem telemetria.
+
+  Downloads e espaço em disco:
+  - o instalador baixa do GitHub os motores do app, cerca de 1,8 GB (4,1 GB em
+    disco), uma vez, e de novo só quando uma versão traz motores novos;
+  - antes da primeira transcrição, o app pede para baixar do Hugging Face o
+    modelo de transcrição Large v3, de 3,1 GB;
+  - a ata é opcional e pede mais cerca de 3,1 GB: o motor de ata (641 MB) e o
+    modelo Qwen3 4B (2,5 GB).
+
+  O que fica guardado no computador: as gravações (o áudio das duas faixas e,
+  se você quiser, o vídeo da tela e prints), as transcrições, as atas e as
+  notas, em Documentos\MeetingRecordings; os ajustes e as vozes aprendidas —
+  uma impressão vocal e trechos curtos de áudio de cada pessoa a quem você dá
+  nome — em %USERPROFILE%\.meeting-transcription. Tudo fica até você apagar,
+  mesmo depois de desinstalar.
+
+  Integrações opcionais, desligadas até você conectar: o Google Calendar, que
+  lê os eventos da sua agenda (título, horário e participantes, com nome e
+  e-mail) e os guarda junto da gravação; e o Claude Desktop, que passa a ler as
+  atas e transcrições que você pedir — e o que ele lê vai para a conversa, nos
+  servidores da Anthropic. Fora isso, o app só se conecta para baixar modelos e
+  para ver se há versão nova, o que pode ser desligado.
 Moniker: pulsemeet
 Tags:
   - transcricao

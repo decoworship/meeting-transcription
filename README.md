@@ -53,6 +53,11 @@ Se você só quer **usar** o app, é [docs/INSTALAR.md](docs/INSTALAR.md): rode 
 instalador, aceite o aviso do SmartScreen, baixe o modelo de transcrição na
 primeira execução. Não é preciso Python, CUDA nem .NET na máquina.
 
+## Privacidade
+
+O que o app acessa, o que guarda, onde, e o que sai do computador está na
+[política de privacidade](PRIVACIDADE.md).
+
 ## Compilar e publicar
 
 Requer o SDK do .NET 8. Publica do WSL ou do Windows.
