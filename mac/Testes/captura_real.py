@@ -313,19 +313,25 @@ def reuniao_longa(grav, tom, fotos, minutos=20):
     """Ninguém mexe no Mac, que apagaria a tela aos dois minutos. Um toque a cada
     30 s diz se as duas faixas seguem vivas, e juntas."""
     rodar("sudo", "pmset", "-a", "displaysleep", "2")
-    vezes, antes = minutos * 2, tela_apagada()
+    vezes, antes, pesos = minutos * 2, tela_apagada(), []
 
-    def peso():
-        for p in rodar("ps", "-axo", "rss=,pcpu=,comm=").splitlines():
-            if re.search("PulseMeet|replayd|coreaudiod", p):
-                print("    ", p, flush=True)
+    def pesar():
+        """Os MB de cada processo que trabalha enquanto se grava."""
+        pesos.append({})
+        for linha in rodar("ps", "-axwwo", "pid=,rss=,comm=").splitlines():
+            pid, kb, caminho = linha.split(None, 2)
+            nome = os.path.basename(caminho)
+            if nome in ("PulseMeet", "PulseMeetNucleo", "com.apple.WebKit.WebContent", "replayd"):
+                pesos[-1][nome, pid] = int(kb) // 1024
+        print("     MB:", {n: mb for (n, _), mb in pesos[-1].items()}, flush=True)
 
     def enquanto():
-        peso()
-        for _ in range(vezes):
+        for i in range(vezes):
             tocar(tom, 1).wait(30)
             time.sleep(29)
-        peso()
+            if i % (vezes // 5) == 0:
+                pesar()
+        pesar()
 
     _, vm, vs = gravar(grav, enquanto)
     assert tela_apagada() == antes, "a tela apagou no meio da gravação"
@@ -335,6 +341,16 @@ def reuniao_longa(grav, tom, fotos, minutos=20):
     pior = max(abs(m - s) for m, s in zip(*toques)) * 50
     assert pior <= 100, f"as faixas se afastaram: {[(m - s) * 50 for m, s in zip(*toques)]} ms"
     ok(f"{minutos} minutos: os {vezes} toques nas duas faixas, a {pior} ms uma da outra no pior")
+
+    # Contado depois do primeiro quinto, com tudo já aberto. Os 5 MB por minuto que
+    # a janela vazava eram 1 GB numa reunião de três horas.
+    cresceu = {quem: pesos[-1].get(quem, 0) - mb for quem, mb in pesos[1].items()}
+    for (nome, pid), mb in cresceu.items():
+        if mb > 20:
+            print(f"── {nome}\n" + rodar("sudo", "vmmap", "--summary", pid, exigir=False)[-6000:]
+                  + "\n" + rodar("sudo", "heap", "-s", pid, exigir=False)[:6000])
+    assert max(cresceu.values()) <= 20, f"a memória cresceu, em MB: {cresceu}"
+    ok(f"a memória não cresce com o tempo: em MB, {cresceu}")
 
 
 if __name__ == "__main__":

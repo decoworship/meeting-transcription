@@ -43,7 +43,7 @@ echo "==> compilando a janela"
 APP="$AQUI/PulseMeet.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/nucleo"
-xcrun swiftc -O -swift-version 5 -target arm64-apple-macos13.0 \
+xcrun swiftc -O -suppress-warnings -swift-version 5 -target arm64-apple-macos13.0 \
   -o "$APP/Contents/MacOS/PulseMeet" "$AQUI"/Sources/PulseMeet/*.swift
 cp "$AQUI/Info.plist" "$APP/Contents/Info.plist"
 cp "$AQUI/PulseMeet.icns" "$APP/Contents/Resources/"
@@ -67,8 +67,10 @@ rsync -a --delete "$AQUI/motores/diarizacao/" "$APOIO/motores/diarizacao/"
 for m in asr legenda modelos ocr; do rsync -a "$AQUI/motores/$m/" "$APOIO/motores/$m/"; done
 rsync -a --delete "$AQUI/extensao-meet/" "$APOIO/extensao-meet/"
 
-echo "==> conferindo os motores neste Mac"
-"$APOIO/motores/python/bin/python3" - <<'PY'
+echo "==> conferindo os motores neste Mac (na primeira vez, prepara a placa de vídeo)"
+# Eles avisam muito ao abrir, e nada disso é defeito: só interessa se falharem.
+"$APOIO/motores/python/bin/python3" - 2>"$AQUI/motores.log" <<'PY' \
+  || { cat "$AQUI/motores.log" >&2; parar "Os motores não abriram neste Mac. O motivo está acima."; }
 import ctranslate2, cv2, faster_whisper, onnxruntime, pyannote.pipeline, scipy, sklearn
 import transcribe_cpp
 print("    motores: ok, onnxruntime", onnxruntime.__version__)

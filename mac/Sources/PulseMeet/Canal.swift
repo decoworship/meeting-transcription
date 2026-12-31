@@ -107,7 +107,7 @@ final class Canal: @unchecked Sendable {
     }
 
     private func lerTudo() {
-        let f = saida.fileHandleForReading
+        let f = saida.fileHandleForReading.fileDescriptor
         while let cabeca = ler(f, 5) {
             let b = [UInt8](cabeca)
             let n = Int(b[1]) | Int(b[2]) << 8 | Int(b[3]) << 16 | Int(b[4]) << 24
@@ -116,11 +116,16 @@ final class Canal: @unchecked Sendable {
         }
     }
 
-    private func ler(_ f: FileHandle, _ n: Int) -> Data? {
-        var d = Data()
-        while d.count < n {
-            guard let p = try? f.read(upToCount: n - d.count), !p.isEmpty else { return nil }
-            d.append(p)
+    /// Pelo `read` do sistema, e não pelo FileHandle: o que ele devolve só sai da
+    /// memória quando a thread acaba, e esta vive enquanto o app viver.
+    private func ler(_ f: Int32, _ n: Int) -> Data? {
+        var d = Data(count: n)
+        var lidos = 0
+        while lidos < n {
+            let r = d.withUnsafeMutableBytes { read(f, $0.baseAddress! + lidos, n - lidos) }
+            if r < 0 && errno == EINTR { continue }
+            guard r > 0 else { return nil }
+            lidos += r
         }
         return d
     }

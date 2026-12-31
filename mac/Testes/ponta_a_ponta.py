@@ -142,6 +142,14 @@ def main():
         # Se o Metal faltar, a prova segue na CPU e diz em qual rodou, em vez de
         # parar no aviso que o app dá.
         (dados / "app.json").write_text(json.dumps({"permitir_cpu": True, "legenda_ao_vivo": True}))
+        # O motor de ata conta aqui a que velocidade lê e escreve.
+        os.environ["LLAMA_ARG_LOG_FILE"] = str(casa / "llama.log")
+        # A placa virtual do GitHub não multiplica matrizes, e o llama.cpp devolve
+        # cada conta ao processador: a mesma ata levou 10 minutos numa rodada e
+        # passou de 25 em outra. Num Mac de verdade a prova usa a placa.
+        if subprocess.run(["sysctl", "-n", "kern.hv_vmm_present"],
+                          capture_output=True, text=True).stdout.strip() == "1":
+            os.environ["LLAMA_ARG_DEVICE"] = "none"
         c = Casca(casa, "--gravacoes", str(grav))
         c.esperar_comando("pronto", 30)
         try:
@@ -149,8 +157,9 @@ def main():
         finally:
             c.p.stdin.close()
             c.p.wait(20)
-            registro = dados / "registro.log"
-            print("── registro.log\n" + (registro.read_text() if registro.exists() else "(não há)"))
+            for registro in (dados / "registro.log", casa / "llama.log"):
+                if registro.exists():
+                    print(f"── {registro.name}\n{registro.read_text(errors='replace')}")
     print("tudo certo")
 
 
@@ -224,9 +233,9 @@ def do_texto_a_ata(c, casa, grav):
     r = c.pedir("baixar-motor-de-ata", prazo=300)
     assert not r.get("erro") and r["motor_de_ata"]["instalado"], r
     servidor = pathlib.Path(r["motor_de_ata"]["pasta"]) / "llama-server"
-    v = subprocess.run([servidor, "--version"], capture_output=True, text=True, timeout=60)
-    assert v.returncode == 0, v
-    ok("o motor de ata baixou, extraiu e abre")
+    v = subprocess.run([servidor, "--list-devices"], capture_output=True, text=True, timeout=60)
+    assert v.returncode == 0 and "MTL0" in v.stdout + v.stderr, v
+    ok("o motor de ata baixou, abre e acha a placa do Mac")
     r = c.pedir("baixar-pacote", prazo=900, modelo="qwen3-4b-instruct")
     assert not r.get("erro"), r["erro"]
     ok("o modelo de ata baixou")

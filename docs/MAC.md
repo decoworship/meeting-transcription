@@ -1,7 +1,8 @@
 # PulseMeet no Mac
 
-**Estado em 30/12/2026: escrito e provado até onde o Linux alcança. Nunca rodou
-num Mac.** A seção "A primeira prova" é o que falta.
+**Estado em 30/12/2026: instala, abre, grava e transcreve num Mac do GitHub, um
+M1 virtual.** Falta o Mac de uma pessoa: a seção "O que só um Mac de verdade
+prova" diz o quê.
 
 Alvo: Mac com chip Apple e macOS 13.4 ou mais novo. A máquina de referência é um
 M1 com 8 GB.
@@ -32,6 +33,21 @@ assinatura, e trocar o app apagaria os modelos baixados.
 o reamostrador, o preenchimento dos buracos e o mudo que escreve silêncio são os
 mesmos do Windows, chamados pela `Gravacao/FaixaRecebida.cs`. Se o microfone
 some no meio da reunião, a captura segue no padrão do sistema.
+
+**A faixa que para sem avisar é reaberta** (`Vigia.swift`). Do ScreenCaptureKit há
+relato de parar em silêncio depois de 10 a 15 minutos
+([fórum da Apple](https://developer.apple.com/forums/thread/822439)), e a voz dos
+outros sumiria do resto da reunião. Uma captura viva entrega blocos mesmo em
+silêncio; a que passa 5 s sem entregar, a casca fecha e abre de novo, e segue
+tentando. Fechar vem antes: aberta ao lado da velha depois de o serviço de som do
+macOS cair, a nova só entregava silêncio.
+
+**Sem tela acesa não há som do sistema.** O ScreenCaptureKit captura a partir de
+uma tela, e com ela apagada para. Por isso o app a mantém acesa enquanto grava.
+Se a pessoa a apagar ou bloquear o Mac, a voz dos outros falta até ela acender; o
+microfone segue. A saída é a captura só de áudio do Core Audio (macOS 14.4 em
+diante), que também dispensaria a permissão de gravar a tela e o aviso mensal do
+macOS 15.
 
 **Se a casca morrer, a gravação se salva.** O pipe fecha, e o núcleo encerra os
 WAV e escreve o `meta.json` antes de sair.
@@ -71,9 +87,9 @@ bash meeting-transcription/mac/instalar_do_github.sh
 Ele baixa o .NET e o uv para dentro de `dist/mac/ferramentas`, busca só os
 modelos (~250 MB) no pacote de motores já publicado nos releases, monta e
 instala. Atualizar é `git pull` e o mesmo comando; `dist/mac` só serve para a
-próxima vez ser mais rápida, e pode ser apagado. O segredo do Google não está no repositório, que é público: para ter a
-agenda, copie o `google_client_secret.json` para `~/.meeting-recorder/` no Mac
-antes de rodar.
+próxima vez ser mais rápida, e pode ser apagado. O segredo do Google não está no
+repositório, que é público: para ter a agenda, copie o `google_client_secret.json`
+para `~/.meeting-recorder/` no Mac antes de rodar.
 
 **Do pacote montado no WSL:**
 
@@ -95,39 +111,55 @@ ligada uma permissão que não vale. Com um certificado nas Chaves,
 
 ## O que está provado, e como
 
+O `.github/workflows/mac.yml` roda tudo a cada envio, num Mac que instala o app
+como quem clonou o repositório.
+
 | Prova | O que cobre |
 |---|---|
-| `python3 tools/provar_nucleo_mac.py` | o núcleo inteiro com uma casca de mentira: página, ponte, gravação, faixa que cai, casca que morre, `--mcp`. Com `NUCLEO=<binário>`, prova o publicado e aparado |
-| `mac/Testes/provar.sh` | o `Canal.swift` e o `Arquivos.swift` de verdade contra o núcleo de verdade |
-| `Tests/MacTests.cs` | paridade dos recursos da página, extração do pacote de ata, faixa mutada |
-| `.github/workflows/mac.yml` | compila e abre o app num Mac do GitHub |
+| `mac/Testes/captura_real.py` | grava com o app instalado, pelos cliques no ícone da barra de menus: as duas faixas, o alinhamento, o volume, o mudo, a saída de som que muda no meio, o serviço de som que cai, a captura do macOS que trava e morre, a tela que apaga; e, com `--longa`, vinte minutos sem ninguém mexer no Mac. Só na máquina do GitHub, porque mexe nas permissões do macOS |
+| `mac/Testes/ponta_a_ponta.py` | legenda ao vivo, transcrição, os dois separadores de falantes e uma ata, com os motores instalados e a voz do `say` |
+| `mac/Testes/provar.sh` | o canal, os arquivos e o vigia da casca contra o núcleo; com uma pasta para as fotos, também a interface no WebKit do Mac: tocar, pular, copiar e percorrer as telas |
+| `python3 tools/provar_nucleo_mac.py` | o núcleo com uma casca de mentira: página, ponte, gravação, faixa que cai, casca que morre, `--mcp`. Roda também no Linux |
+| `Tests/MacTests.cs` | paridade dos recursos da página, extração do pacote de ata, faixa mutada, faixa que cai e volta |
 
 Os pacotes de `mac/pacotes.txt` são mais novos que os do Windows. Num minuto de
 reunião real, a separação de falantes saiu idêntica nos dois conjuntos, com o
-community-1 e com o Nemotron-3. A interface foi aberta no WebKit 27.2 para Linux
-com o adaptador da casca, sem erro de JavaScript.
+community-1 e com o Nemotron-3.
 
-**Nada disso prova** a captura de áudio, as permissões, o Metal nem a memória.
+## Medidas
 
-## A primeira prova
+No M1 virtual do GitHub (macOS 26, 7 GB), em 30/12/2026, com 76 s de conversa em
+duas vozes sintéticas:
 
-Na ordem, porque cada uma depende da anterior:
-
-1. `bash instalar.command` termina, e a janela abre;
-2. as duas permissões aparecem, são dadas, e o app é reaberto;
-3. **gravar um minuto** com um vídeo tocando e falando por cima: as duas faixas
-   têm som, e tocam na conferência, inclusive pulando para o meio;
-4. tirar o fone no meio de uma gravação: ela continua no microfone do Mac;
-5. baixar o Parakeet e transcrever: o Diagnóstico tem de dizer Metal, e o tempo
-   vai para a tabela abaixo;
-6. gerar uma ata, com o navegador fechado. É onde os 8 GB apertam.
-
-| Medida | M1, 8 GB |
+| | |
 |---|---|
-| Transcrição, × o tempo real | |
-| Separação de falantes, × o tempo real | |
-| Ata de uma hora | |
-| Pico de memória | |
+| Transcrição (Parakeet Ultra, Metal) | 16 a 23 s |
+| Separação com o Nemotron-3 (processador) | 8 s |
+| Separação com o community-1 (processador) | 182 s |
+| Memória dos motores, no pico | 1,6 GB com o Nemotron-3; 3,0 GB com o community-1 |
+| Legenda ao vivo (Metal) | primeiro texto aos 2,2 s; 76 s de fala processados em 99 s |
+| Ata de quatro falas (Qwen3 4B, Metal) | 10 min; pico de 3,0 GB |
+
+**A placa de lá é virtual, e não tem as instruções de matriz que o Metal usa num
+M1 de verdade.** É por isso que a legenda não acompanha a fala e a ata demora:
+nenhum destes tempos vale para o Mac de uma pessoa.
+
+O texto vale. O mesmo áudio, refeito no Linux só com o processador, deu as mesmas
+66 de 119 palavras na legenda, e 92 contra 93 na transcrição: os erros são da voz
+sintética, e não do Metal.
+
+## O que só um Mac de verdade prova
+
+1. as permissões dadas por uma pessoa: o app pede as duas ao abrir, e a de
+   gravação de tela só vale depois de reabrir;
+2. **gravar um minuto** falando por cima de um vídeo, com o microfone e o fone
+   de verdade, e tirar o fone no meio;
+3. **uma reunião longa.** Há quem relate, no ScreenCaptureKit, o som que some
+   depois de uns 10 minutos com a captura ainda rodando
+   ([OBS](https://obsproject.com/forum/threads/macos-screen-capture-audio-stops-after-10-minutes-of-recording.196331/)):
+   se vierem blocos de silêncio em vez de nenhum, o vigia não percebe;
+4. a velocidade, da legenda principalmente;
+5. gerar uma ata com o navegador aberto, que é onde os 8 GB apertam.
 
 O registro fica no `registro.log`, na mesma pasta de dados do Windows
 (`~/.meeting-transcription`), e a tela de Diagnóstico o copia.

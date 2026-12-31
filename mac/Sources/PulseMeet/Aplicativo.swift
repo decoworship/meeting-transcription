@@ -21,6 +21,7 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
     private var gravando = false
     private var mudo = false
     private var status = "Abrindo…"
+    private var icone = ""
     private var titulo: String?
     private var pasta: String?
     private var saindo = false
@@ -312,8 +313,13 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
     }
 
     private func atualizarBarra(_ cor: String = "cinza") {
+        item.button?.toolTip = "PulseMeet: \(status)"
+        item.button?.setAccessibilityLabel("PulseMeet: \(status)")
+        // Gravando, isto roda a cada segundo, e quase sempre só o relógio mudou.
         let simbolo = !gravando ? "waveform" : mudo ? "mic.slash.fill" : "record.circle.fill"
-        let img = NSImage(systemSymbolName: simbolo, accessibilityDescription: status)
+        guard icone != simbolo + cor else { return }
+        icone = simbolo + cor
+        let img = NSImage(systemSymbolName: simbolo, accessibilityDescription: nil)
         let cores: [String: NSColor] = [
             "vermelho": .systemRed, "laranja": .systemOrange, "amarelo": .systemYellow,
         ]
@@ -323,7 +329,6 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
             img?.isTemplate = true
             item.button?.image = img
         }
-        item.button?.toolTip = "PulseMeet: \(status)"
     }
 
     /// Montado ao abrir, com o estado daquele instante.
