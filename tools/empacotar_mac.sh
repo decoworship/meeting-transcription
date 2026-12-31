@@ -95,8 +95,10 @@ for f in nemotron-3/step.onnx nemotron-3/embed.onnx community-1/segmentation/mod
 done
 [[ -f "$KIT/motores/ocr/modelos/PP-OCRv6_rec_small.onnx" ]] || reprovar "faltam os modelos de OCR"
 # Uma biblioteca de Linux ou de Intel instala calada e só falha ao importar.
-ruins=$(find "$KIT/motores/python" -type f \( -name '*.so' -o -name '*.dylib' \) -print0 \
-  | xargs -0 file | grep -v "arm64" || true)
+# Por arquivo, e não por linha: nas universais o `file` da Apple escreve uma
+# linha por arquitetura, e a do Intel não é defeito.
+ruins=$(find "$KIT/motores/python" -type f \( -name '*.so' -o -name '*.dylib' \) -exec sh -c '
+  for f; do case "$(file "$f")" in *arm64*) ;; *) echo "$f" ;; esac; done' sh {} +)
 [[ -z "$ruins" ]] || reprovar "bibliotecas que não são de Mac arm64:
 $ruins"
 
