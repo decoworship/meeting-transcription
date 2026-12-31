@@ -67,6 +67,15 @@ jobs:
       - name: O canal, os arquivos e a página da casca
         if: ${{ !cancelled() && steps.instalar.outcome == 'success' }}
         run: mac/Testes/provar.sh "$NUCLEO" "$RUNNER_TEMP/telas"
+      - name: Atualizar por cima não apaga o que a pessoa baixou
+        if: ${{ !cancelled() && steps.instalar.outcome == 'success' }}
+        run: |
+          motores="$HOME/Library/Application Support/PulseMeet/motores"
+          for m in asr legenda ata; do mkdir -p "$motores/$m/modelos"; touch "$motores/$m/modelos/baixado.gguf"; done
+          pkill -x PulseMeet || true; sleep 4
+          bash mac/instalar_do_github.sh
+          for m in asr legenda ata; do ls "$motores/$m/modelos/baixado.gguf"; done
+          sleep 5; pgrep -x PulseMeet
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() && steps.instalar.outcome == 'success' }}
         with:
