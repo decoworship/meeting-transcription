@@ -146,7 +146,7 @@ duas vozes sintéticas:
 | Memória dos motores, no pico | 1,6 GB com o Nemotron-3; 3,0 GB com o community-1 |
 | Legenda ao vivo (processador, 2 threads) | acompanha a fala; no Metal de lá, metade da velocidade dela |
 | Ata de quatro falas (Qwen3 4B, só no processador) | 2 a 6 min, conforme a máquina do dia |
-| Vinte minutos gravando | a memória não cresce: 91 MB na janela e 60 no núcleo, do começo ao fim |
+| Vinte minutos gravando | a memória não cresce, pelo Monitor de Atividade: 25 MB na janela, 32 a 42 no núcleo, e a página oscila entre 50 e 72 |
 
 **A placa de lá é virtual, e não tem as instruções de matriz que o Metal usa num
 M1 de verdade.** Cada multiplicação de matriz volta para o processador, e nenhum
