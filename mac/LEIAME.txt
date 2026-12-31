@@ -16,7 +16,9 @@ bloqueia o que veio da internet. Pelo Terminal, não.
 
 Na primeira abertura
 --------------------
-- Permita o acesso à pasta Documentos: é nela que ficam as gravações.
+- Permita o acesso à pasta Documentos: é nela que ficam as gravações. Se a sua
+  sincroniza com o iCloud, escolha outra pasta em Ajustes, Geral: cada hora
+  de reunião ocupa uns 350 MB.
 - Libere o Microfone.
 - Libere Gravação de Tela e Áudio do Sistema. É assim que o macOS chama a
   permissão para ouvir a voz dos outros; a tela não é gravada. Depois, saia do

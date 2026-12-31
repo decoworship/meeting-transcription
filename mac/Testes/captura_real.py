@@ -34,7 +34,8 @@ JANELA = 800           # 50 ms a 16 kHz, 22 ciclos inteiros de 440 Hz
 
 
 def rodar(*c, exigir=True, prazo=60):
-    r = subprocess.run(c, capture_output=True, text=True, timeout=prazo)
+    # `replace` porque o pmset não escreve os acentos em UTF-8.
+    r = subprocess.run(c, capture_output=True, text=True, errors="replace", timeout=prazo)
     if exigir and r.returncode:
         raise RuntimeError(f"{' '.join(c)[:200]}\n{r.stdout}{r.stderr}")
     return (r.stdout + r.stderr).strip()
@@ -172,11 +173,13 @@ def gravar(grav, enquanto):
     """Grava enquanto `enquanto` acontece; devolve o volume do tom em cada faixa."""
     antes = set(grav.glob("*/mic.wav"))
     menu("Gravar")
-    time.sleep(3)
-    enquanto()
-    time.sleep(1.5)
-    menu("Encerrar a gravação")
-    time.sleep(3)
+    try:
+        time.sleep(3)
+        enquanto()
+        time.sleep(1.5)
+    finally:   # a prova seguinte começa com nada gravando
+        menu("Encerrar a gravação")
+        time.sleep(3)
     pasta = (set(grav.glob("*/mic.wav")) - antes).pop().parent
     mic, sis = ler(pasta / "mic.wav"), ler(pasta / "system.wav")
     vm, vs = volume_do_tom(mic), volume_do_tom(sis)
