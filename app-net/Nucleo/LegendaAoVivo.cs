@@ -238,9 +238,7 @@ public sealed class LegendaAoVivo : IDisposable
     /// <b>Por que são dois.</b> Cancelar o <see cref="_cancelar"/> mata o
     /// processo do sidecar (<c>MotorSidecar.LegendarAsync</c> registra o
     /// <c>Matar</c> no token), e matar o processo pula o <c>finalize()</c> — que
-    /// é justamente quem devolve o texto quando nada firmou durante a reunião.
-    /// Em 15/09/2026 isso custou 46 minutos de fala: o motor tinha 14.428
-    /// caracteres guardados no prefixo tentativo e o app o matou antes de pedir.
+    /// é quem solta o último segundo de fala, e o que mais houver na fila.
     /// <para>
     /// O suave fecha o canal, o canal manda <c>encerrar</c>, o motor finaliza e
     /// devolve. O duro continua existindo como último recurso, com prazo.
@@ -344,10 +342,9 @@ public sealed class LegendaAoVivo : IDisposable
                       && char.IsLetterOrDigit(anteriorBruto[^1])
                       && char.IsLetterOrDigit(novo[0]);
 
-        // **A guarda existe porque o relógio pode andar para trás.** O motor
-        // recomeça o fluxo quando ele trava, e o acumulado deveria atravessar os
-        // recomeços — mas um intervalo invertido chegaria à diarização como
-        // sobreposição zero, e o trecho sairia sem falante, em silêncio.
+        // **A guarda existe porque o relógio já andou para trás.** O motor
+        // soma o tempo dos fluxos que trocou, e uma conta errada dele chegaria à
+        // diarização como sobreposição zero: trecho sem falante, em silêncio.
         long de = Math.Min(anteriorMs, ateMs);
         long ate = Math.Max(anteriorMs, ateMs);
 
@@ -406,9 +403,8 @@ public sealed class LegendaAoVivo : IDisposable
     /// Para de ler, espera o motor devolver o texto, e só então desiste.
     /// </summary>
     /// <remarks>
-    /// <b>Devolve rápido no caso sadio</b> — o motor já mandou tudo pelos
-    /// parciais e o <c>encerrar</c> só confirma. A espera existe para o caso
-    /// doente, que é onde está o texto que ninguém viu.
+    /// <b>Devolve rápido no caso sadio</b> — só falta o último segundo. A espera
+    /// existe para o motor que ficou atrás da fala, e ainda tem áudio na fila.
     /// </remarks>
     public async Task EncerrarAsync(TimeSpan espera)
     {
@@ -453,17 +449,13 @@ public sealed class LegendaAoVivo : IDisposable
 
             // **A leitura para no suave; o motor, só no duro.** É o que dá ao
             // `encerrar` a chance de rodar o `finalize()` antes de o processo
-            // morrer.
+            // morrer. Ela começa mesmo com o suave já dado: é quem fecha o canal.
             using var suave = CancellationTokenSource.CreateLinkedTokenSource(
                 ct, _parar.Token);
-            var lendo = Task.Run(
-                () => LerAsync(canal.Writer, mic, sistema, suave.Token), suave.Token);
+            var lendo = Task.Run(() => LerAsync(canal.Writer, mic, sistema, suave.Token));
 
-            string firme = await motor.LegendarAsync(
+            await motor.LegendarAsync(
                 canal.Reader, p => Entregar(p, mic, sistema), _idioma, ct);
-
-            Firme = firme;
-            SalvarOFinal(firme);
             await lendo;
         }
         catch (OperationCanceledException)
@@ -483,9 +475,12 @@ public sealed class LegendaAoVivo : IDisposable
         }
     }
 
-    /// <summary>Lê as faixas em quadros e os entrega ao canal, no ritmo do áudio.</summary>
+    /// <summary>
+    /// Lê as faixas em quadros e os entrega ao canal, no ritmo do áudio, até a
+    /// gravação parar e não sobrar nada em disco.
+    /// </summary>
     private async Task LerAsync(ChannelWriter<float[]> canal, string mic,
-                                string sistema, CancellationToken ct)
+                                string sistema, CancellationToken parar)
     {
         try
         {
@@ -497,17 +492,22 @@ public sealed class LegendaAoVivo : IDisposable
             // sem erro em lugar nenhum.
             long lidas = 0;
             int porQuadro = (int)(QuadroS * Faixas.TaxaDeAmostragem);
+            // Acorda também quando a gravação para, sem lançar.
+            Task UmQuadro() => Task.WhenAny(Task.Delay(TimeSpan.FromSeconds(QuadroS), parar));
 
-            while (!ct.IsCancellationRequested)
+            while (true)
             {
+                // **Parar não corta a última palavra.** O que a folga segurava já
+                // está em disco, e daqui em diante se lê sem ela.
+                bool parou = parar.IsCancellationRequested;
                 double de = lidas / (double)Faixas.TaxaDeAmostragem;
                 double ate = (lidas + porQuadro) / (double)Faixas.TaxaDeAmostragem;
 
-                if (PrecisaEsperar(File.Exists(sistema), SegundosEmDisco(sistema), ate))
+                if (!parou && PrecisaEsperar(File.Exists(sistema), SegundosEmDisco(sistema), ate))
                 {
                     // **Sem relógio de parede** — quem manda é o que existe em
                     // disco, e um relógio adiantado leria silêncio como fala.
-                    await Task.Delay(TimeSpan.FromSeconds(QuadroS), ct);
+                    await UmQuadro();
                     continue;
                 }
 
@@ -524,16 +524,16 @@ public sealed class LegendaAoVivo : IDisposable
                 // veio torna o arredondamento inofensivo por construção.
                 if (quadro.Length == 0)
                 {
-                    await Task.Delay(TimeSpan.FromSeconds(QuadroS), ct);
+                    if (parou) return;
+                    await UmQuadro();
                     continue;
                 }
 
                 lidas += quadro.Length;
-                await canal.WriteAsync(quadro, ct);
+                if (!canal.TryWrite(quadro)) return;   // o motor já se foi
                 Quadros++;
             }
         }
-        catch (OperationCanceledException) { }
         catch (Exception e)
         {
             Registro.Escrever("legenda", $"a leitura parou: {e.Message}");
@@ -564,8 +564,8 @@ public sealed class LegendaAoVivo : IDisposable
             double de = Math.Max(0, ate - 1.0);
             if (ate > de)
             {
-                double rmsMic = Faixas.Rms(Faixas.LerJanela(mic, de, ate), 0, ate - de);
-                double rmsSis = Faixas.Rms(Faixas.LerJanela(sistema, de, ate), 0, ate - de);
+                double rmsMic = Faixas.Rms(Faixas.LerJanelaViva(mic, de, ate), 0, ate - de);
+                double rmsSis = Faixas.Rms(Faixas.LerJanelaViva(sistema, de, ate), 0, ate - de);
                 dono = rmsMic >= Montagem.RmsMinimoDoDono
                     && rmsMic > rmsSis * Montagem.MargemDoDono;
             }
@@ -578,8 +578,7 @@ public sealed class LegendaAoVivo : IDisposable
 
         // **O delta, e não o acumulado.** O motor manda o prefixo firme inteiro
         // a cada parcial; o que a tela precisa é do que cresceu. Comparar por
-        // prefixo é seguro porque o `stable_prefix` do LocalAgreement só
-        // acrescenta — é o que a palavra "stable" promete.
+        // prefixo é seguro porque o modelo não volta atrás no que escreveu.
         long anteriorMs = _ateAnterior;
         string novo = p.Firme.StartsWith(Firme, StringComparison.Ordinal)
             ? p.Firme[Firme.Length..]
@@ -662,33 +661,6 @@ public sealed class LegendaAoVivo : IDisposable
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
-    }
-
-    /// <summary>
-    /// O texto que só apareceu no <c>finalize()</c>, quando nada firmou antes.
-    /// </summary>
-    /// <remarks>
-    /// <b>Só quando não há turno nenhum</b>, e a restrição é deliberada. O caso
-    /// que isto atende é o da sessão que nunca confirma: o prefixo tentativo
-    /// cresce por 46 minutos, o <c>Entregar</c> nunca cria turno, e o texto
-    /// inteiro só existe depois do <c>finalize()</c>. Se houver **algum** turno,
-    /// o caminho incremental funcionou, e emendar o acumulado por cima
-    /// arriscaria duplicar texto — o que é pior que não emendar.
-    /// <para>
-    /// <b>Sai sem dono.</b> O texto veio de uma vez, sem um ponto no tempo onde
-    /// medir o RMS das duas faixas; afirmar que é seu sem saber é o erro que a
-    /// <see cref="Entregar"/> evita pelo mesmo motivo.
-    /// </para>
-    /// </remarks>
-    private void SalvarOFinal(string firme)
-    {
-        if (_turnos.Count > 0 || firme.Trim().Length == 0) return;
-
-        _turnos.Add(new TurnoDaLegenda { Dono = false, Texto = firme.TrimStart() });
-        Gravar();
-        Registro.Escrever("legenda",
-            $"nada firmou durante a reunião — {firme.Length} caracteres salvos "
-            + "pelo finalize().");
     }
 
     /// <summary>O que a legenda deixou numa gravação, ou <c>null</c>.</summary>

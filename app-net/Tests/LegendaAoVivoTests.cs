@@ -1,4 +1,5 @@
 using MeetingApp.Nucleo;
+using MeetingRecorder.Core;
 using Xunit;
 
 namespace MeetingApp.Tests;
@@ -311,6 +312,68 @@ public sealed class LegendaAoVivoTests
         for (int i = 0; i < amostras; i++) w.Write((short)(i % 1000));
     }
 
+    // ─────────────────────────────── a gravação de ponta a ponta, com motor falso
+
+    /// <summary>
+    /// Legenda 2,1 s de fala no microfone, com os WAVs ainda abertos — como estão
+    /// quando a gravação avisa que parou.
+    /// </summary>
+    private static async Task<List<TrechoDaLegenda>> LegendarUmaGravacao(bool pararLogo = false)
+    {
+        string pasta = Directory.CreateTempSubdirectory("legenda").FullName;
+        try
+        {
+            using var mic = new CrashSafeWavWriter(Path.Combine(pasta, "mic.wav"));
+            using var sistema = new CrashSafeWavWriter(Path.Combine(pasta, "system.wav"));
+            int amostras = Faixas.TaxaDeAmostragem * 21 / 10;
+            mic.Escrever([.. Enumerable.Range(0, amostras).Select(i => 0.2f * MathF.Sin(i * 0.1f))]);
+            sistema.Escrever(new float[amostras]);
+
+            var ouviu = new TaskCompletionSource();
+            var motores = SemMotores() with
+            {
+                Python = "python3",
+                ScriptLegenda = Path.Combine(AppContext.BaseDirectory, "motor_da_legenda_de_teste.py"),
+            };
+            var legenda = new LegendaAoVivo(pasta, motores, new Dictionary<string, string>(),
+                                            _ => ouviu.TrySetResult());
+            legenda.Comecar();
+            if (!pararLogo) await ouviu.Task.WaitAsync(TimeSpan.FromSeconds(20));
+            await legenda.EncerrarAsync(TimeSpan.FromSeconds(20));
+            return LegendaAoVivo.Ler(pasta)!.Trechos;
+        }
+        finally { Directory.Delete(pasta, true); }
+    }
+
+    /// <summary>O último instante gravado entra na legenda, com o horário dele.</summary>
+    /// <remarks>
+    /// O fim se perdia duas vezes: a leitura parava meio segundo antes do fim do
+    /// arquivo, e o que o modelo só solta ao encerrar não chegava ao disco.
+    /// </remarks>
+    [Fact]
+    public async Task ALegendaVaiAteOFimDaGravacao()
+    {
+        var trechos = await LegendarUmaGravacao();
+
+        Assert.Equal(["Bom dia", "a todos"], trechos.Select(t => t.Texto));
+        Assert.Equal(2100, trechos[^1].FimMs);
+    }
+
+    /// <summary>Parar antes de o modelo carregar ainda legenda o que foi gravado.</summary>
+    [Fact]
+    public async Task UmaGravacaoCurtaDemaisParaOModeloCarregarTemLegenda() =>
+        Assert.Equal(2100, (await LegendarUmaGravacao(pararLogo: true))[^1].FimMs);
+
+    /// <summary>A sua fala sai como sua enquanto a gravação corre.</summary>
+    /// <remarks>
+    /// O header do WAV só é reescrito a cada 10 s, e a leitura que o respeita não
+    /// via o segundo que acabou de firmar: em 24 reuniões do acervo, só 25% dos
+    /// trechos em que o microfone dominava saíram marcados (31/12/2026).
+    /// </remarks>
+    [Fact]
+    public async Task ASuaFalaESuaMesmoComOHeaderAtrasado() =>
+        Assert.True((await LegendarUmaGravacao())[0].Dono);
+
     // ─────────────────────────────── o carimbo de tempo (VIVO-1)
 
     [Fact]
@@ -356,9 +419,9 @@ public sealed class LegendaAoVivoTests
     [Fact]
     public void UmRelogioQueAndaParaTrasNaoViraIntervaloNegativo()
     {
-        // O motor recomeça o fluxo quando ele trava, e o acumulado atravessa os
-        // recomeços — mas confiar nisso sem guarda deixaria um intervalo
-        // invertido chegar à diarização, que o leria como sobreposição zero.
+        // O motor troca o fluxo no silêncio e soma o tempo dos anteriores — mas
+        // confiar nisso sem guarda deixaria um intervalo invertido chegar à
+        // diarização, que o leria como sobreposição zero.
         var trechos = new List<TrechoDaLegenda>();
         var turnos = new List<TurnoDaLegenda>();
 

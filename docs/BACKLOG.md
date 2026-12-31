@@ -1355,6 +1355,30 @@ ponto dessa troca**, não maximizando um eixo só.
 **O que destrava:** se a pontuação voltar, o `VIVO-1` pode quebrar o turno no
 ponto final sem o Smart-Turn, e a ata que parte da legenda recebe frases.
 
+### VIVO-9 · A legenda que não firmava, com horário errado e sem o fim — `bug` · feito em 31/12/2026
+
+Quatro defeitos, achados ao levar a legenda para o Mac. Existiam no Windows desde
+a Fase 7:
+
+- **não firmava**: em uma de cada três partidas, nada saía por 45 s, e então saía
+  tudo de uma vez. A causa era a conta que o `transcribe.cpp` faz do texto firme, e
+  não o modelo ([FASE7-ROTA.md](FASE7-ROTA.md), `R6`);
+- **horário errado** depois disso, o que também errava o falante: em 89 de 182
+  legendas do acervo o tempo volta, e em 7 passa do fim da reunião;
+- **o fim se perdia**: 63 de 179 legendas acabam antes da última fala. A leitura
+  parava até 0,9 s antes do fim do arquivo, o que o modelo só solta ao encerrar não
+  ia para o disco, e uma gravação parada antes de o modelo carregar saía vazia;
+- **a sua fala saía como de outra pessoa**: a conta de quem falou lia o WAV pelo
+  header, que só é reescrito a cada 10 s. Em 24 reuniões, só 25% dos trechos em que
+  o microfone dominava saíram marcados como seus.
+
+**Conferido em seis reuniões inteiras** (82 min), contra a transcrição final: 81,0%
+das palavras, e o que o app tinha gravado delas confere em 76,9%. Nenhum horário
+volta nem passa do áudio.
+
+**O que ainda pode faltar no fim:** se a placa ficar mais de 30 s atrás da fala, o
+app desiste do que resta ao parar. Aconteceu em 2 das 113 reuniões do registro.
+
 ---
 
 ## 8. Melhoria de modelos

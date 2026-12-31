@@ -422,6 +422,31 @@ dizendo em português que a legenda é rascunho que se reescreve.
 
 ### R6 · O fluxo que não firma — achado em uso real, 15/09/2026
 
+> **A causa foi achada e consertada em 31/12/2026, e não é do modelo.** O
+> `transcribe.cpp` só põe no `committed` o trecho do texto que confere, letra por
+> letra, com as peças que o modelo soltou. Só que ele compara o texto **aparado**,
+> sem espaço repetido, com as peças **cruas**: se o modelo solta uma peça que é só
+> um espaço e a seguinte também começa com espaço, os dois nunca mais conferem, e
+> nada mais firma. Acontece na partida de um fluxo em cada três, e também no meio
+> da fala. É assim da 0.4.1, que o app usa, até a 0.6.0.
+>
+> **O texto esteve sempre inteiro no `full`**, e ali já é definitivo: este modelo
+> não volta atrás no que escreveu. O motor agora lê o `full`, e o conserto nº 2
+> abaixo, que tratava o sintoma, saiu. O fim da fala, que o modelo só solta ao
+> encerrar, vai para o disco pelo mesmo caminho do resto.
+>
+> **O que ele custava, no acervo:** 6,6% das palavras chegaram à tela em blocos de
+> mais de 20 s, e em 89 de 182 legendas o horário volta, porque o recomeço somava
+> o tempo do fluxo antigo duas vezes.
+>
+> **O fluxo ainda é trocado, mas no silêncio, aos 15 s sem palavra nova.** Quem
+> passa muito tempo ouvindo silêncio perde o começo da fala seguinte: em 21 voltas
+> de silêncio do acervo, os primeiros 30 s saíram com 74 a 76% das palavras da
+> transcrição final trocando aos 15 s, e com 72% aos 45 s. O fluxo novo ouve de
+> novo os últimos 2 s, para não cortar a palavra que começava na troca.
+>
+> O que segue é o registro de setembro, com a explicação que se tinha.
+
 **O sintoma.** Uma reunião de 46 minutos saiu **inteira em cinza**: texto na tela
 o tempo todo, nada confirmado, e **nenhum `legenda.json` escrito**. O dono do
 produto perguntou se era por não ter falado. Não era.
