@@ -1,36 +1,64 @@
-# Compila a casca do Mac e a roda contra o núcleo, num Mac de verdade. É a única
+# Instala o PulseMeet num Mac de verdade, como quem clonou, e o usa. É a única
 # conferência de tipos do Swift que este projeto tem: o SDK do macOS não existe
-# no Linux, onde o resto é feito.
+# no Linux, onde o resto é feito. Ver docs/MAC.md.
 name: mac
 
 on:
   workflow_dispatch:
   push:
-    paths: ["mac/**", "app-net/**", "motores/**", "tools/empacotar_mac.sh", ".github/workflows/mac.yml"]
+    paths: ["mac/**", "app-net/**", "motores/**", "tools/*mac*", ".github/workflows/mac.yml"]
 
 permissions:
   contents: read
 
+# As máquinas Mac têm fila: a rodada velha não segura a nova.
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NUCLEO: /Applications/PulseMeet.app/Contents/Resources/nucleo/PulseMeetNucleo
+
 jobs:
   casca:
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 8.0.x
-      - name: Núcleo
+      - name: A casca compila
         run: |
-          dotnet publish app-net/AppMac/MeetingApp.Mac.csproj -c Release -r osx-arm64 \
-            --self-contained true -p:PublishSingleFile=true -p:PublishTrimmed=true -o nucleo-pub
-      - name: Canal e arquivos contra o núcleo
-        run: mac/Testes/provar.sh "$PWD/nucleo-pub/PulseMeetNucleo"
+          sw_vers; sysctl -n machdep.cpu.brand_string hw.memsize; xcrun swiftc --version
+          xcrun swiftc -typecheck -swift-version 5 -target arm64-apple-macos13.0 mac/Sources/PulseMeet/*.swift
       - name: Instalar como quem clonou
+        id: instalar
         run: bash mac/instalar_do_github.sh
-      - name: O app instalado segue aberto, com o núcleo
+      # Daqui em diante cada prova roda mesmo que a anterior reprove: uma rodada
+      # tem de contar tudo o que há para consertar.
+      - name: O app abre e a tela aparece
+        if: ${{ !cancelled() && steps.instalar.outcome == 'success' }}
         run: |
-          sleep 10
+          # Reaberto com uma pasta de gravações fora de Documentos, porque o
+          # aviso de permissão dela não tem quem o responda aqui.
+          pkill -x PulseMeet; sleep 4
+          if pgrep -f PulseMeetNucleo; then echo "o núcleo sobreviveu à casca"; exit 1; fi
+          open -n /Applications/PulseMeet.app --args --gravacoes "$RUNNER_TEMP/gravacoes"
+          sleep 15
+          screencapture -x "$RUNNER_TEMP/tela.png" || true
           pgrep -x PulseMeet && pgrep -f PulseMeetNucleo
           codesign --verify --strict /Applications/PulseMeet.app
           cat ~/.meeting-transcription/registro.log
+          pkill -x PulseMeet
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.instalar.outcome == 'success' }}
+        with:
+          name: tela
+          path: ${{ runner.temp }}/tela.png
+      - name: Canal e arquivos da casca contra o núcleo
+        if: ${{ !cancelled() && steps.instalar.outcome == 'success' }}
+        run: mac/Testes/provar.sh "$NUCLEO"
+      - name: O núcleo com uma casca de mentira
+        if: ${{ !cancelled() && steps.instalar.outcome == 'success' }}
+        run: python3 tools/provar_nucleo_mac.py
+      - name: Da fala à ata
+        if: ${{ !cancelled() && steps.instalar.outcome == 'success' }}
+        run: python3 -u mac/Testes/ponta_a_ponta.py --ata

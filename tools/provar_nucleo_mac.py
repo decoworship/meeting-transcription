@@ -66,12 +66,12 @@ class Casca:
                 return c
         raise AssertionError(f"o núcleo não mandou {cmd!r}")
 
-    def pedir(self, op, **c):
+    def pedir(self, op, prazo=15, **c):
         self.id += 1
         self.enviar("P", json.dumps({"id": self.id, "op": op, **c}).encode())
-        fim = time.monotonic() + 15
-        while time.monotonic() < fim:
-            r = json.loads(self.filas["P"].get(timeout=15))
+        fim = time.monotonic() + prazo
+        while (falta := fim - time.monotonic()) > 0:
+            r = json.loads(self.filas["P"].get(timeout=falta))
             if r["id"] == self.id and r.get("tipo") != "progresso":
                 return r
         raise AssertionError(f"sem resposta a {op}")
@@ -103,92 +103,97 @@ def ok(texto):
     print("  ok ·", texto, flush=True)
 
 
-with tempfile.TemporaryDirectory() as tmp:
-    casa = pathlib.Path(tmp)
-    grav = casa / "gravacoes"
-    c = Casca(casa, "--gravacoes", str(grav))
-    pronto = c.esperar_comando("pronto")
-    assert pronto["gravacoes"] == str(grav) and grav.is_dir()
-    ok(f"subiu, versão {pronto['versao']}")
+def main():
+    with tempfile.TemporaryDirectory() as tmp:
+        casa = pathlib.Path(tmp)
+        grav = casa / "gravacoes"
+        c = Casca(casa, "--gravacoes", str(grav))
+        pronto = c.esperar_comando("pronto")
+        assert pronto["gravacoes"] == str(grav) and grav.is_dir()
+        ok(f"subiu, versão {pronto['versao']}")
 
-    # A página: tudo o que o index e os módulos citam tem de existir.
-    fila, vistos = ["index.html"], set()
-    while fila:
-        nome = fila.pop()
-        if nome in vistos:
-            continue
-        vistos.add(nome)
-        status, tipo, corpo = c.recurso("/" + nome)
-        assert status == 200, f"{nome}: {status}"
-        if nome.endswith((".html", ".js", ".css")):
-            t = re.sub(r"/\*.*?\*/", "", corpo.decode(), flags=re.S)
-            pasta_url = os.path.dirname(nome)
-            achados = re.findall(r'(?:src|href)="/([\w./-]+)"', t) if nome.endswith(".html") else []
-            if nome.endswith(".js"):
-                achados += re.findall(r'from "\.?/([\w.-]+)"', t)
-            if nome.endswith(".css"):
-                for u in re.findall(r"""(?:url\(\s*|@import\s+)['"]?([^'")\s]+\.(?:css|ttf))""", t):
-                    achados.append(u.lstrip("/") if u.startswith("/") else os.path.normpath(os.path.join(pasta_url, u)))
-            fila += achados
-    assert c.recurso("/nao-existe.js")[0] == 404
-    assert len(vistos) > 25, vistos
-    ok(f"página completa: {len(vistos)} recursos")
+        # A página: tudo o que o index e os módulos citam tem de existir.
+        fila, vistos = ["index.html"], set()
+        while fila:
+            nome = fila.pop()
+            if nome in vistos:
+                continue
+            vistos.add(nome)
+            status, tipo, corpo = c.recurso("/" + nome)
+            assert status == 200, f"{nome}: {status}"
+            if nome.endswith((".html", ".js", ".css")):
+                t = re.sub(r"/\*.*?\*/", "", corpo.decode(), flags=re.S)
+                pasta_url = os.path.dirname(nome)
+                achados = re.findall(r'(?:src|href)="/([\w./-]+)"', t) if nome.endswith(".html") else []
+                if nome.endswith(".js"):
+                    achados += re.findall(r'from "\.?/([\w.-]+)"', t)
+                if nome.endswith(".css"):
+                    for u in re.findall(r"""(?:url\(\s*|@import\s+)['"]?([^'")\s]+\.(?:css|ttf))""", t):
+                        achados.append(u.lstrip("/") if u.startswith("/") else os.path.normpath(os.path.join(pasta_url, u)))
+                fila += achados
+        assert c.recurso("/nao-existe.js")[0] == 404
+        assert len(vistos) > 25, vistos
+        ok(f"página completa: {len(vistos)} recursos")
 
-    c.comando("dispositivos", entradas=[{"id": "m1", "nome": "Microfone do MacBook", "padrao": True}])
-    time.sleep(0.3)
-    d = c.pedir("dispositivos")["dispositivos"]
-    assert d["entradas"][0]["nome"] == "Microfone do MacBook" and not d.get("telas"), d
-    assert c.pedir("gravador")["gravador"]["gravando"] is False
-    ok("ponte responde")
+        c.comando("dispositivos", entradas=[{"id": "m1", "nome": "Microfone do MacBook", "padrao": True}])
+        time.sleep(0.3)
+        d = c.pedir("dispositivos")["dispositivos"]
+        assert d["entradas"][0]["nome"] == "Microfone do MacBook" and not d.get("telas"), d
+        assert c.pedir("gravador")["gravador"]["gravando"] is False
+        ok("ponte responde")
 
-    # Uma gravação de 6 s; o sistema emudece aos 3 e a captura dele cai aos 4.
-    r = c.pedir("gravar")
-    assert r["gravador"]["gravando"], r
-    c.esperar_comando("capturar")
-    t0, n = time.monotonic(), 0
-    bloco = TAXA // 50
-    caiu = False
-    while (t := time.monotonic() - t0) < 6:
-        while n * bloco / TAXA < t:
-            c.enviar("A", b"\0" + tom(440, n * bloco, bloco))
-            if n * bloco / TAXA < 3:
-                c.enviar("A", b"\1" + tom(880, n * bloco, bloco))
-            n += 1
-        if t > 4 and not caiu:
-            caiu = True
-            c.comando("captura-falhou", faixa="system", motivo="teste")
-        time.sleep(0.005)
-    c.pedir("parar-gravacao")
-    c.esperar_comando("parar-captura")
-    pasta = next(grav.iterdir())
-    mic, sis = ler(pasta / "mic.wav"), ler(pasta / "system.wav")
-    print(f"     mic {len(mic)/16000:.2f}s  system {len(sis)/16000:.2f}s")
-    assert abs(len(mic) / 16000 - 6) < 0.4 and abs(len(sis) - len(mic)) / 16000 < 1.6
-    assert 0.12 < rms(mic[16000:80000]) < 0.16, rms(mic[16000:80000])
-    assert rms(sis[16000:40000]) > 0.12 and rms(sis[-16000:]) < 0.001
-    meta = json.loads((pasta / "meta.json").read_text())
-    ok("gravou duas faixas alinhadas; a que caiu virou silêncio; meta.json escrito")
-    assert "Microfone do MacBook" in json.dumps(meta, ensure_ascii=False)
+        # Uma gravação de 6 s; o sistema emudece aos 3 e a captura dele cai aos 4.
+        r = c.pedir("gravar")
+        assert r["gravador"]["gravando"], r
+        c.esperar_comando("capturar")
+        t0, n = time.monotonic(), 0
+        bloco = TAXA // 50
+        caiu = False
+        while (t := time.monotonic() - t0) < 6:
+            while n * bloco / TAXA < t:
+                c.enviar("A", b"\0" + tom(440, n * bloco, bloco))
+                if n * bloco / TAXA < 3:
+                    c.enviar("A", b"\1" + tom(880, n * bloco, bloco))
+                n += 1
+            if t > 4 and not caiu:
+                caiu = True
+                c.comando("captura-falhou", faixa="system", motivo="teste")
+            time.sleep(0.005)
+        c.pedir("parar-gravacao")
+        c.esperar_comando("parar-captura")
+        pasta = next(grav.iterdir())
+        mic, sis = ler(pasta / "mic.wav"), ler(pasta / "system.wav")
+        print(f"     mic {len(mic)/16000:.2f}s  system {len(sis)/16000:.2f}s")
+        assert abs(len(mic) / 16000 - 6) < 0.4 and abs(len(sis) - len(mic)) / 16000 < 1.6
+        assert 0.12 < rms(mic[16000:80000]) < 0.16, rms(mic[16000:80000])
+        assert rms(sis[16000:40000]) > 0.12 and rms(sis[-16000:]) < 0.001
+        meta = json.loads((pasta / "meta.json").read_text())
+        ok("gravou duas faixas alinhadas; a que caiu virou silêncio; meta.json escrito")
+        assert "Microfone do MacBook" in json.dumps(meta, ensure_ascii=False)
 
-    # Casca morta no meio da gravação: o núcleo fecha os arquivos e sai.
-    time.sleep(1.1)
-    c.pedir("gravar")
-    for i in range(50):
-        c.enviar("A", b"\0" + tom(440, i * bloco, bloco))
-        time.sleep(0.02)
-    c.p.stdin.close()
-    assert c.p.wait(15) == 0
-    ultima = sorted(grav.iterdir())[-1]
-    assert (ultima / "meta.json").exists() and len(ler(ultima / "mic.wav")) > 8000
-    ok("canal fechado no meio: gravação salva e processo encerrado")
+        # Casca morta no meio da gravação: o núcleo fecha os arquivos e sai.
+        time.sleep(1.1)
+        c.pedir("gravar")
+        for i in range(50):
+            c.enviar("A", b"\0" + tom(440, i * bloco, bloco))
+            time.sleep(0.02)
+        c.p.stdin.close()
+        assert c.p.wait(15) == 0
+        ultima = sorted(grav.iterdir())[-1]
+        assert (ultima / "meta.json").exists() and len(ler(ultima / "mic.wav")) > 8000
+        ok("canal fechado no meio: gravação salva e processo encerrado")
 
-    # O servidor do Claude, no mesmo executável.
-    amb = dict(os.environ, HOME=str(casa))
-    m = subprocess.run([*COMANDO, "--mcp", "--gravacoes", str(grav)], env=amb, text=True, timeout=30,
-                       capture_output=True, input=json.dumps({
-                           "jsonrpc": "2.0", "id": 1, "method": "initialize",
-                           "params": {"protocolVersion": "2025-06-18", "capabilities": {},
-                                      "clientInfo": {"name": "t", "version": "1"}}}) + "\n")
-    assert json.loads(m.stdout.splitlines()[0])["result"]["serverInfo"], m
-    ok("--mcp responde")
-print("tudo certo")
+        # O servidor do Claude, no mesmo executável.
+        amb = dict(os.environ, HOME=str(casa))
+        m = subprocess.run([*COMANDO, "--mcp", "--gravacoes", str(grav)], env=amb, text=True, timeout=30,
+                           capture_output=True, input=json.dumps({
+                               "jsonrpc": "2.0", "id": 1, "method": "initialize",
+                               "params": {"protocolVersion": "2025-06-18", "capabilities": {},
+                                          "clientInfo": {"name": "t", "version": "1"}}}) + "\n")
+        assert json.loads(m.stdout.splitlines()[0])["result"]["serverInfo"], m
+        ok("--mcp responde")
+    print("tudo certo")
+
+
+if __name__ == "__main__":
+    main()
