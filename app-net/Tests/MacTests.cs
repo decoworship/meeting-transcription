@@ -44,6 +44,16 @@ public class MacTests : IDisposable
         Assert.False(new DispositivoDoMotor(false, null, null, "sem GPU").Acelerado);
     }
 
+    [Theory]
+    [InlineData("ggml_metal_library_compile_all: compiled 'mul_mv' library in 0.166 sec", true)]
+    [InlineData("ggml_metal_library_compile_pipeline: compiling pipeline: base = 'x', name = 'x'", true)]
+    [InlineData("ggml_metal_library_compile_pipeline: loaded kernel_x  0x1 | th_max = 1", true)]
+    [InlineData("ggml_metal_library_compile_pipeline: failed to compile pipeline: base = 'x'", false)]
+    [InlineData("ggml_metal_library_compile_all: loaded 34 libraries from embedded data in 20.955 sec", false)]
+    [InlineData("parakeet: using metal backend: MTL0", false)]
+    public void ORegistroPulaOsShadersENaoAsFalhas(string linha, bool ruido) =>
+        Assert.Equal(ruido, MotorSidecar.EhRuido(linha));
+
     [Fact]
     public async Task OPacoteDeAtaDoMacPerdeAPastaDeCimaEGuardaOsLinks()
     {

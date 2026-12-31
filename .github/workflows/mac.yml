@@ -19,10 +19,13 @@ concurrency:
 env:
   NUCLEO: /Applications/PulseMeet.app/Contents/Resources/nucleo/PulseMeetNucleo
 
+# Duas máquinas ao mesmo tempo, porque a transcrição e a ata levam minutos e não
+# dependem do resto. Em cada uma, uma prova que reprova não impede a seguinte:
+# uma rodada tem de contar tudo o que há para consertar.
 jobs:
-  casca:
+  app:
     runs-on: macos-latest
-    timeout-minutes: 50
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: A casca compila
@@ -32,8 +35,6 @@ jobs:
       - name: Instalar como quem clonou
         id: instalar
         run: bash mac/instalar_do_github.sh
-      # Daqui em diante cada prova roda mesmo que a anterior reprove: uma rodada
-      # tem de contar tudo o que há para consertar.
       - name: O app abre e a tela aparece
         if: ${{ !cancelled() && steps.instalar.outcome == 'success' }}
         run: |
@@ -43,22 +44,35 @@ jobs:
           if pgrep -f PulseMeetNucleo; then echo "o núcleo sobreviveu à casca"; exit 1; fi
           open -n /Applications/PulseMeet.app --args --gravacoes "$RUNNER_TEMP/gravacoes"
           sleep 15
-          screencapture -x "$RUNNER_TEMP/tela.png" || true
+          mkdir -p "$RUNNER_TEMP/telas"
+          screencapture -x "$RUNNER_TEMP/telas/primeira-vez.png" || true
           pgrep -x PulseMeet && pgrep -f PulseMeetNucleo
           codesign --verify --strict /Applications/PulseMeet.app
           cat ~/.meeting-transcription/registro.log
           pkill -x PulseMeet
-      - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() && steps.instalar.outcome == 'success' }}
-        with:
-          name: tela
-          path: ${{ runner.temp }}/tela.png
       - name: Canal e arquivos da casca contra o núcleo
         if: ${{ !cancelled() && steps.instalar.outcome == 'success' }}
         run: mac/Testes/provar.sh "$NUCLEO"
       - name: O núcleo com uma casca de mentira
         if: ${{ !cancelled() && steps.instalar.outcome == 'success' }}
         run: python3 tools/provar_nucleo_mac.py
-      - name: Da fala à ata
+      - name: O app grava o microfone e o som do Mac
         if: ${{ !cancelled() && steps.instalar.outcome == 'success' }}
-        run: python3 -u mac/Testes/ponta_a_ponta.py --ata
+        run: python3 -u mac/Testes/captura_real.py "$RUNNER_TEMP/telas"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.instalar.outcome == 'success' }}
+        with:
+          name: telas
+          path: ${{ runner.temp }}/telas
+
+  da-fala-a-ata:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar como quem clonou
+        run: bash mac/instalar_do_github.sh
+      - name: Da fala à ata
+        run: |
+          pkill -x PulseMeet; sleep 2
+          python3 -u mac/Testes/ponta_a_ponta.py --ata

@@ -1,0 +1,202 @@
+"""Grava com o PulseMeet instalado, pelos cliques de uma pessoa, e confere as faixas.
+
+    python3 mac/Testes/captura_real.py <pasta das fotos>
+
+**Só na máquina descartável do GitHub**, e por isso ele se recusa fora dela:
+escreve no banco de permissões do macOS o que uma pessoa daria em Ajustes do
+Sistema, e instala uma placa de som virtual (BlackHole), que devolve no
+microfone o que sai no alto-falante.
+
+O que toca é um tom de 440 Hz. Como as duas faixas ouvem o mesmo som, a
+diferença entre elas é o erro de alinhamento da captura; e o microfone, mudo no
+meio, prova que cada faixa é a que diz ser.
+"""
+import json
+import math
+import os
+import pathlib
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import wave
+from array import array
+
+APP = "/Applications/PulseMeet.app"
+IDENTIDADE = "decoworship.PulseMeet"
+PLACA = "BlackHole 2ch"
+SEGUNDOS = 12          # quanto o tom toca
+JANELA = 800           # 50 ms a 16 kHz, 22 ciclos inteiros de 440 Hz
+
+
+def rodar(*c, exigir=True, prazo=60):
+    r = subprocess.run(c, capture_output=True, text=True, timeout=prazo)
+    if exigir and r.returncode:
+        raise RuntimeError(f"{' '.join(c)[:200]}\n{r.stdout}{r.stderr}")
+    return (r.stdout + r.stderr).strip()
+
+
+def ok(texto):
+    print("  ok ·", texto, flush=True)
+
+
+def permitir():
+    """As duas permissões, presas à assinatura deste app como o macOS prende."""
+    exigencia = re.search(r"designated => (.+)", rodar("codesign", "-d", "-r-", APP)).group(1)
+    with tempfile.TemporaryDirectory() as t:
+        rodar("csreq", f"-r={exigencia}", "-b", f"{t}/r")
+        prova = pathlib.Path(f"{t}/r").read_bytes().hex()
+    da_pessoa = str(pathlib.Path.home() / "Library/Application Support/com.apple.TCC/TCC.db")
+    do_sistema = "/Library/Application Support/com.apple.TCC/TCC.db"
+    for servico, banco in (("kTCCServiceMicrophone", da_pessoa), ("kTCCServiceScreenCapture", do_sistema)):
+        rodar("sudo", "sqlite3", banco,
+              f"DELETE FROM access WHERE service='{servico}' AND client='{IDENTIDADE}';"
+              "INSERT INTO access (service, client, client_type, auth_value, auth_reason, auth_version,"
+              " csreq, indirect_object_identifier, flags) VALUES"
+              f" ('{servico}', '{IDENTIDADE}', 0, 2, 4, 1, X'{prova}', 'UNUSED', 0);")
+    rodar("sudo", "pkill", "-9", "tccd", exigir=False)
+    time.sleep(2)
+    ok("permissões dadas")
+
+
+def placa_de_som():
+    os.environ.update(HOMEBREW_NO_AUTO_UPDATE="1", HOMEBREW_NO_INSTALL_CLEANUP="1")
+    print("     antes:", rodar("system_profiler", "SPAudioDataType") or "nenhuma placa de som")
+    rodar("brew", "install", "--cask", "blackhole-2ch", prazo=300)
+    rodar("brew", "install", "switchaudio-osx", prazo=300)
+    rodar("sudo", "killall", "-9", "coreaudiod", exigir=False)
+    for _ in range(20):
+        time.sleep(1)
+        if PLACA in (todas := rodar("SwitchAudioSource", "-a", exigir=False)):
+            break
+    else:
+        raise AssertionError(f"{PLACA} não apareceu: {todas!r}")
+    for lado in ("input", "output"):
+        rodar("SwitchAudioSource", "-t", lado, "-s", PLACA)
+    ok(f"placa de som virtual: {', '.join(todas.splitlines())}")
+
+
+def menu(item):
+    """Clica num item do ícone da barra de menus.
+
+    Abrir o menu só devolve o controle quando ele fecha, e o System Events fica
+    preso junto: matá-lo é o que deixa o segundo clique acontecer.
+    """
+    icone = 'tell application "System Events" to tell process "PulseMeet" to '
+    abrir = subprocess.Popen(["osascript", "-e", icone + "click menu bar item 1 of menu bar 2"],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(1)
+    rodar("killall", "System Events", exigir=False)
+    abrir.wait(10)
+    return rodar("osascript", "-e",
+                 icone + f'click menu item "{item}" of menu 1 of menu bar item 1 of menu bar 2')
+
+
+def foto(pasta, nome):
+    rodar("screencapture", "-x", str(pasta / f"{nome}.png"), exigir=False)
+
+
+def ler(p):
+    with wave.open(str(p)) as w:
+        assert (w.getframerate(), w.getnchannels(), w.getsampwidth()) == (16000, 1, 2)
+        return array("h", w.readframes(w.getnframes()))
+
+
+def volume_do_tom(a):
+    """A amplitude dos 440 Hz a cada 50 ms, de 0 a 1."""
+    seno = [math.sin(2 * math.pi * 440 * i / 16000) for i in range(JANELA)]
+    cosseno = [math.cos(2 * math.pi * 440 * i / 16000) for i in range(JANELA)]
+    saida = []
+    for j in range(0, len(a) - JANELA + 1, JANELA):
+        t = a[j:j + JANELA]
+        saida.append(2 * math.hypot(sum(map(float.__mul__, seno, map(float, t))),
+                                    sum(map(float.__mul__, cosseno, map(float, t)))) / JANELA / 32768)
+    return saida
+
+
+def desenho(v):
+    """Um caractere por 100 ms, para ler a gravação no registro da rodada."""
+    return "".join(" .:-=+*#%@"[min(9, int(max(v[i:i + 2]) * 30))] for i in range(0, len(v), 2))
+
+
+def main():
+    assert os.environ.get("GITHUB_ACTIONS"), "só na máquina descartável do GitHub: mexe nas permissões do macOS"
+    fotos = pathlib.Path(sys.argv[1])
+    fotos.mkdir(parents=True, exist_ok=True)
+    print("    ", rodar("csrutil", "status", exigir=False))
+    placa_de_som()
+    permitir()
+
+    trabalho = pathlib.Path(tempfile.mkdtemp())
+    grav = trabalho / "gravacoes"
+    tom = trabalho / "tom.wav"
+    with wave.open(str(tom), "wb") as w:
+        w.setnchannels(1), w.setsampwidth(2), w.setframerate(48000)
+        w.writeframes(array("h", (int(0.3 * 32767 * math.sin(2 * math.pi * 440 * i / 48000))
+                                  for i in range(SEGUNDOS * 48000))).tobytes())
+
+    registro = pathlib.Path.home() / ".meeting-transcription/registro.log"
+    rodar("open", "-n", APP, "--args", "--gravacoes", str(grav))
+    time.sleep(12)
+    foto(fotos, "aberto")
+    try:
+        gravar(grav, tom, fotos)
+    except Exception:
+        foto(fotos, "erro")
+        print("── a barra de menus:\n", rodar(
+            "osascript", "-e", 'tell application "System Events" to tell process "PulseMeet" to '
+            "get {role, name, description} of every UI element of menu bar 2", exigir=False))
+        raise
+    finally:
+        print("── registro.log\n" + "\n".join(registro.read_text().splitlines()[-40:]))
+        rodar("pkill", "-x", "PulseMeet", exigir=False)
+    print("tudo certo")
+
+
+def gravar(grav, tom, fotos):
+    menu("Gravar")
+    time.sleep(3)
+    foto(fotos, "gravando")
+    inicio = time.monotonic()
+    tocador = subprocess.Popen(["afplay", str(tom)])
+    time.sleep(SEGUNDOS / 3)
+    menu("Silenciar o microfone")
+    time.sleep(SEGUNDOS / 3)
+    foto(fotos, "mudo")
+    tocador.wait(30)
+    print(f"     o tom tocou por {time.monotonic() - inicio:.1f} s")
+    time.sleep(1.5)
+    menu("Encerrar a gravação")
+    time.sleep(3)
+
+    pasta = next(p for p in grav.iterdir() if p.is_dir())
+    mic, sis = ler(pasta / "mic.wav"), ler(pasta / "system.wav")
+    vm, vs = volume_do_tom(mic), volume_do_tom(sis)
+    print(f"     mic    {len(mic) / 16000:6.2f} s |{desenho(vm)}|")
+    print(f"     system {len(sis) / 16000:6.2f} s |{desenho(vs)}|")
+    print("     " + json.dumps(json.loads((pasta / "meta.json").read_text()).get("tracks"), ensure_ascii=False))
+
+    assert abs(len(mic) - len(sis)) < 16000 * 0.3, "as faixas têm tamanhos diferentes"
+
+    ha = [i for i, x in enumerate(vs) if x > 0.15]
+    assert ha, "o som do Mac não entrou na faixa do sistema"
+    durou = (ha[-1] - ha[0] + 1) / 20
+    buracos = durou * 20 - len(ha)
+    assert abs(durou - SEGUNDOS) < 0.3 and buracos <= 2, f"o tom durou {durou} s, com {buracos} buracos de 50 ms"
+    cheio = sorted(vs[i] for i in ha)[len(ha) // 2]
+    assert 0.27 < cheio < 0.33, f"o volume chegou em {cheio:.3f}, e saiu em 0.3"
+    ok(f"som do Mac: {durou:.2f} s de tom sem corte, no volume em que saiu ({cheio:.3f})")
+
+    hm = [i for i, x in enumerate(vm) if x > max(vm) / 2]
+    assert max(vm) > 0.02, "o microfone não ouviu nada"
+    atraso = (hm[0] - ha[0]) * 50
+    assert abs(atraso) <= 200, f"o microfone começou {atraso} ms depois do sistema"
+    fim_do_mic = (hm[-1] - ha[0]) / 20
+    assert SEGUNDOS / 3 - 1 < fim_do_mic < SEGUNDOS - 1, f"o microfone parou aos {fim_do_mic} s"
+    assert not any(mic[(hm[-1] + 4) * JANELA:]), "o mudo não escreveu silêncio"
+    ok(f"microfone: começa a {atraso} ms do sistema, e o mudo aos {fim_do_mic:.1f} s é silêncio de verdade")
+
+
+if __name__ == "__main__":
+    main()

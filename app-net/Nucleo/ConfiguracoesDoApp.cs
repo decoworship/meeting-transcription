@@ -67,7 +67,15 @@ public sealed class ConfiguracoesDoApp
     public static string ModeloDeFabrica =>
         OperatingSystem.IsMacOS() ? "parakeet-ultra" : "large-v3";
 
-    [JsonPropertyName("diarizacao_padrao")] public string DiarizacaoPadrao { get; set; } = "community-1";
+    [JsonPropertyName("diarizacao_padrao")] public string DiarizacaoPadrao { get; set; } = DiarizacaoDeFabrica;
+
+    /// <summary>
+    /// O separador de falantes de fábrica. No Mac ele roda no processador, e
+    /// 24 s de conversa levaram 50,6 s com o community-1 e 3,3 s com o
+    /// nemotron-3 (M1 virtual do GitHub, 30/12/2026).
+    /// </summary>
+    public static string DiarizacaoDeFabrica =>
+        OperatingSystem.IsMacOS() ? "nemotron-3" : "community-1";
 
     /// <summary>
     /// Qual motor produz texto e falante: <c>"classico"</c> ou <c>"moss"</c>.

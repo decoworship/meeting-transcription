@@ -92,6 +92,7 @@ public sealed class MotorSidecar : IDisposable
             // Drenado sempre: um stderr cheio bloqueia o processo do outro lado.
             while (await processo.StandardError.ReadLineAsync() is { } linha)
             {
+                if (EhRuido(linha)) continue;
                 lock (registro)
                 {
                     registro.Add(linha);
@@ -608,6 +609,16 @@ public sealed class MotorSidecar : IDisposable
     }
 
     private static string Cortar(string s) => s.Length <= 200 ? s : s[..200] + "...";
+
+    /// <summary>
+    /// O Metal anuncia cada shader que compila ou carrega: 80 linhas por
+    /// transcrição, que empurravam para fora do registro o que se procura nele.
+    /// Uma falha dessas mesmas funções passa.
+    /// </summary>
+    public static bool EhRuido(string linha) =>
+        linha.StartsWith("ggml_metal_library_compile_all: compiled '", StringComparison.Ordinal)
+        || linha.StartsWith("ggml_metal_library_compile_pipeline: compiling ", StringComparison.Ordinal)
+        || linha.StartsWith("ggml_metal_library_compile_pipeline: loaded ", StringComparison.Ordinal);
 
     private static string Cauda(List<string> registro)
     {

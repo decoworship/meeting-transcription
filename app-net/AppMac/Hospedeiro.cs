@@ -24,7 +24,7 @@ namespace MeetingApp.Mac;
 /// <para>
 /// Binário, e não uma linha de JSON como os motores, por causa do áudio: em
 /// base64 seriam dois fluxos contínuos de texto a decodificar durante a reunião
-/// inteira. O espelho disto é <c>mac/Sources/PulseMeet/Nucleo.swift</c>.
+/// inteira. O espelho disto é <c>mac/Sources/PulseMeet/Canal.swift</c>.
 /// </para>
 /// </remarks>
 internal sealed class Hospedeiro(Stream entrada, Stream saida)

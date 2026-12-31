@@ -1570,10 +1570,11 @@ function abaTranscricao(config, gravar) {
   avancado.append(resumo,
     ajuste({
       titulo: "Transcrever sem placa",
-      linha: "Só para máquina sem NVIDIA: leva horas e consome muita memória.",
+      linha: MAC ? "Só para usar o Whisper, que no Mac roda no processador: leva horas."
+                 : "Só para máquina sem NVIDIA: leva horas e consome muita memória.",
       dica: ["Por padrão o app recusa transcrever quando não encontra a placa de "
              + "vídeo, porque cair para a CPU sem aviso já fez uma transcrição comer "
-             + "a memória por horas até derrubar o Windows."],
+             + `a memória por horas até derrubar o ${MAC ? "computador" : "Windows"}.`],
       controle: chave(config.permitir_cpu === true, (v) => gravar({ permitir_cpu: v }),
                       "Transcrever sem placa"),
     }),

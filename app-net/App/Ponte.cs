@@ -1608,7 +1608,7 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                 {
                     string arquivo = ConexaoComClaude.ArquivoDeConfiguracao()
                         ?? throw new InvalidOperationException(
-                            "O Claude Desktop não está instalado nesta conta do Windows.");
+                            "O Claude Desktop não está instalado nesta conta.");
                     if (p.Op == "conectar-claude")
                         ConexaoComClaude.Conectar(arquivo, Executavel());
                     else

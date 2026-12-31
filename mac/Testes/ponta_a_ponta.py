@@ -7,7 +7,7 @@ ainda não estiver lá. A fala é do ``say``, o sintetizador do macOS: uma voz e
 como microfone, a outra como áudio do sistema. Configurações e gravações ficam
 numa pasta temporária; as da pessoa não são lidas nem tocadas.
 
-**A captura fica de fora**, porque depende de permissões que só uma pessoa dá.
+**A captura fica de fora**: quem a prova é o captura_real.py.
 
 ``--ata`` baixa também o modelo de ata (2,5 GB) e escreve uma.
 """
@@ -123,7 +123,7 @@ def main():
         dados.mkdir()
         # Numa máquina virtual o Metal pode faltar. A prova segue na CPU e diz
         # em qual rodou, em vez de parar no aviso que o app dá.
-        (dados / "app.json").write_text(json.dumps({"permitir_cpu": True}))
+        (dados / "app.json").write_text(json.dumps({"permitir_cpu": True, "legenda_ao_vivo": True}))
         c = Casca(casa, "--gravacoes", str(grav))
         c.esperar_comando("pronto", 30)
         try:
@@ -137,46 +137,84 @@ def main():
 
 
 def provar(c, casa, grav):
-    r = c.pedir("baixar-pacote", prazo=900, modelo="parakeet-ultra")
-    assert not r.get("erro"), r["erro"]
-    ok("o motor de modelos baixou o Parakeet Ultra")
+    for modelo in ("parakeet-ultra", "nemotron-asr-streaming"):
+        r = c.pedir("baixar-pacote", prazo=900, modelo=modelo)
+        assert not r.get("erro"), r["erro"]
+    ok("o motor de modelos baixou o Parakeet Ultra e o da legenda")
 
     duracao = gravar(c, montar(casa))
     pasta = str(next(grav.iterdir()))
     ok(f"gravou {duracao:.0f} s de conversa em duas faixas")
 
+    # Uma etapa que reprova não esconde a seguinte: cada rodada no Mac custa
+    # minutos de fila.
+    falhas = []
+    for etapa in (legenda, transcricao, ata):
+        try:
+            etapa(c, pasta, duracao)
+        except AssertionError as e:
+            print(f"  FALHOU · {etapa.__name__}: {e}", flush=True)
+            falhas.append(etapa.__name__)
+    assert not falhas, falhas
+
+
+def conferir_palavras(textos, minimo):
+    ditas = set(palavras(" ".join(f for _, f in CONVERSA)))
+    achadas = ditas & set(palavras(" ".join(textos)))
+    assert len(achadas) >= minimo * len(ditas), f"faltaram {sorted(ditas - achadas)}"
+    return f"{len(achadas)} de {len(ditas)} palavras"
+
+
+def legenda(c, pasta, duracao):
+    # Ela fecha depois da gravação, e só então separa os falantes.
+    limite = time.monotonic() + 180
+    while not (r := c.pedir("legenda-gravada", gravacao=pasta)).get("legenda_falantes"):
+        assert time.monotonic() < limite, f"não fechou: {r}"
+        time.sleep(1)
+    falas = r.get("legenda_gravada") or []
+    for f in falas:
+        print(f"       {f.get('falante')}: {f['texto'].strip()}")
+    ok(f"legenda ao vivo: {conferir_palavras([f['texto'] for f in falas], 0.5)}")
+
+
+def transcricao(c, pasta, duracao):
+    if sys.platform == "darwin":
+        padrao = c.pedir("config")["config"]
+        escolhas = padrao["modelo_padrao"], padrao["diarizacao_padrao"]
+        assert escolhas == ("parakeet-ultra", "nemotron-3"), f"os padrões do Mac são outros: {escolhas}"
     for diarizador in ("community-1", "nemotron-3"):
         r = c.pedir("transcrever", gravacao=pasta, modelo="parakeet-ultra", idioma="pt", diar_model=diarizador)
         assert not r.get("erro"), r["erro"]
         levou = esperar(c, pasta, 900)
-        t = json.loads(c.pedir("transcricao", gravacao=pasta)["transcricao"])
-        trechos = t["segments"]
+        trechos = json.loads(c.pedir("transcricao", gravacao=pasta)["transcricao"])["segments"]
         for s in trechos:
             print(f"       {s.get('speaker')}: {s['text'].strip()}")
-        ditas = set(palavras(" ".join(f for _, f in CONVERSA)))
-        achadas = ditas & set(palavras(" ".join(s["text"] for s in trechos)))
+        achadas = conferir_palavras([s["text"] for s in trechos], 0.7)
         falantes = {s.get("speaker") for s in trechos}
-        assert len(achadas) >= 0.7 * len(ditas), f"faltaram: {sorted(ditas - achadas)}"
         assert len(falantes) >= 2 and None not in falantes, falantes
-        ok(f"{diarizador}: {len(achadas)} de {len(ditas)} palavras, {len(falantes)} falantes, "
-           f"{duracao / levou:.1f}× o tempo real")
+        ok(f"{diarizador}: {achadas}, {len(falantes)} falantes, {duracao / levou:.1f}× o tempo real")
 
+
+def ata(c, pasta, duracao):
     r = c.pedir("baixar-motor-de-ata", prazo=300)
     assert not r.get("erro") and r["motor_de_ata"]["instalado"], r
-    v = subprocess.run([MOTORES / "ata/bin/llama-server", "--version"], capture_output=True, text=True, timeout=60)
+    servidor = pathlib.Path(r["motor_de_ata"]["pasta"]) / "llama-server"
+    v = subprocess.run([servidor, "--version"], capture_output=True, text=True, timeout=60)
     assert v.returncode == 0, v
     ok("o motor de ata baixou, extraiu e abre")
+    if "--ata" not in sys.argv:
+        return
 
-    if "--ata" in sys.argv:
-        r = c.pedir("baixar-pacote", prazo=1500, modelo="qwen3-4b-instruct")
-        assert not r.get("erro"), r["erro"]
-        r = c.pedir("gerar-ata", gravacao=pasta, modelo="cliente-update")
-        assert not r.get("erro"), r["erro"]
-        levou = esperar(c, pasta, 1500)
-        atas = [a for a in pathlib.Path(pasta).glob("ata.md")]
-        assert atas and len(atas[0].read_text()) > 200, list(pathlib.Path(pasta).iterdir())
-        print(atas[0].read_text())
-        ok(f"escreveu uma ata em {levou:.0f} s")
+    r = c.pedir("baixar-pacote", prazo=900, modelo="qwen3-4b-instruct")
+    assert not r.get("erro"), r["erro"]
+    ok("o modelo de ata baixou")
+    r = c.pedir("gerar-ata", gravacao=pasta, modelo="cliente-update")
+    assert not r.get("erro"), r["erro"]
+    levou = esperar(c, pasta, 1500)
+    texto = (pathlib.Path(pasta) / "ata.md").read_text()
+    print(texto)
+    assert len(texto) > 200, texto
+    ok(f"escreveu uma ata em {levou:.0f} s")
 
 
 if __name__ == "__main__":
