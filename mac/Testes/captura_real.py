@@ -14,6 +14,7 @@ acontece numa reunião de verdade: o processador tomado por outros programas, o 
 que passa a sair pelo fone, o fone que cai, a captura do macOS que para sem avisar,
 a tela que apaga; e, com ``--longa``, vinte minutos sem ninguém mexer no Mac.
 """
+import ctypes
 import json
 import math
 import os
@@ -25,6 +26,7 @@ import tempfile
 import time
 import wave
 from array import array
+from statistics import median
 
 APP = "/Applications/PulseMeet.app"
 IDENTIDADE = "decoworship.PulseMeet"
@@ -347,24 +349,31 @@ def reuniao_longa(grav, tom, fotos, minutos=20):
     30 s diz se as duas faixas seguem vivas, e juntas."""
     rodar("sudo", "pmset", "-a", "displaysleep", "2")
     vezes, antes, pesos = minutos * 2, tela_apagada(), []
+    libproc = ctypes.CDLL("/usr/lib/libproc.dylib")
+    nossos = {"PulseMeet", "PulseMeetNucleo", "com.apple.WebKit.WebContent"}
 
     def pesar():
-        """Os MB de cada processo que trabalha enquanto se grava."""
+        """Os MB de cada processo que trabalha enquanto se grava, como no Monitor de
+        Atividade. O `ps` conta também a memória que o processo já devolveu e o macOS
+        ainda não recolheu, e a da página cresce sem que nada esteja preso."""
         pesos.append({})
-        for linha in rodar("ps", "-axwwo", "pid=,rss=,comm=").splitlines():
-            pid, kb, caminho = linha.split(None, 2)
+        for linha in rodar("ps", "-axwwo", "pid=,comm=").splitlines():
+            pid, caminho = linha.split(None, 1)
             nome = os.path.basename(caminho)
-            if nome in ("PulseMeet", "PulseMeetNucleo", "com.apple.WebKit.WebContent", "replayd"):
-                pesos[-1][nome, pid] = int(kb) // 1024
-        print("     MB:", {n: mb for (n, _), mb in pesos[-1].items()}, flush=True)
+            if nome in nossos | {"replayd"}:
+                uso = (ctypes.c_uint64 * 12)()      # rusage_info_v0; uso[9] é o ri_phys_footprint
+                if libproc.proc_pid_rusage(int(pid), 0, uso) == 0:
+                    pesos[-1][nome, pid] = uso[9] >> 20
+        # O replayd é do macOS, e pode não deixar que o leiam.
+        assert nossos <= {n for n, _ in pesos[-1]}, f"sem a memória de todos: {pesos[-1]}"
 
     def enquanto():
         for i in range(vezes):
             tocar(tom, 1).wait(30)
             time.sleep(29)
-            if i % (vezes // 5) == 0:
-                pesar()
-        pesar()
+            pesar()
+            if i % (vezes // 10) == 0:
+                print("     MB:", {n: mb for (n, _), mb in pesos[-1].items()}, flush=True)
 
     _, vm, vs = gravar(grav, enquanto)
     assert tela_apagada() == antes, "a tela apagou no meio da gravação"
@@ -376,9 +385,12 @@ def reuniao_longa(grav, tom, fotos, minutos=20):
     assert pior <= 100, f"as faixas se afastaram: {[(m - s) * 50 for m, s in zip(*toques)]} ms"
     ok(f"{minutos} minutos: os {vezes} toques nas duas faixas, a {pior} ms uma da outra no pior")
 
-    # Contado depois do primeiro quinto, com tudo já aberto. Os 5 MB por minuto que
-    # a janela vazava eram 1 GB numa reunião de três horas.
-    cresceu = {quem: pesos[-1].get(quem, 0) - mb for quem, mb in pesos[1].items()}
+    # O último quinto contra o segundo, com tudo já aberto, e pela mediana: a página
+    # sobe e desce com a limpeza do JavaScript. Os 5 MB por minuto que a janela vazava
+    # eram 1 GB numa reunião de três horas.
+    q = vezes // 5
+    cresceu = {quem: round(median(p.get(quem, 0) for p in pesos[-q:]) - median(p.get(quem, 0) for p in pesos[q:2 * q]))
+               for quem in pesos[q]}
     for (nome, pid), mb in cresceu.items():
         if mb > 20:
             print(f"── {nome}\n" + rodar("sudo", "vmmap", "--summary", pid, exigir=False)[-6000:]
