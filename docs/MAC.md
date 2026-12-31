@@ -140,11 +140,11 @@ duas vozes sintéticas:
 
 | | |
 |---|---|
-| Transcrição (Parakeet Ultra, Metal) | 16 a 23 s |
+| Transcrição (Parakeet Ultra, Metal) | 16 a 29 s |
 | Separação com o Nemotron-3 (processador) | 8 s |
 | Separação com o community-1 (processador) | 182 s |
 | Memória dos motores, no pico | 1,6 GB com o Nemotron-3; 3,0 GB com o community-1 |
-| Legenda ao vivo | primeiro texto aos 2,2 s; no Metal de lá, metade da velocidade da fala, e por isso a prova a roda no processador |
+| Legenda ao vivo (processador, 2 threads) | acompanha a fala; no Metal de lá, metade da velocidade dela |
 | Ata de quatro falas (Qwen3 4B, só no processador) | 2 min 13 s: lê 39 tokens por segundo e escreve 11 |
 | Vinte minutos gravando | a memória não cresce: 89 MB na janela e 57 no núcleo, do começo ao fim |
 
@@ -154,9 +154,8 @@ destes tempos vale para o Mac de uma pessoa. No Metal de lá a mesma ata levou 1
 minutos numa rodada e passou de 25 em outra; por isso a legenda e a ata, na prova,
 rodam só no processador. No Metal a ata ocupou 3,0 GB no pico.
 
-O texto vale. O mesmo áudio, refeito no Linux só com o processador, deu as mesmas
-66 de 119 palavras na legenda, e 92 contra 93 na transcrição: os erros são da voz
-sintética, e não do Metal.
+O texto vale: 116 das 119 palavras na transcrição, com os dois separadores, e 73 na
+legenda. Eram 92 enquanto o áudio atrasado cortava a fala.
 
 ## O que só um Mac de verdade prova
 

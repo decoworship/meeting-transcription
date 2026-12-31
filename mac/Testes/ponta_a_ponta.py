@@ -248,7 +248,7 @@ def transcricao(c, pasta, duracao):
         trechos = json.loads(c.pedir("transcricao", gravacao=pasta)["transcricao"])["segments"]
         for s in trechos:
             print(f"       {s.get('speaker')}: {s['text'].strip()}")
-        achadas = conferir_palavras([s["text"] for s in trechos], 0.7)
+        achadas = conferir_palavras([s["text"] for s in trechos], 0.9)
         falantes = {s.get("speaker") for s in trechos}
         assert len(falantes) >= 2 and None not in falantes, falantes
         ok(f"{diarizador}: {achadas}, {len(falantes)} falantes, {duracao / levou:.1f}× o tempo real")
