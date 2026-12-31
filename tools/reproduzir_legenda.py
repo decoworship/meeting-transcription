@@ -14,6 +14,11 @@ pergunta que sobra é de que lado está o defeito:
 * se **não firma**, está no modelo ou no áudio, e a diferença que se via nos
   dados (o microfone mudo) deixa de ser coincidência.
 
+**A resposta veio em 31/12/2026: nenhum dos dois** (docs/FASE7-ROTA.md, ``R6``).
+O modelo escreve; é a biblioteca que, em certas partidas, nunca põe o texto no
+``committed``. A coluna ``firme`` daqui é esse ``committed`` cru; o app lê o
+``full``, e ``--pelo-motor`` mostra o que ele mostra.
+
 **Ele alimenta o mais rápido que a placa aguentar, de propósito.** O
 ``LegendaDeFioAFioTests`` toca no ritmo do relógio porque mede o *percurso*;
 aqui o que se mede é a **decisão do modelo**, que depende dos quadros e não do
@@ -68,7 +73,7 @@ def quadros(pasta: str, minutos: float, de: float = 0.0):
 
 
 def pelo_motor(a) -> int:
-    """O mesmo áudio, mas pelo sidecar de verdade — com o destravamento dentro.
+    """O mesmo áudio, mas pelo sidecar de verdade — com a troca de fluxo dentro.
 
     **Um fio só para ler**, porque o motor responde quando quer: ele manda
     parcial quando algo muda ou a cada 25 quadros, e ler em linha reta depois de
@@ -115,11 +120,9 @@ def pelo_motor(a) -> int:
                 return
             if m.get("tipo") == "progresso" and m.get("firme") is not None:
                 estado["firme"] = m["firme"]
-                if m.get("recomecou"):
-                    estado["recomecos"] += 1
-                    print(f"   RECOMEÇO — {len(m['firme'])} chars preservados")
             elif m.get("tipo") == "resultado":
                 estado["texto"] = m.get("texto", "")
+                estado["recomecos"] = m.get("recomecos", 0)
                 return
             elif m.get("tipo") == "erro":
                 print("ERRO do motor:", m.get("erro"))
@@ -191,8 +194,8 @@ def main() -> int:
                    help="n_threads da sessão (0 = o padrão da biblioteca)")
     p.add_argument("--pelo-motor", action="store_true",
                    help="falar com motores/legenda/motor.py pelo protocolo, "
-                        "em vez de chamar a biblioteca — é o que exercita o "
-                        "recomeço do fluxo travado")
+                        "em vez de chamar a biblioteca — é o que exercita a "
+                        "troca de fluxo no silêncio")
     a = p.parse_args()
 
     if a.pelo_motor:

@@ -232,8 +232,8 @@ QUADRO = 3200   # 200 ms, o quadro da LegendaAoVivo
 def braco_legenda(a):
     """A legenda como ela roda, com só o ``att_context_right`` trocado (``VIVO-8``).
 
-    O ``Legendador`` é o da instalação — destravar, recomeçar e encerrar são os de
-    produção —, e só o fluxo é reaberto com o ``ParakeetStreamOptions``. Alimenta o
+    O ``Legendador`` é o da instalação — trocar de fluxo no silêncio e encerrar são
+    os de produção —, e só o fluxo é reaberto com o ``ParakeetStreamOptions``. Alimenta o
     mais rápido que a placa aguenta: a decisão do modelo depende dos quadros, não
     do relógio (o mesmo argumento do ``reproduzir_legenda.py``). O áudio é o
     ``mix.wav``, o mesmo dos outros braços, e não a mistura por janela do app.
@@ -254,19 +254,18 @@ def braco_legenda(a):
         L.abrir(0, "pt-BR")
         if a.direita is not None:
             # um fluxo por modelo de cada vez: o que o abrir() criou sai antes
-            L._sessao.reset()
+            L._fluxo.reset()
             L._opcoes["family"] = t.ParakeetStreamOptions(att_context_right=a.direita)
-            L._sessao = L._modelo.session(n_threads=motor._threads()).stream(**L._opcoes)
+            L._abrir_fluxo()
         audio = onda(gravacao)
         atraso = []
         for ini in range(0, len(audio), QUADRO):
-            u = L.alimentar(audio[ini: ini + QUADRO])
-            if L.travou():
-                L.destravar()
-            # quanto o firme está atrás do que já entrou, amostrado a cada 1 s
+            L.alimentar(audio[ini: ini + QUADRO])
+            # quanto o texto está atrás do que já entrou, amostrado a cada 1 s
             if (ini // QUADRO) % 5 == 0:
-                atraso.append((ini + QUADRO) / TAXA - L.ate_ms(u) / 1000)
-        texto = L.encerrar()
+                atraso.append((ini + QUADRO) / TAXA - L.ate_ms / 1000)
+        L.encerrar()
+        texto = L.texto
         rodar.extra[gravacao] = {
             "pontos_por_mil": round(1000 * sum(texto.count(c) for c in ".?!")
                                     / max(1, len(texto.split())), 1),

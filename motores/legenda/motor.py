@@ -10,7 +10,7 @@ veio pela faixa do microfone — decidido pelo núcleo, sem custar GPU.
 
 **Ele não substitui a transcrição.** A passada final roda como sempre rodou,
 depois da reunião, e é ela que vale. Esta é a camada 1 das três da
-``docs/FASE7-ROTA.md`` §3: rascunho que se reescreve.
+``docs/FASE7-ROTA.md`` §3: o rascunho.
 
 Protocolo (``docs/SIDECAR.md``), com uma extensão: **a requisição fica aberta**.
 
@@ -39,8 +39,11 @@ Regras que não podem ser esquecidas, e todas já custaram tempo neste projeto:
 * **duplicar o fd 1 antes de qualquer import.** O ggml escreve no stdout por
   conta própria, e uma linha dele corrompe o protocolo com um sintoma que não
   aponta para a causa;
-* **``commit_policy="stable_prefix"``** é o LocalAgreement, e é o que separa o
-  texto firme do volátil. Sem ele a tela treme;
+* **o texto vem do ``full``, não do ``committed``.** Este modelo não volta atrás:
+  o que ele escreve já é definitivo, e o ``tentativo`` do protocolo vai sempre
+  vazio. O ``committed`` da biblioteca compara o texto aparado com as peças
+  cruas, e basta o modelo soltar dois espaços seguidos para os dois nunca mais
+  conferirem — era a legenda que "não firmava nunca" (docs/FASE7-ROTA.md, R6);
 * **o modelo fica quente** enquanto a sessão vive. Recarregar por quadro pagaria
   a carga do GGUF cinco vezes por segundo.
 """
@@ -55,6 +58,7 @@ os.dup2(2, 1)
 import base64          # noqa: E402
 import json            # noqa: E402
 import time            # noqa: E402
+from collections import deque  # noqa: E402
 
 VERSAO = "1"
 
@@ -94,21 +98,18 @@ def _threads() -> int:
 #: tela saber que o motor está vivo durante um silêncio longo, sem inundá-la.
 SINAL_DE_VIDA = 25
 
-#: Quantos segundos de áudio sem **nada** firmar antes de considerar o fluxo
-#: travado e recomeçá-lo.
+#: Quantos segundos sem palavra nova até trocar o fluxo por um limpo.
 #:
-#: **O número tem origem e o defeito que ele cura é medido.** Em 15/09/2026 uma
-#: reunião de 46 minutos saiu inteira em cinza: o ``stable_prefix`` não
-#: confirmou na partida e **nunca mais confirmou** — 22 minutos reproduzidos com
-#: zero commits e o prefixo tentativo crescendo até 14.408 caracteres
-#: (``tools/reproduzir_legenda.py``). Fluxos novos sobre o **mesmo áudio**, em
-#: outros minutos, firmam em 2,2 a 12,4 s. Ou seja: **é falha de partida, e ela
-#: é permanente** — quem não firma cedo não firma mais.
-#:
-#: 45 s é ~4x o pior tempo de partida sadio observado. Alto de propósito: o
-#: recomeço é **sem perda** (o ``finalize()`` devolve tudo antes), mas custa o
-#: contexto do modelo, e reiniciar um fluxo sadio pioraria a transcrição.
-SEGUNDOS_SEM_FIRMAR = 45
+#: Quem passa muito tempo ouvindo silêncio perde o começo da fala seguinte. Em 21
+#: voltas de silêncio do acervo, os primeiros 30 s saíram com 74 a 76% das palavras
+#: da transcrição final trocando aos 15 s, e com 72% aos 45 s. Trocar antes, aos 5
+#: ou aos 10 s, não melhora (31/12/2026).
+SEGUNDOS_SEM_TEXTO = 15
+
+#: Quantos quadros o fluxo novo ouve de novo (2 s), para a palavra que começava
+#: bem na troca sair inteira. Não repete nada: o fluxo antigo só é trocado
+#: depois de muito mais tempo que isso sem escrever.
+QUADROS_REOUVIDOS = 10
 
 
 def _enviar(**campos) -> None:
@@ -127,19 +128,22 @@ def _gguf_local() -> str | None:
 
 
 class Legendador:
-    """O modelo, quente, e a sessão de streaming aberta sobre ele."""
+    """O modelo, quente, e o fluxo de streaming aberto sobre ele."""
 
     def __init__(self) -> None:
         self._modelo = None
-        self._sessao = None
+        self._fluxo = None
         self._opcoes: dict = {}
-        #: O firme dos fluxos já fechados. O fluxo corrente conta a partir do
-        #: zero, e quem soma é o :meth:`firme` — o núcleo espera um prefixo que
-        #: **só cresce**, e um recomeço quebraria essa promessa sem isto.
-        self._firme_de_antes = ""
-        self._sem_firmar = 0          # amostras desde o último commit
-        self._ms_de_antes = 0         # áudio dos fluxos fechados, em ms
-        self._ms_do_fluxo = 0
+        #: Tudo o que já foi escrito desde o começo, e até que ponto do áudio.
+        #: O texto **só cresce**: é assim que o núcleo sabe o que é novo.
+        self.texto = ""
+        self.ate_ms = 0
+        # O texto e o áudio de antes do fluxo corrente, que conta os dois do zero.
+        self._texto_de_antes = ""
+        self._ms_de_antes = 0
+        self._ms_ouvidos = 0
+        self._amostras_sem_texto = 0
+        self._ultimos: deque = deque(maxlen=QUADROS_REOUVIDOS)
         self.recomecos = 0
         self.dispositivo = "?"
         self.motivo: str | None = None
@@ -184,76 +188,57 @@ class Legendador:
 
     def abrir(self, id_req: int, idioma: str | None) -> None:
         self.carregar(id_req)
-        kw = {"commit_policy": "stable_prefix", "timestamps": "none"}
+        self._opcoes = {"timestamps": "none"}
         if idioma:
-            kw["language"] = idioma
-        self._opcoes = kw
-        self._sessao = self._modelo.session(n_threads=_threads()).stream(**kw)
-        self._firme_de_antes = ""
-        self._sem_firmar = 0
-        self._ms_de_antes = self._ms_do_fluxo = 0
+            self._opcoes["language"] = idioma
+        self.texto = self._texto_de_antes = ""
+        self.ate_ms = self._ms_de_antes = self._ms_ouvidos = 0
+        self._ultimos.clear()
         self.recomecos = 0
+        self._abrir_fluxo()
         _enviar(id=id_req, tipo="progresso", pct=1.0, texto="pronto",
                 dispositivo=self.dispositivo, motivo=self.motivo)
 
-    def alimentar(self, pcm) -> object:
-        u = self._sessao.feed(pcm)
-        self._ms_do_fluxo += int(len(pcm) * 1000 / 16000)
-        if getattr(u, "committed_changed", False):
-            self._sem_firmar = 0
-        else:
-            self._sem_firmar += len(pcm)
-        return u
+    def _abrir_fluxo(self) -> None:
+        self._fluxo = self._modelo.session(n_threads=_threads()).stream(**self._opcoes)
+        self._amostras_sem_texto = 0
 
-    def firme(self) -> str:
-        """O prefixo firme de sempre, atravessando os recomeços."""
-        return self._firme_de_antes + self._sessao.text().committed
+    def alimentar(self, pcm) -> bool:
+        """Entrega um quadro. Devolve se saiu texto novo."""
+        u = self._fluxo.feed(pcm)
+        self._ultimos.append(pcm)
+        self._ms_ouvidos += len(pcm) // 16
+        self.ate_ms = self._ms_de_antes + u.audio_committed_ms
+        if self._ler():
+            self._amostras_sem_texto = 0
+            return True
 
-    def ate_ms(self, u) -> int:
-        """Onde o firme chegou, em ms **desde o começo da reunião**."""
-        return self._ms_de_antes + int(getattr(u, "audio_committed_ms", 0))
+        self._amostras_sem_texto += len(pcm)
+        if self._amostras_sem_texto >= SEGUNDOS_SEM_TEXTO * 16000:
+            self._recomecar()
+        return False
 
-    def travou(self) -> bool:
-        return self._sem_firmar >= SEGUNDOS_SEM_FIRMAR * 16000
+    def _ler(self) -> bool:
+        antes = self.texto
+        self.texto = f"{self._texto_de_antes} {self._fluxo.text().full}".strip()
+        return self.texto != antes
 
-    def destravar(self) -> None:
-        """Fecha o fluxo travado guardando o que ele tinha, e recomeça limpo.
-
-        **Sem perda de texto.** O ``finalize()`` solta o prefixo tentativo
-        inteiro como firme — foi assim que os 14.428 caracteres da reunião de
-        15/09/2026 apareceram. O que se perde é o **contexto** do modelo, e é por
-        isso que o gatilho é alto.
-        """
-        try:
-            self._sessao.finalize()
-            self._firme_de_antes += self._sessao.text().committed
-        except Exception as e:
-            _log(f"o finalize do recomeço falhou: {e!r}")
-        try:
-            self._sessao.reset()
-        except Exception:
-            pass
-
-        self._sessao = self._modelo.session(n_threads=_threads()).stream(**self._opcoes)
-        self._ms_de_antes += self._ms_do_fluxo
-        self._ms_do_fluxo = 0
-        self._sem_firmar = 0
+    def _recomecar(self) -> None:
+        """Troca o fluxo por um limpo, no silêncio. Não perde nem repete texto."""
+        self._fluxo.reset()
+        self._texto_de_antes = self.texto
+        self._ms_de_antes = self._ms_ouvidos - sum(len(q) // 16 for q in self._ultimos)
+        self._abrir_fluxo()
+        for quadro in self._ultimos:
+            self._fluxo.feed(quadro)
         self.recomecos += 1
-        _log(f"fluxo travado: {SEGUNDOS_SEM_FIRMAR}s sem firmar, recomeçado "
-             f"(recomeço #{self.recomecos}, {len(self._firme_de_antes)} chars salvos)")
 
-    def encerrar(self):
-        if self._sessao is None:
-            return ""
-        final = self._sessao.finalize()          # noqa: F841 — fecha o prefixo
-        texto = self._sessao.text()
-        tudo = self._firme_de_antes + texto.committed
-        try:
-            self._sessao.reset()
-        except Exception:
-            pass
-        self._sessao = None
-        return tudo
+    def encerrar(self) -> None:
+        """Fecha o fluxo: sai o que o modelo ainda segurava do último segundo."""
+        self._fluxo.finalize()
+        self._ler()
+        self.ate_ms = self._ms_ouvidos
+        self._fluxo.reset()
 
 
 def _pcm_de(b64: str):
@@ -297,36 +282,29 @@ def main() -> int:
                 pcm = _pcm_de(req["pcm"])
                 amostras += len(pcm)
                 quadros += 1
-                u = L.alimentar(pcm)
-
-                # **O fluxo que não firma nunca mais firma sozinho.** Ver o
-                # SEGUNDOS_SEM_FIRMAR: recomeçar é o único jeito de sair, e
-                # perder o texto não é uma opção — daí o finalize antes.
-                if L.travou():
-                    L.destravar()
-                    _enviar(id=aberto, tipo="progresso", firme=L.firme(),
-                            tentativo="", ate_ms=L.ate_ms(u), recomecou=True)
-                    continue
 
                 # **Só quando muda, mais um sinal de vida.** Mandar a cada quadro
                 # seria cinco mensagens por segundo para a tela redesenhar; não
                 # mandar nunca faria um silêncio longo parecer travamento.
-                if (getattr(u, "committed_changed", False)
-                        or getattr(u, "tentative_changed", False)
-                        or quadros % SINAL_DE_VIDA == 0):
-                    txt = L._sessao.text()
-                    _enviar(id=aberto, tipo="progresso",
-                            firme=L.firme(), tentativo=txt.tentative,
-                            ate_ms=L.ate_ms(u))
+                if L.alimentar(pcm) or quadros % SINAL_DE_VIDA == 0:
+                    _enviar(id=aberto, tipo="progresso", firme=L.texto,
+                            tentativo="", ate_ms=L.ate_ms)
 
             elif op == "encerrar":
-                texto = L.encerrar()
+                if aberto is None:
+                    _enviar(id=id_req, tipo="erro", erro="não há sessão aberta")
+                    continue
+                L.encerrar()
+                # O fim sai como os outros parciais, que é como o núcleo grava.
+                _enviar(id=aberto, tipo="progresso", firme=L.texto,
+                        tentativo="", ate_ms=L.ate_ms)
                 d = time.perf_counter() - t0
                 _log(f"legenda encerrada: {quadros} quadros, "
                      f"{amostras/16000:.0f}s de áudio em {d:.0f}s, "
                      f"{L.recomecos} recomeço(s)")
-                _enviar(id=id_req, tipo="resultado", texto=texto,
-                        duracao=amostras / 16000.0, dispositivo=L.dispositivo)
+                _enviar(id=id_req, tipo="resultado", texto=L.texto,
+                        duracao=amostras / 16000.0, dispositivo=L.dispositivo,
+                        recomecos=L.recomecos)
                 aberto = None
 
             else:
