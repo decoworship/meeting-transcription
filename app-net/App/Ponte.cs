@@ -2384,10 +2384,10 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
         _motorQuente = null;
 
         // **Fecha com graça, e em segundo plano.** O `finalize()` do motor é
-        // quem devolve o texto quando nada firmou durante a reunião, e esperá-lo
-        // aqui seguraria quem acabou de parar a gravação. O arquivo cai na pasta
-        // um instante depois, que é cedo o bastante: ninguém lê a legenda
-        // gravada antes de a tela de transcrever abrir.
+        // quem devolve o fim da fala, e esperá-lo aqui seguraria quem acabou de
+        // parar a gravação. O arquivo cai na pasta um instante depois, que é cedo
+        // o bastante: ninguém lê a legenda gravada antes de a tela de transcrever
+        // abrir.
         // **Antes da separação de falantes do fim**, que sobe outro diarizador:
         // o Nemotron ao vivo não pode estar segurando a placa quando ela começa.
         try { _falantesAoVivo?.Dispose(); }
@@ -2406,8 +2406,7 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                 }
 
                 // **Só depois do encerramento**, porque é ele que escreve o
-                // legenda.json final — inclusive o texto que só o finalize()
-                // solta quando nada firmou durante a reunião.
+                // legenda.json final.
                 if (pastaDaLegenda is { Length: > 0 }) SepararFalantes(pastaDaLegenda);
             });
         }

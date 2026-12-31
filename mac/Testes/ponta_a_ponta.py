@@ -36,9 +36,7 @@ MOTORES = pathlib.Path(os.environ["PULSEMEET_MOTORES"])
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tools"))
 from provar_nucleo_mac import TAXA, Casca, ok  # noqa: E402
 
-# (faixa, fala): 0 é o microfone, 1 é o sistema. Passa de um minuto porque uma em
-# três partidas da legenda não firma nada, e o motor só a recomeça aos 45 s
-# (docs/FASE7-ROTA.md, R6): menos que isso reprovaria o que é do modelo.
+# (faixa, fala): 0 é o microfone, 1 é o sistema.
 CONVERSA = [
     (0, "Bom dia, pessoal. Vamos começar a reunião de hoje pelo orçamento do projeto."),
     (1, "Bom dia. O orçamento foi aprovado ontem pela diretoria, sem nenhuma alteração."),
@@ -195,7 +193,7 @@ def do_som_ao_texto(casa, grav):
         duracao, ao_vivo = gravar(c, montar(casa))
         pasta = str(next(grav.iterdir()))
         etapa(gravacao, pasta, duracao)
-        etapa(legenda, c, pasta, ao_vivo)
+        etapa(legenda, c, pasta, ao_vivo, duracao)
     with nucleo(casa) as c:
         etapa(transcricao, c, pasta, duracao)
     if len(sys.argv) > 2:
@@ -219,11 +217,12 @@ def gravacao(pasta, duracao):
     ok(f"gravou {duracao:.0f} s de conversa em duas faixas, com a legenda ligada e sem cortar a fala")
 
 
-def legenda(c, pasta, ao_vivo):
-    firmes = [p["legenda"] for p in ao_vivo if p["legenda"]["novo"].strip()]
-    print(f"     durante a gravação: {len(ao_vivo)} pedaços na tela, {len(firmes)} firmes, "
-          f"o primeiro aos {firmes[0]['ate_s'] if firmes else '-'} s")
-    assert firmes, "a legenda não firmou nada durante a gravação"
+def legenda(c, pasta, ao_vivo, duracao):
+    horarios = [p["legenda"]["ate_s"] for p in ao_vivo if p["legenda"]["novo"].strip()]
+    print(f"     durante a gravação: {len(horarios)} pedaços na tela, dos {horarios[:1]} aos {horarios[-1:]} s")
+    # O horário é o do áudio: não depende da velocidade da máquina.
+    assert horarios and horarios[0] < 10, "a legenda não escreveu a primeira fala"
+    assert horarios == sorted(horarios) and horarios[-1] <= duracao, f"horários errados: {horarios}"
 
     # Ela fecha depois da gravação, e só então separa os falantes.
     limite = time.monotonic() + 180
