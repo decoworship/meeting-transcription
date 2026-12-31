@@ -960,7 +960,7 @@ o DIST-1 vem antes.
 ### DIST-4 · Linux e Mac — `feature` · `em andamento`
 
 **O Mac está escrito, e passa em todas as provas num M1 virtual do GitHub**
-(30/12/2026): casca em Swift, o mesmo núcleo em C# e os mesmos motores, com Metal.
+(31/12/2026): casca em Swift, o mesmo núcleo em C# e os mesmos motores, com Metal.
 Falta o Mac de uma pessoa. Ver [MAC.md](MAC.md), que diz o que só ele prova e o que
 ficou de fora. O Linux continua esperando.
 

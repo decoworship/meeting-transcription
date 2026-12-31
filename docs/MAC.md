@@ -1,6 +1,6 @@
 # PulseMeet no Mac
 
-**Estado em 30/12/2026: instala, abre, grava, transcreve e escreve a ata nos Macs
+**Estado em 31/12/2026: instala, abre, grava, transcreve e escreve a ata nos Macs
 do GitHub, M1 virtuais com o macOS 15 e o 26.** Falta o Mac de uma pessoa: a seção
 "O que só um Mac de verdade prova" diz o quê.
 
@@ -39,7 +39,7 @@ atravessar o pipe e chegam juntos. A primeira versão tomava o atraso por falta:
 punha silêncio no meio da palavra e descartava a fala seguinte. Na máquina do
 GitHub, com a legenda ligada, foram mil correções em 76 s; com o app sozinho, 13 em
 20 minutos. Agora vale o menor atraso do último segundo, porque um bloco pode
-chegar tarde, mas nunca cedo.
+chegar tarde, mas nunca cedo, e nos mesmos 20 minutos sobrou uma: a da partida.
 
 **A faixa que para sem avisar é reaberta** (`Vigia.swift`). Do ScreenCaptureKit há
 relato de parar em silêncio depois de 10 a 15 minutos
@@ -135,7 +135,7 @@ community-1 e com o Nemotron-3.
 
 ## Medidas
 
-No M1 virtual do GitHub (macOS 26, 7 GB), em 30/12/2026, com 76 s de conversa em
+No M1 virtual do GitHub (macOS 26, 7 GB), em 30 e 31/12/2026, com 76 s de conversa em
 duas vozes sintéticas:
 
 | | |
@@ -145,8 +145,8 @@ duas vozes sintéticas:
 | Separação com o community-1 (processador) | 182 s |
 | Memória dos motores, no pico | 1,6 GB com o Nemotron-3; 3,0 GB com o community-1 |
 | Legenda ao vivo (processador, 2 threads) | acompanha a fala; no Metal de lá, metade da velocidade dela |
-| Ata de quatro falas (Qwen3 4B, só no processador) | 2 min 13 s: lê 39 tokens por segundo e escreve 11 |
-| Vinte minutos gravando | a memória não cresce: 89 MB na janela e 57 no núcleo, do começo ao fim |
+| Ata de quatro falas (Qwen3 4B, só no processador) | 2 a 6 min, conforme a máquina do dia |
+| Vinte minutos gravando | a memória não cresce: 91 MB na janela e 60 no núcleo, do começo ao fim |
 
 **A placa de lá é virtual, e não tem as instruções de matriz que o Metal usa num
 M1 de verdade.** Cada multiplicação de matriz volta para o processador, e nenhum
