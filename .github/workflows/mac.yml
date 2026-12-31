@@ -19,9 +19,9 @@ concurrency:
 env:
   NUCLEO: /Applications/PulseMeet.app/Contents/Resources/nucleo/PulseMeetNucleo
 
-# Máquinas ao mesmo tempo, porque a transcrição e a ata levam minutos e não
-# dependem do resto. Em cada uma, uma prova que reprova não impede a seguinte:
-# uma rodada tem de contar tudo o que há para consertar.
+# Máquinas ao mesmo tempo, porque as provas levam minutos e não dependem umas das
+# outras. Em cada uma, a que reprova não impede a seguinte: uma rodada tem de
+# contar tudo o que há para consertar.
 jobs:
   app:
     # Dois macOS: as regras de permissão e de captura mudam de um para o outro.
@@ -71,14 +71,32 @@ jobs:
           name: telas-${{ matrix.maquina }}
           path: ${{ runner.temp }}/telas
 
-  da-fala-a-ata:
+  # O que leva minutos, cada um na sua máquina.
+  demorada:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - prova: da-fala-ao-texto
+            comando: python3 -u mac/Testes/ponta_a_ponta.py texto "$RUNNER_TEMP/saida"
+          - prova: do-texto-a-ata
+            comando: python3 -u mac/Testes/ponta_a_ponta.py ata
+          - prova: reuniao-de-20-minutos
+            comando: python3 -u mac/Testes/captura_real.py "$RUNNER_TEMP/saida" --longa
+    name: ${{ matrix.prova }}
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: Instalar como quem clonou
         run: bash mac/instalar_do_github.sh
-      - name: Da fala à ata
+      - name: ${{ matrix.prova }}
         run: |
           pkill -x PulseMeet; sleep 2
-          python3 -u mac/Testes/ponta_a_ponta.py --ata
+          ${{ matrix.comando }}
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: ${{ matrix.prova }}
+          path: ${{ runner.temp }}/saida
+          if-no-files-found: ignore

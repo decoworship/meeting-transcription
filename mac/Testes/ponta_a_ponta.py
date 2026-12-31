@@ -1,20 +1,24 @@
 """Da fala à ata num Mac de verdade, pela mesma ponte que a página usa.
 
-    python3 mac/Testes/ponta_a_ponta.py [--ata]
+    python3 mac/Testes/ponta_a_ponta.py texto [pasta onde guardar a gravação]
+    python3 mac/Testes/ponta_a_ponta.py ata
 
-Usa o núcleo e os motores do PulseMeet já instalado, e baixa o Parakeet se ele
-ainda não estiver lá. A fala é do ``say``, o sintetizador do macOS: uma voz entra
-como microfone, a outra como áudio do sistema. Configurações e gravações ficam
-numa pasta temporária; as da pessoa não são lidas nem tocadas.
+``texto`` grava uma conversa com a legenda ao vivo ligada, e a transcreve com os
+dois separadores de falantes. A fala é do ``say``, o sintetizador do macOS: uma
+voz entra como microfone, a outra como áudio do sistema. ``ata`` baixa o motor e
+o modelo (2,5 GB) e escreve a ata do começo dessa conversa.
+
+Usa o núcleo e os motores do PulseMeet já instalado, e baixa os modelos que ainda
+não estiverem lá. Configurações e gravações ficam numa pasta temporária; as da
+pessoa não são lidas nem tocadas.
 
 **A captura fica de fora**: quem a prova é o captura_real.py.
-
-``--ata`` baixa também o modelo de ata (2,5 GB) e escreve uma.
 """
 import json
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -30,12 +34,23 @@ MOTORES = pathlib.Path(os.environ["PULSEMEET_MOTORES"])
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tools"))
 from provar_nucleo_mac import TAXA, Casca, ok  # noqa: E402
 
-# (faixa, fala): 0 é o microfone, 1 é o sistema.
+# (faixa, fala): 0 é o microfone, 1 é o sistema. Passa de um minuto porque uma em
+# três partidas da legenda não firma nada, e o motor só a recomeça aos 45 s
+# (docs/FASE7-ROTA.md, R6): menos que isso reprovaria o que é do modelo.
 CONVERSA = [
     (0, "Bom dia, pessoal. Vamos começar a reunião de hoje pelo orçamento do projeto."),
     (1, "Bom dia. O orçamento foi aprovado ontem pela diretoria, sem nenhuma alteração."),
     (0, "Perfeito. Então eu envio a proposta para o cliente na sexta-feira."),
     (1, "Combinado. Eu preparo o contrato e mando para você até quarta-feira."),
+    (0, "Sobre o treinamento da equipe, conseguimos marcar para a segunda semana de janeiro."),
+    (1, "Ótimo. São doze pessoas, e metade delas vai participar de forma remota."),
+    (0, "Vou reservar a sala grande e confirmar os equipamentos com o pessoal da infraestrutura."),
+    (1, "O relatório de vendas ainda tem um erro na coluna de descontos. Alguém já olhou isso?"),
+    (0, "Eu corrigi ontem à noite, mas falta atualizar o painel com os números novos."),
+    (1, "Então amanhã cedo eu reviso o painel e aviso se encontrar alguma diferença."),
+    (0, "O último assunto é a mudança do servidor, que ficou para depois das férias."),
+    (1, "Concordo. Mudar agora seria arriscado, porque ninguém estaria aqui para acompanhar."),
+    (0, "Fechado. Obrigado a todos, e até a próxima reunião."),
 ]
 
 
@@ -82,13 +97,16 @@ def gravar(c, faixas):
     assert c.pedir("gravar")["gravador"]["gravando"]
     c.esperar_comando("capturar")
     # No compasso do relógio, porque é a ele que o gravador alinha as faixas.
+    while not c.filas["P"].empty():
+        c.filas["P"].get()
     bloco, t0 = TAXA // 50, time.monotonic()
     for i in range(0, len(faixas[0]), bloco):
         time.sleep(max(0, t0 + i / TAXA - time.monotonic()))
         for n in (0, 1):
             c.enviar("A", bytes([n]) + faixas[n][i:i + bloco].tobytes())
+    ao_vivo = [p for p in map(json.loads, list(c.filas["P"].queue)) if p.get("legenda")]
     c.pedir("parar-gravacao")
-    return len(faixas[0]) / TAXA
+    return len(faixas[0]) / TAXA, ao_vivo
 
 
 def memoria_dos_motores():
@@ -121,13 +139,13 @@ def main():
         casa = pathlib.Path(tmp).resolve()
         grav, dados = casa / "gravacoes", casa / ".meeting-transcription"
         dados.mkdir()
-        # Numa máquina virtual o Metal pode faltar. A prova segue na CPU e diz
-        # em qual rodou, em vez de parar no aviso que o app dá.
+        # Se o Metal faltar, a prova segue na CPU e diz em qual rodou, em vez de
+        # parar no aviso que o app dá.
         (dados / "app.json").write_text(json.dumps({"permitir_cpu": True, "legenda_ao_vivo": True}))
         c = Casca(casa, "--gravacoes", str(grav))
         c.esperar_comando("pronto", 30)
         try:
-            provar(c, casa, grav)
+            {"texto": do_som_ao_texto, "ata": do_texto_a_ata}[sys.argv[1]](c, casa, grav)
         finally:
             c.p.stdin.close()
             c.p.wait(20)
@@ -136,25 +154,27 @@ def main():
     print("tudo certo")
 
 
-def provar(c, casa, grav):
+def do_som_ao_texto(c, casa, grav):
     for modelo in ("parakeet-ultra", "nemotron-asr-streaming"):
         r = c.pedir("baixar-pacote", prazo=900, modelo=modelo)
         assert not r.get("erro"), r["erro"]
     ok("o motor de modelos baixou o Parakeet Ultra e o da legenda")
 
-    duracao = gravar(c, montar(casa))
+    duracao, ao_vivo = gravar(c, montar(casa))
     pasta = str(next(grav.iterdir()))
     ok(f"gravou {duracao:.0f} s de conversa em duas faixas")
 
     # Uma etapa que reprova não esconde a seguinte: cada rodada no Mac custa
     # minutos de fila.
     falhas = []
-    for etapa in (legenda, transcricao, ata):
+    for etapa in (lambda: legenda(c, pasta, ao_vivo), lambda: transcricao(c, pasta, duracao)):
         try:
-            etapa(c, pasta, duracao)
+            etapa()
         except AssertionError as e:
-            print(f"  FALHOU · {etapa.__name__}: {e}", flush=True)
-            falhas.append(etapa.__name__)
+            print(f"  FALHOU · {e}", flush=True)
+            falhas.append(str(e)[:80])
+    if len(sys.argv) > 2:
+        shutil.copytree(pasta, sys.argv[2])
     assert not falhas, falhas
 
 
@@ -165,13 +185,18 @@ def conferir_palavras(textos, minimo):
     return f"{len(achadas)} de {len(ditas)} palavras"
 
 
-def legenda(c, pasta, duracao):
+def legenda(c, pasta, ao_vivo):
+    firmes = [p["legenda"] for p in ao_vivo if p["legenda"]["novo"].strip()]
+    print(f"     durante a gravação: {len(ao_vivo)} pedaços na tela, {len(firmes)} firmes, "
+          f"o primeiro aos {firmes[0]['ate_s'] if firmes else '-'} s")
+    assert firmes, "a legenda não firmou nada durante a gravação"
+
     # Ela fecha depois da gravação, e só então separa os falantes.
     limite = time.monotonic() + 180
     while not (r := c.pedir("legenda-gravada", gravacao=pasta)).get("legenda_falantes"):
-        assert time.monotonic() < limite, f"não fechou: {r}"
+        assert time.monotonic() < limite, f"a legenda não fechou: {r.get('legenda_gravada')}"
         time.sleep(1)
-    falas = r.get("legenda_gravada") or []
+    falas = r["legenda_gravada"]
     for f in falas:
         print(f"       {f.get('falante')}: {f['texto'].strip()}")
     ok(f"legenda ao vivo: {conferir_palavras([f['texto'] for f in falas], 0.5)}")
@@ -195,25 +220,29 @@ def transcricao(c, pasta, duracao):
         ok(f"{diarizador}: {achadas}, {len(falantes)} falantes, {duracao / levou:.1f}× o tempo real")
 
 
-def ata(c, pasta, duracao):
+def do_texto_a_ata(c, casa, grav):
     r = c.pedir("baixar-motor-de-ata", prazo=300)
     assert not r.get("erro") and r["motor_de_ata"]["instalado"], r
     servidor = pathlib.Path(r["motor_de_ata"]["pasta"]) / "llama-server"
     v = subprocess.run([servidor, "--version"], capture_output=True, text=True, timeout=60)
     assert v.returncode == 0, v
     ok("o motor de ata baixou, extraiu e abre")
-    if "--ata" not in sys.argv:
-        return
-
     r = c.pedir("baixar-pacote", prazo=900, modelo="qwen3-4b-instruct")
     assert not r.get("erro"), r["erro"]
     ok("o modelo de ata baixou")
-    r = c.pedir("gerar-ata", gravacao=pasta, modelo="cliente-update")
+
+    # Só o começo da conversa: na placa virtual do GitHub, ler é lento.
+    pasta = grav / "2026-12-30_10-00-00"
+    pasta.mkdir()
+    (pasta / "transcricao.json").write_text(json.dumps({"language": "pt", "duration": 24, "segments": [
+        {"start": i * 6, "end": i * 6 + 5, "speaker": ("You", "Speaker 1")[quem], "text": fala}
+        for i, (quem, fala) in enumerate(CONVERSA[:4])]}))
+    r = c.pedir("gerar-ata", gravacao=str(pasta), modelo="cliente-update")
     assert not r.get("erro"), r["erro"]
-    levou = esperar(c, pasta, 1500)
-    texto = (pathlib.Path(pasta) / "ata.md").read_text()
+    levou = esperar(c, str(pasta), 1500)
+    texto = (pasta / "ata.md").read_text()
     print(texto)
-    assert len(texto) > 200, texto
+    assert "orçamento" in texto and "contrato" in texto, "a ata não fala da reunião"
     ok(f"escreveu uma ata em {levou:.0f} s")
 
 

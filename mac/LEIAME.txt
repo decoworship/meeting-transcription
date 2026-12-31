@@ -20,6 +20,9 @@ Na primeira abertura
 - Libere Gravação de Tela e Áudio do Sistema. É assim que o macOS chama a
   permissão para ouvir a voz dos outros; a tela não é gravada. Depois, saia do
   PulseMeet e abra de novo.
+- Do macOS 15 em diante aparece ainda um aviso em inglês ou português dizendo
+  que o PulseMeet quer acessar a tela e o áudio diretamente. Clique em Permitir
+  (Allow). Ele volta de tempos em tempos: é do macOS, e não do PulseMeet.
 - Em Ajustes, baixe o modelo de transcrição (1,3 GB). Para gerar atas, baixe
   também o motor e o modelo de ata.
 

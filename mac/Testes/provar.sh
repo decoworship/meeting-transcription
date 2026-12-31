@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Compila as partes da casca com uma prova no lugar do app, e as roda contra o
-# núcleo. O canal e os arquivos são só Foundation e se provam também no Linux; a
-# página precisa do WebKit do Mac, e só entra com uma pasta para as fotos.
+# núcleo. O canal, os arquivos e o vigia são só Foundation e se provam também no
+# Linux; a página precisa do WebKit do Mac, e só entra com uma pasta para as fotos.
 #
 #   mac/Testes/provar.sh [caminho do PulseMeetNucleo] [pasta das fotos]
 set -euo pipefail
@@ -10,7 +10,10 @@ NUCLEO="${1:-$AQUI/../../app-net/AppMac/bin/Debug/net8.0/PulseMeetNucleo}"
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
 F="$AQUI/../Sources/PulseMeet"
-"${SWIFTC:-swiftc}" -parse-as-library -o "$T/prova" "$F/Canal.swift" "$F/Arquivos.swift" "$AQUI/prova.swift"
+SO_NO_MAC=()
+[[ "$(uname -s)" == Darwin ]] && SO_NO_MAC=(-swift-version 5 -target arm64-apple-macos13.0 "$F/Captura.swift")
+"${SWIFTC:-swiftc}" -parse-as-library -o "$T/prova" ${SO_NO_MAC[@]+"${SO_NO_MAC[@]}"} \
+  "$F/Canal.swift" "$F/Arquivos.swift" "$F/Vigia.swift" "$AQUI/prova.swift"
 mkdir -p "$T/casa"
 # HOME temporário: a prova não pode ler nem escrever as configurações da pessoa.
 HOME="$T/casa" "$T/prova" "$NUCLEO" "$T"

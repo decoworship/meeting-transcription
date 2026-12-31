@@ -1,6 +1,6 @@
 import Foundation
 
-// Prova o Canal e os Arquivos da casca contra o núcleo de verdade. Roda no Mac
+// Prova o Canal, os Arquivos e o Vigia da casca, com o núcleo de verdade. Roda no Mac
 // e no Linux — ver mac/Testes/provar.sh.
 //
 //   prova <PulseMeetNucleo> <pasta temporária>
@@ -15,6 +15,7 @@ struct Prova {
     static func main() throws {
         let pasta = URL(fileURLWithPath: CommandLine.arguments[2])
         try arquivos(pasta.appendingPathComponent("arquivos"))
+        vigia()
         try canal(URL(fileURLWithPath: CommandLine.arguments[1]), pasta.appendingPathComponent("gravacoes"))
         print("tudo certo")
     }
@@ -42,6 +43,27 @@ struct Prova {
         confere(fim.corpo == bytes.suffix(10), "os últimos bytes")
         confere(Arquivos.responder(wav, faixa: "bytes=3000000-").status == 416, "depois do fim é 416")
         confere(Arquivos.responder(wav, faixa: nil).corpo == bytes, "o arquivo inteiro")
+    }
+
+    static func vigia() {
+        let v = Vigia(limite: 1), trava = NSLock()
+        var chamou = 0
+        func vezes() -> Int { trava.lock(); defer { trava.unlock() }; return chamou }
+        v.comecar { trava.lock(); chamou += 1; trava.unlock() }
+        for _ in 0..<30 { v.chegou(); Thread.sleep(forTimeInterval: 0.05) }
+        confere(vezes() == 0, "o vigia deixa em paz a faixa que entrega")
+        Thread.sleep(forTimeInterval: 3.4)
+        confere(vezes() >= 2, "e insiste enquanto ela está calada")
+        v.parar()
+        let antes = vezes()
+        Thread.sleep(forTimeInterval: 1.5)
+        confere(vezes() == antes, "parado, não chama mais")
+#if os(macOS)
+        // O que o macOS 14 às vezes entrega (ver Captura.swift), pela mesma porta.
+        AudioDoSistema(entregar: { _ in }, falhar: { _ in })
+            .perform(NSSelectorFromString("stream:didStopWithError:"), with: nil, with: nil)
+        confere(true, "a parada com erro nulo não derruba o app")
+#endif
     }
 
     static func canal(_ nucleo: URL, _ gravacoes: URL) throws {

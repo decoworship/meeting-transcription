@@ -37,6 +37,7 @@ class Casca:
         self.p = subprocess.Popen([*COMANDO, *args], stdin=subprocess.PIPE,
                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=amb)
         self.filas = {t: queue.Queue() for t in "PCR"}
+        self.avisos = []
         self.trava = threading.Lock()
         threading.Thread(target=self._ler, daemon=True).start()
         self.id = 0
@@ -45,7 +46,10 @@ class Casca:
         s = self.p.stdout
         while len(c := s.read(5)) == 5:
             t, n = chr(c[0]), struct.unpack("<I", c[1:])[0]
-            self.filas[t].put(s.read(n))
+            q = s.read(n)
+            if t == "C" and (c := json.loads(q))["cmd"] == "notificar":
+                self.avisos.append(c["texto"])
+            self.filas[t].put(q)
 
     def enviar(self, tipo, corpo):
         with self.trava:
@@ -143,20 +147,21 @@ def main():
         ok("ponte responde")
 
         # Uma gravação de 6 s; o sistema emudece aos 3 e a captura dele cai aos 4.
+        # A casca segue tentando, e cada tentativa diz de novo que falhou.
         r = c.pedir("gravar")
         assert r["gravador"]["gravando"], r
         c.esperar_comando("capturar")
         t0, n = time.monotonic(), 0
         bloco = TAXA // 50
-        caiu = False
+        quedas = 0
         while (t := time.monotonic() - t0) < 6:
             while n * bloco / TAXA < t:
                 c.enviar("A", b"\0" + tom(440, n * bloco, bloco))
                 if n * bloco / TAXA < 3:
                     c.enviar("A", b"\1" + tom(880, n * bloco, bloco))
                 n += 1
-            if t > 4 and not caiu:
-                caiu = True
+            if t > 4 + quedas * 0.5:
+                quedas += 1
                 c.comando("captura-falhou", faixa="system", motivo="teste")
             time.sleep(0.005)
         c.pedir("parar-gravacao")
@@ -168,7 +173,10 @@ def main():
         assert 0.12 < rms(mic[16000:80000]) < 0.16, rms(mic[16000:80000])
         assert rms(sis[16000:40000]) > 0.12 and rms(sis[-16000:]) < 0.001
         meta = json.loads((pasta / "meta.json").read_text())
-        ok("gravou duas faixas alinhadas; a que caiu virou silêncio; meta.json escrito")
+        avisos = [a for a in c.avisos if a.startswith("Sem ")]
+        assert quedas > 2 and avisos == ["Sem áudio do sistema: teste"], (quedas, c.avisos)
+        assert (casa / ".meeting-transcription/registro.log").read_text().count("captura de system falhou") == 1
+        ok("gravou duas faixas alinhadas; a que caiu virou silêncio, com um aviso só; meta.json escrito")
         assert "Microfone do MacBook" in json.dumps(meta, ensure_ascii=False)
 
         # Casca morta no meio da gravação: o núcleo fecha os arquivos e sai.

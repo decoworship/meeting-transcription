@@ -152,13 +152,11 @@ internal static class Programa
             case "captura-falhou":
                 string faixa = Texto(c, "faixa") ?? "";
                 string motivo = Texto(c, "motivo") ?? "motivo desconhecido";
-                Registro.Escrever("mac", $"captura de {faixa} falhou: {motivo}");
-                if (_gravador.Faixa(faixa) is { } f)
-                {
-                    f.Desconectar(motivo);
-                    Notificar($"Sem {(faixa == "mic" ? "microfone" : "áudio do sistema")}: {motivo}", sempre: true);
-                    _gravador.Atualizar();
-                }
+                var caida = _gravador.Faixa(faixa);
+                // A casca segue tentando, e volta a dizer que falhou: uma linha basta.
+                if (caida is not { Desconectado: true })
+                    Registro.Escrever("mac", $"captura de {faixa} falhou: {motivo}");
+                caida?.Desconectar(motivo);
                 break;
 
             case "print-pronto": GuardarPrint(Texto(c, "arquivo"), Texto(c, "erro")); break;

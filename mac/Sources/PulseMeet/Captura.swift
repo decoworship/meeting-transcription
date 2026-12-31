@@ -51,10 +51,10 @@ final class Microfone: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate, @
     private let falhar: (String) -> Void
     private let fila = DispatchQueue(label: "pulsemeet.mic", qos: .userInitiated)
     private let filaDeAudio = DispatchQueue(label: "pulsemeet.mic.audio", qos: .userInteractive)
+    private let vigia = Vigia()
     private var sessao: AVCaptureSession?
     private var aparelho: AVCaptureDevice?
     private var ligado = false
-    private var tentativas = 0
 
     init(entregar: @escaping ([Float]) -> Void, falhar: @escaping (String) -> Void) {
         self.entregar = entregar
@@ -76,16 +76,20 @@ final class Microfone: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate, @
     }
 
     func iniciar(_ id: String?) {
+        fila.async { [self] in ligado = true }
         AVCaptureDevice.requestAccess(for: .audio) { [self] pode in
             fila.async { [self] in
+                guard ligado else { return }   // pararam antes de a permissão ser respondida
                 guard pode else {
                     falhar("o macOS não deu acesso ao microfone. Libere em Ajustes do Sistema, "
                            + "Privacidade e Segurança, Microfone")
                     return
                 }
-                ligado = true
-                tentativas = 0
                 abrir(id.flatMap { AVCaptureDevice(uniqueID: $0) } ?? AVCaptureDevice.default(for: .audio))
+                vigia.comecar { [weak self] in
+                    self?.falhar("o microfone parou de entregar som")
+                    self?.fila.async { self?.reabrir() }
+                }
             }
         }
     }
@@ -93,8 +97,14 @@ final class Microfone: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate, @
     func parar() {
         fila.async { [self] in
             ligado = false
+            vigia.parar()
             desmontar()
         }
+    }
+
+    private func reabrir() {
+        guard ligado else { return }
+        abrir(aparelho?.isConnected == true ? aparelho : AVCaptureDevice.default(for: .audio))
     }
 
     private func desmontar() {
@@ -146,25 +156,19 @@ final class Microfone: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate, @
 
     // Num Mac sem microfone embutido, tirar o fone deixa a gravação sem nenhum.
     @objc private func entrou(_ n: Notification) {
-        fila.async { [self] in
-            guard ligado, sessao == nil else { return }
-            abrir(AVCaptureDevice.default(for: .audio))
-        }
+        fila.async { [self] in if sessao == nil { reabrir() } }
     }
 
     @objc private func caiu(_ n: Notification) {
         let quem = n.object as? AVCaptureSession
-        let erro = n.userInfo?[AVCaptureSessionErrorKey] as? NSError
         fila.asyncAfter(deadline: .now() + 1) { [self] in
-            guard ligado, let sessao, quem === sessao else { return }
-            tentativas += 1
-            if tentativas > 5 { falhar(erro?.localizedDescription ?? "a captura parou"); return }
-            abrir(aparelho?.isConnected == true ? aparelho : AVCaptureDevice.default(for: .audio))
+            if let sessao, quem === sessao { reabrir() }
         }
     }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput buffer: CMSampleBuffer,
                        from connection: AVCaptureConnection) {
+        vigia.chegou()
         entregar(mono(buffer))
     }
 }
@@ -176,11 +180,17 @@ final class AudioDoSistema: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
     private let falhar: (String) -> Void
     private let filaDeAudio = DispatchQueue(label: "pulsemeet.sistema.audio", qos: .userInteractive)
     private let filaDeTela = DispatchQueue(label: "pulsemeet.sistema.tela", qos: .background)
+    private let vigia = Vigia()
     private let trava = NSLock()
+    private var ligado = false
+    /// As aberturas são numeradas, porque uma pode ficar presa esperando o macOS
+    /// enquanto outra começa: `valendo` é a que tomou o lugar por último.
+    private var ultima = 0
+    private var valendo = 0
+    private var abrindo = 0
+    /// O único de quem o áudio vale: o anterior demora a parar, e os dois juntos
+    /// dobrariam o som.
     private var fluxo: SCStream?
-    /// Muda a cada iniciar e parar: o que ficou de uma captura anterior percebe
-    /// que não é mais a vez dele.
-    private var vez = 0
 
     init(entregar: @escaping ([Float]) -> Void, falhar: @escaping (String) -> Void) {
         self.entregar = entregar
@@ -194,63 +204,80 @@ final class AudioDoSistema: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
     }
 
     func iniciar() {
-        let minha = comTrava { () -> Int in vez += 1; return vez }
-        Task { await abrir(minha, tentativa: 1) }
+        comTrava { ligado = true }
+        abrir()
+        vigia.comecar { [weak self] in
+            self?.falhar("o macOS parou de entregar o som do sistema")
+            self?.abrir()
+        }
     }
 
     func parar() {
-        let velho = comTrava { () -> SCStream? in
-            vez += 1
-            let f = fluxo
-            fluxo = nil
-            return f
-        }
-        guard let velho else { return }
-        Task { try? await velho.stopCapture() }
+        vigia.parar()
+        encerrar(comTrava { () -> SCStream? in
+            let velho = fluxo
+            (ligado, valendo, fluxo) = (false, ultima, nil)
+            return velho
+        })
     }
 
-    private func abrir(_ minha: Int, tentativa: Int) async {
-        do {
-            let conteudo = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
-            guard let tela = conteudo.displays.first else { throw Falha.semTela }
+    /// Sem esperar: com o macOS travado, parar também trava.
+    private func encerrar(_ f: SCStream?) {
+        if let f { Task { try? await f.stopCapture() } }
+    }
 
-            let c = SCStreamConfiguration()
-            c.capturesAudio = true
-            c.excludesCurrentProcessAudio = true   // ouvir uma gravação antiga não entra na nova
-            c.sampleRate = taxaDaCaptura
-            c.channelCount = 2
-            // Não existe fluxo só de áudio: a imagem vai no menor custo possível,
-            // e é descartada.
-            c.width = 2
-            c.height = 2
-            c.minimumFrameInterval = CMTime(value: 5, timescale: 1)
-            c.showsCursor = false
+    private func abrir() {
+        guard let minha = comTrava({ () -> Int? in
+            // Duas por vez: com o macOS travado elas se acumulariam, e na volta
+            // começariam todas juntas.
+            guard ligado, abrindo < 2 else { return nil }
+            abrindo += 1
+            ultima += 1
+            return ultima
+        }) else { return }
+        Task {
+            defer { comTrava { abrindo -= 1 } }
+            do {
+                let conteudo = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+                guard let tela = conteudo.displays.first else { throw Falha.semTela }
 
-            let novo = SCStream(filter: SCContentFilter(display: tela, excludingWindows: []),
-                                configuration: c, delegate: self)
-            try novo.addStreamOutput(self, type: .audio, sampleHandlerQueue: filaDeAudio)
-            try novo.addStreamOutput(self, type: .screen, sampleHandlerQueue: filaDeTela)
-            try await novo.startCapture()
+                let c = SCStreamConfiguration()
+                c.capturesAudio = true
+                c.excludesCurrentProcessAudio = true   // ouvir uma gravação antiga não entra na nova
+                c.sampleRate = taxaDaCaptura
+                c.channelCount = 2
+                // Não existe fluxo só de áudio: a imagem vai no menor custo
+                // possível, e é descartada.
+                c.width = 2
+                c.height = 2
+                c.minimumFrameInterval = CMTime(value: 5, timescale: 1)
+                c.showsCursor = false
 
-            let valeu = comTrava { () -> Bool in
-                guard vez == minha else { return false }
-                fluxo = novo
-                return true
+                let novo = SCStream(filter: SCContentFilter(display: tela, excludingWindows: []),
+                                    configuration: c, delegate: self)
+                try novo.addStreamOutput(self, type: .audio, sampleHandlerQueue: filaDeAudio)
+                try novo.addStreamOutput(self, type: .screen, sampleHandlerQueue: filaDeTela)
+                try await novo.startCapture()
+                // Só agora ele toma o lugar do anterior; ou sai, se pararam ou
+                // se outra abertura mais nova começou primeiro.
+                encerrar(comTrava { () -> SCStream? in
+                    guard minha > valendo else { return novo }
+                    let velho = fluxo
+                    (valendo, fluxo) = (minha, novo)
+                    return velho
+                })
+            } catch {
+                guard comTrava({ minha > valendo }) else { return }
+                // As outras falhas o vigia tenta de novo: tela desligando,
+                // monitor saindo. Sem a permissão, tentar seria pedir de novo.
+                if Self.codigo(error) == .userDeclined {
+                    parar()
+                    falhar("o macOS não deu acesso ao áudio do sistema. Libere em Ajustes do Sistema, "
+                           + "Privacidade e Segurança, Gravação de Tela e Áudio do Sistema, e abra o app de novo")
+                } else {
+                    falhar(error.localizedDescription)
+                }
             }
-            if !valeu { try? await novo.stopCapture() }
-        } catch {
-            let negado = (error as? SCStreamError)?.code == .userDeclined
-            if !negado, tentativa < 5 {
-                // Tela desligando ou monitor saindo: a lista volta em instantes.
-                try? await Task.sleep(nanoseconds: 1_000_000_000)
-                if comTrava({ vez == minha }) { await abrir(minha, tentativa: tentativa + 1) }
-                return
-            }
-            guard comTrava({ vez == minha }) else { return }
-            falhar(negado
-                ? "o macOS não deu acesso ao áudio do sistema. Libere em Ajustes do Sistema, "
-                    + "Privacidade e Segurança, Gravação de Tela e Áudio do Sistema, e abra o app de novo"
-                : error.localizedDescription)
         }
     }
 
@@ -259,21 +286,26 @@ final class AudioDoSistema: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
         var errorDescription: String? { "nenhuma tela ligada para capturar o áudio do sistema" }
     }
 
+    /// No macOS 14 o erro da parada às vezes chega nulo, contra o que o tipo
+    /// promete, e olhá-lo derruba o app (developer.apple.com/forums/thread/773822).
+    private static func codigo(_ e: Error) -> SCStreamError.Code? {
+        unsafeBitCast(e, to: UInt.self) == 0 ? nil : (e as? SCStreamError)?.code
+    }
+
     func stream(_ stream: SCStream, didOutputSampleBuffer buffer: CMSampleBuffer, of type: SCStreamOutputType) {
-        if type == .audio { entregar(mono(buffer)) }
+        guard type == .audio, comTrava({ fluxo === stream }) else { return }
+        vigia.chegou()
+        entregar(mono(buffer))
     }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
-        guard let minha = comTrava({ () -> Int? in
-            guard fluxo === stream else { return nil }
-            fluxo = nil
-            return vez
-        }) else { return }
+        guard comTrava({ fluxo === stream }) else { return }
         // Parar pelo item do macOS na barra de menus é decisão da pessoa.
-        if (error as? SCStreamError)?.code == .userStopped {
+        if Self.codigo(error) == .userStopped {
+            parar()
             falhar("a captura foi interrompida pela barra de menus do macOS")
-            return
+        } else {
+            filaDeTela.asyncAfter(deadline: .now() + 1) { [self] in abrir() }
         }
-        Task { await abrir(minha, tentativa: 1) }
     }
 }

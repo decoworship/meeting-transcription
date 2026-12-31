@@ -721,7 +721,7 @@ internal sealed partial class Gravador(Action<Action> naUi) : IDisposable
         foreach (var c in _capturas)
         {
             if (c.Desconectado && _jaAvisou.Add($"desconectado:{c.Stats.Nome}"))
-                Avisar($"Dispositivo de '{c.Stats.Nome}' desconectado.", Win32Aviso.Erro, sempre: true);
+                Avisar(AvisoDeQueda(c), Win32Aviso.Erro, sempre: true);
             if (c.FalhaDeEscrita && _jaAvisou.Add($"escrita:{c.Stats.Nome}"))
                 Avisar($"Falha ao gravar '{c.Stats.Nome}': {c.MotivoDaFalha}", Win32Aviso.Erro, sempre: true);
         }

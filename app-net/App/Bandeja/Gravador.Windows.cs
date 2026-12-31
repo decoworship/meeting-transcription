@@ -51,6 +51,8 @@ internal sealed partial class Gravador
         return e.GetDefaultAudioEndpoint(fluxo, papel);
     }
 
+    private static string AvisoDeQueda(FaixaCapturada c) => $"Dispositivo de '{c.Stats.Nome}' desconectado.";
+
     private bool QuerAExtensao =>
         Cfg.SincronizarMuteNoNavegador || Estado.Gravando
         || Cfg.MonitorDaTela is JanelaDaReuniao.Fonte or FonteAutomatica.Fonte;

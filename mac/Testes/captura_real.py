@@ -1,6 +1,6 @@
 """Grava com o PulseMeet instalado, pelos cliques de uma pessoa, e confere as faixas.
 
-    python3 mac/Testes/captura_real.py <pasta das fotos>
+    python3 mac/Testes/captura_real.py <pasta das fotos> [--longa]
 
 **Só na máquina descartável do GitHub**, e por isso ele se recusa fora dela:
 escreve no banco de permissões do macOS o que uma pessoa daria em Ajustes do
@@ -9,8 +9,9 @@ microfone o que sai no alto-falante.
 
 O que toca é um tom de 440 Hz. Como as duas faixas ouvem o mesmo som, a
 diferença entre elas é o erro de alinhamento da captura; e o microfone, mudo no
-meio, prova que cada faixa é a que diz ser. Numa segunda gravação todos os
-aparelhos de áudio somem e voltam no meio, que é o fone que caiu.
+meio, prova que cada faixa é a que diz ser. As outras gravações passam pelo que
+acontece numa reunião de verdade: o fone que cai, a captura do macOS que para sem
+avisar, a tela que apaga; e, com ``--longa``, vinte minutos seguidos.
 """
 import json
 import math
@@ -119,8 +120,9 @@ def volume_do_tom(a):
 
 
 def desenho(v):
-    """Um caractere por 100 ms, para ler a gravação no registro da rodada."""
-    return "".join(" .:-=+*#%@"[min(9, int(max(v[i:i + 2]) * 30))] for i in range(0, len(v), 2))
+    """Um caractere por 100 ms (mais, nas longas), para ler a gravação no registro."""
+    passo = max(2, len(v) // 400)
+    return "".join(" .:-=+*#%@"[min(9, int(max(v[i:i + passo]) * 30))] for i in range(0, len(v), passo))
 
 
 def main():
@@ -143,47 +145,63 @@ def main():
     rodar("open", "-n", APP, "--args", "--gravacoes", str(grav))
     time.sleep(12)
     foto(fotos, "aberto")
-    try:
-        gravar(grav, tom, fotos)
-        time.sleep(1.1)   # o nome da pasta é o segundo em que começou
-        perder_os_aparelhos(grav, tom)
-    except Exception:
-        foto(fotos, "erro")
-        print("── a barra de menus:\n", rodar(
-            "osascript", "-e", 'tell application "System Events" to tell process "PulseMeet" to '
-            "get {role, name, description} of every UI element of menu bar 2", exigir=False))
-        raise
-    finally:
-        print("── registro.log\n" + "\n".join(registro.read_text().splitlines()[-40:]))
-        rodar("pkill", "-x", "PulseMeet", exigir=False)
+    falhas = []
+    for prova in [reuniao_longa] if "--longa" in sys.argv else [reuniao, aparelhos_somem, captura_para, tela_apaga]:
+        print(f"  -- {prova.__name__}", flush=True)
+        try:
+            prova(grav, tom, fotos)
+        except Exception as e:
+            foto(fotos, f"erro-{prova.__name__}")
+            print(f"  FALHOU · {prova.__name__}: {e!r}\n     a barra de menus:", rodar(
+                "osascript", "-e", 'tell application "System Events" to tell process "PulseMeet" to '
+                "get {role, name, description} of every UI element of menu bar 2", exigir=False), flush=True)
+            falhas.append(prova.__name__)
+    print("── registro.log\n" + "\n".join(registro.read_text().splitlines()[-40:]))
+    rodar("pkill", "-x", "PulseMeet", exigir=False)
+    assert not falhas, falhas
     print("tudo certo")
 
 
-def gravar(grav, tom, fotos):
+def gravar(grav, enquanto):
+    """Grava enquanto `enquanto` acontece; devolve o volume do tom em cada faixa."""
+    antes = set(grav.glob("*/mic.wav"))
     menu("Gravar")
     time.sleep(3)
-    foto(fotos, "gravando")
-    inicio = time.monotonic()
-    tocador = subprocess.Popen(["afplay", str(tom)])
-    time.sleep(SEGUNDOS / 3)
-    menu("Silenciar o microfone")
-    time.sleep(SEGUNDOS / 3)
-    foto(fotos, "mudo")
-    tocador.wait(30)
-    print(f"     o tom tocou por {time.monotonic() - inicio:.1f} s")
+    enquanto()
     time.sleep(1.5)
     menu("Encerrar a gravação")
     time.sleep(3)
-
-    pasta = next(p for p in grav.iterdir() if p.is_dir())
+    pasta = (set(grav.glob("*/mic.wav")) - antes).pop().parent
     mic, sis = ler(pasta / "mic.wav"), ler(pasta / "system.wav")
     vm, vs = volume_do_tom(mic), volume_do_tom(sis)
     print(f"     mic    {len(mic) / 16000:6.2f} s |{desenho(vm)}|")
     print(f"     system {len(sis) / 16000:6.2f} s |{desenho(vs)}|")
     print("     " + json.dumps(json.loads((pasta / "meta.json").read_text()).get("tracks"), ensure_ascii=False))
-
     assert abs(len(mic) - len(sis)) < 16000 * 0.3, "as faixas têm tamanhos diferentes"
+    return mic, vm, vs
 
+
+def tocar(tom, segundos):
+    return subprocess.Popen(["afplay", "-t", str(segundos), str(tom)])
+
+
+def tela():
+    """O que a tela fez de verdade: sem isto, uma que não apaga passaria por prova."""
+    log = [l for l in rodar("pmset", "-g", "log", exigir=False).splitlines() if "Display is turned" in l]
+    print("     tela:", *(l[:80] for l in log[-4:]), sep="\n       ")
+
+
+def reuniao(grav, tom, fotos):
+    def enquanto():
+        foto(fotos, "gravando")
+        tocador = tocar(tom, SEGUNDOS)
+        time.sleep(SEGUNDOS / 3)
+        menu("Silenciar o microfone")
+        time.sleep(SEGUNDOS / 3)
+        foto(fotos, "mudo")
+        tocador.wait(30)
+
+    mic, vm, vs = gravar(grav, enquanto)
     ha = [i for i, x in enumerate(vs) if x > 0.15]
     assert ha, "o som do Mac não entrou na faixa do sistema"
     durou = (ha[-1] - ha[0] + 1) / 20
@@ -203,33 +221,85 @@ def gravar(grav, tom, fotos):
     ok(f"microfone: começa a {atraso} ms do sistema, e o mudo aos {fim_do_mic:.1f} s é silêncio de verdade")
 
 
-def perder_os_aparelhos(grav, tom):
-    antes = set(grav.iterdir())
-    menu("Gravar")
-    for vez in range(2):
-        time.sleep(3)
-        tocador = subprocess.Popen(["afplay", "-t", "4", str(tom)])
-        tocador.wait(30)
-        if vez == 0:
-            rodar("sudo", "killall", "-9", "coreaudiod")
-            time.sleep(4)
-    time.sleep(1)
-    menu("Encerrar a gravação")
-    time.sleep(3)
+def ouviram(vm, vs, tocou):
+    for nome, v in (("mic", vm), ("system", vs)):
+        s = sum(x > 0.1 for x in v) / 20
+        assert s >= tocou - 0.7, f"{nome}: {s} s de tom, dos {tocou} que tocaram"
 
-    pasta = next(iter(set(grav.iterdir()) - antes))
-    faixas = {n: ler(pasta / f"{n}.wav") for n in ("mic", "system")}
-    for n, a in faixas.items():
-        print(f"     {n:6} {len(a) / 16000:6.2f} s |{desenho(volume_do_tom(a))}|")
-    print("     " + json.dumps(json.loads((pasta / "meta.json").read_text()).get("tracks"), ensure_ascii=False))
-    assert abs(len(faixas["mic"]) - len(faixas["system"])) < 16000 * 0.3, "as faixas têm tamanhos diferentes"
-    for n, a in faixas.items():
-        ouviu = [x > 0.1 for x in volume_do_tom(a)]
-        meio = len(ouviu) // 2
-        antes_da_queda, depois = sum(ouviu[:meio]) / 20, sum(ouviu[meio:]) / 20
-        assert antes_da_queda > 3, f"{n}: só {antes_da_queda} s de tom antes da queda"
-        assert depois > 3, f"{n}: só {depois} s de tom depois que os aparelhos voltaram"
-    ok("os aparelhos de áudio sumiram no meio e voltaram: as duas faixas seguiram ouvindo")
+
+def aparelhos_somem(grav, tom, fotos):
+    """O fone cai e é religado: com o coreaudiod morto, somem todos."""
+    def enquanto():
+        tocar(tom, 4).wait(30)
+        rodar("sudo", "killall", "-9", "coreaudiod")
+        time.sleep(6)
+        tocar(tom, 4).wait(30)
+
+    _, vm, vs = gravar(grav, enquanto)
+    ouviram(vm, vs, 8)
+    ok("todos os aparelhos de áudio sumiram e voltaram no meio, e as duas faixas seguiram ouvindo")
+
+
+def captura_para(grav, tom, fotos):
+    """O serviço de captura do macOS trava sem avisar, volta, e depois morre."""
+    def enquanto():
+        tocar(tom, 3).wait(30)
+        rodar("sudo", "killall", "-STOP", "replayd")
+        time.sleep(8)
+        rodar("sudo", "killall", "-CONT", "replayd")
+        time.sleep(3)
+        tocar(tom, 3).wait(30)
+        rodar("sudo", "killall", "-9", "replayd")
+        time.sleep(8)
+        tocar(tom, 3).wait(30)
+
+    _, vm, vs = gravar(grav, enquanto)
+    ouviram(vm, vs, 9)
+    ok("a captura do macOS travou, voltou e morreu no meio, e as duas faixas seguiram ouvindo")
+
+
+def tela_apaga(grav, tom, fotos):
+    """Quem só escuta não mexe no Mac, e a tela apaga no meio da reunião."""
+    def enquanto():
+        tocador = tocar(tom, 10)
+        time.sleep(2)
+        rodar("pmset", "displaysleepnow")
+        time.sleep(6)
+        rodar("caffeinate", "-u", "-t", "1")
+        tocador.wait(30)
+
+    _, vm, vs = gravar(grav, enquanto)
+    tela()
+    ouviram(vm, vs, 10)
+    ok("a tela apagou por 6 s no meio, e nada se perdeu")
+
+
+def reuniao_longa(grav, tom, fotos, minutos=20):
+    """Ninguém mexe no Mac, e a tela apaga sozinha aos dois minutos. Um toque a
+    cada 30 s diz se as duas faixas seguem vivas, e juntas."""
+    rodar("sudo", "pmset", "-a", "displaysleep", "2")
+    vezes = minutos * 2
+
+    def peso():
+        for p in rodar("ps", "-axo", "rss=,pcpu=,comm=").splitlines():
+            if re.search("PulseMeet|replayd|coreaudiod", p):
+                print("    ", p, flush=True)
+
+    def enquanto():
+        peso()
+        for _ in range(vezes):
+            tocar(tom, 1).wait(30)
+            time.sleep(29)
+        peso()
+
+    _, vm, vs = gravar(grav, enquanto)
+    tela()
+    toques = [[i for i in range(10, len(v)) if v[i] > 0.1 >= max(v[i - 10:i])] for v in (vm, vs)]
+    for nome, t in zip(("mic", "system"), toques):
+        assert len(t) == vezes, f"{nome}: {len(t)} toques, de {vezes}, aos {[i // 20 for i in t]} s"
+    pior = max(abs(m - s) for m, s in zip(*toques)) * 50
+    assert pior <= 100, f"as faixas se afastaram: {[(m - s) * 50 for m, s in zip(*toques)]} ms"
+    ok(f"{minutos} minutos: os {vezes} toques nas duas faixas, a {pior} ms uma da outra no pior")
 
 
 if __name__ == "__main__":

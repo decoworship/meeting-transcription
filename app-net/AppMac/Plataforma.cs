@@ -73,6 +73,10 @@ namespace MeetingApp.App.Bandeja
             _capturas.Add(new FaixaCapturada(Path.Combine(pasta, "mic.wav"), "mic", mic?.Nome ?? "Microfone padrão"));
         }
 
+        /// <remarks>Com o motivo: no Mac costuma ser uma permissão que a pessoa resolve.</remarks>
+        private static string AvisoDeQueda(FaixaCapturada c) =>
+            $"Sem {(c.Stats.Nome == "mic" ? "microfone" : "áudio do sistema")}: {c.MotivoDaFalha}";
+
         /// <summary>Sempre falso: o vídeo da tela ainda não existe no Mac.</summary>
         public bool GravandoTela => false;
 
