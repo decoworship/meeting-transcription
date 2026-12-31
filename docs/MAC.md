@@ -3,7 +3,7 @@
 **Estado em 30/12/2026: escrito e provado até onde o Linux alcança. Nunca rodou
 num Mac.** A seção "A primeira prova" é o que falta.
 
-Alvo: Mac com chip Apple e macOS 13 ou mais novo. A máquina de referência é um
+Alvo: Mac com chip Apple e macOS 13.4 ou mais novo. A máquina de referência é um
 M1 com 8 GB.
 
 ## Como é por dentro
@@ -45,8 +45,16 @@ O protocolo está documentado em `app-net/AppMac/Hospedeiro.cs`.
 | Transcrição padrão | Large v3 (CUDA) | Parakeet Ultra (Metal) |
 | Whisper (faster-whisper) | CUDA | só processador, e por isso bloqueado sem a chave de permitir CPU |
 | Legenda ao vivo | CUDA | Metal |
+| Separador de falantes padrão | community-1 | nemotron-3 |
 | Separação de falantes | CUDA | processador; CoreML com `PULSEMEET_COREML=1`, sem medição |
 | Ata | llama.cpp CUDA | llama.cpp Metal, a mesma versão |
+
+**Por que o nemotron-3 é o padrão aqui.** No processador, 24 s de conversa
+levaram 50,6 s com o community-1 e 3,3 s com ele: uma reunião de uma hora
+passaria das duas horas só separando falantes. Ele também foi o melhor nas
+quatro reuniões medidas ([NEMOTRON-DIARIZACAO.md](NEMOTRON-DIARIZACAO.md)), e o
+teto de 8 vozes além da sua cobre quase todo o acervo. Um projeto que veio do
+Windows com o community-1 escolhido continua com ele, e fica lento.
 
 **Fora desta versão:** vídeo da tela (GRA-5), atalho de teclado global, iniciar
 com o sistema e o aviso de versão nova apontando para o pacote do Mac.
@@ -62,7 +70,8 @@ bash meeting-transcription/mac/instalar_do_github.sh
 
 Ele baixa o .NET e o uv para dentro de `dist/mac/ferramentas`, busca só os
 modelos (~250 MB) no pacote de motores já publicado nos releases, monta e
-instala. O segredo do Google não está no repositório, que é público: para ter a
+instala. Atualizar é `git pull` e o mesmo comando; `dist/mac` só serve para a
+próxima vez ser mais rápida, e pode ser apagado. O segredo do Google não está no repositório, que é público: para ter a
 agenda, copie o `google_client_secret.json` para `~/.meeting-recorder/` no Mac
 antes de rodar.
 

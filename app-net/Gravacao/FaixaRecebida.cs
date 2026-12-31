@@ -77,27 +77,38 @@ public sealed class FaixaRecebida : IDisposable
 
     /// <summary>
     /// A captura desta faixa morreu. A outra continua, e esta segue sendo
-    /// preenchida com silêncio para as duas terminarem do mesmo tamanho.
+    /// preenchida com silêncio para as duas terminarem do mesmo tamanho. Se o
+    /// áudio voltar a chegar (o fone foi religado), ela deixa de estar caída.
     /// </summary>
     public void Desconectar(string motivo)
     {
         MotivoDaFalha = motivo;
-        _stats.Desconectado = true;
-        Desconectado = true;
-        Nivel = 0f;
+        // Pela fila, como um bloco vazio: o áudio que chegou antes da queda ainda
+        // pode estar nela, e não pode passar por áudio que voltou.
+        try { _fila.Add([]); }
+        catch (InvalidOperationException) { /* caiu depois de parar */ }
+    }
+
+    private void Marcar(bool caida)
+    {
+        _stats.Desconectado = Desconectado = caida;
+        if (caida) Nivel = 0f;
     }
 
     private void Laco()
     {
         while (!_fila.IsCompleted)
         {
-            if (_fila.TryTake(out var mono, 10)) Processar(mono);
-            else PreencherOcioso();
+            if (!_fila.TryTake(out var mono, 10)) PreencherOcioso();
+            else if (mono.Length == 0) Marcar(caida: true);
+            else Processar(mono);
         }
     }
 
     private void Processar(float[] mono)
     {
+        if (Desconectado) Marcar(caida: false);
+
         int alvo = (int)Math.Round(mono.Length * (double)CrashSafeWavWriter.TaxaAlvo / TaxaNativa);
         long agora = QpcAgora();
         // O carimbo do pacote é a chegada: serve à linha do tempo só para saber

@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import ScreenCaptureKit
 import UserNotifications
 
 // A casca do PulseMeet no Mac: janela, barra de menus, permissões e áudio.
@@ -244,10 +245,18 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
 
     /// Pedidas ao abrir, e não no primeiro clique em gravar: a da gravação de
     /// tela só vale depois de reabrir o app, e a reunião já teria começado.
+    ///
+    /// Do macOS 15 em diante há mais um aviso ("bypass the system private window
+    /// picker"), que volta de tempos em tempos no primeiro uso da captura.
+    /// Perguntar pelas telas é um uso, e o traz para a abertura.
     private func pedirPermissoes() {
         AVCaptureDevice.requestAccess(for: .audio) { _ in
             DispatchQueue.main.async {
-                if !CGPreflightScreenCaptureAccess() { CGRequestScreenCaptureAccess() }
+                if CGPreflightScreenCaptureAccess() {
+                    Task { _ = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false) }
+                } else {
+                    CGRequestScreenCaptureAccess()
+                }
             }
         }
     }

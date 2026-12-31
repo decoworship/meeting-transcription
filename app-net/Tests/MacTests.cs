@@ -96,6 +96,28 @@ public class MacTests : IDisposable
     }
 
     [Fact]
+    public void AFaixaQueCaiuVoltaQuandoOAudioVolta()
+    {
+        FaixaRecebida Rodar(string nome, Action<FaixaRecebida> f)
+        {
+            var faixa = new FaixaRecebida(Path.Combine(_pasta, nome), "mic", "Fone");
+            faixa.Iniciar(FaixaRecebida.QpcAgora());
+            f(faixa);
+            faixa.Parar();
+            faixa.Desconectar("depois de parar");   // ignorado, sem exceção
+            return faixa;
+        }
+        var bloco = new float[480];
+
+        // O bloco de antes da queda pode ainda estar na fila: não é volta.
+        var caiu = Rodar("a.wav", f => { f.Receber(bloco); f.Desconectar("o fone saiu"); });
+        Assert.True(caiu.Desconectado && caiu.Stats.Desconectado);
+
+        var voltou = Rodar("b.wav", f => { f.Desconectar("o fone saiu"); f.Receber(bloco); });
+        Assert.False(voltou.Desconectado || voltou.Stats.Desconectado);
+    }
+
+    [Fact]
     public void AFaixaRecebidaMutadaEscreveSilencioENaoPara()
     {
         string wav = Path.Combine(_pasta, "mic.wav");

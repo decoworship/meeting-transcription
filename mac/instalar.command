@@ -21,7 +21,10 @@ APOIO="$HOME/Library/Application Support/PulseMeet"
 parar() { printf '\n%s\n\n' "$1" >&2; exit 1; }
 
 [[ "$(uname -s)" == Darwin && "$(uname -m)" == arm64 ]] || parar "O PulseMeet para Mac precisa de um Mac com chip Apple (M1 ou mais novo)."
-[[ "$(sw_vers -productVersion | cut -d. -f1)" -ge 13 ]] || parar "Precisa do macOS 13 (Ventura) ou mais novo."
+# 13.4 é o que o onnxruntime declara; o llama.cpp pede 13.3.
+MACOS="$(sw_vers -productVersion)"
+[[ "$(printf '13.4\n%s\n' "$MACOS" | sort -V | sed -n 1p)" == 13.4 ]] \
+  || parar "Precisa do macOS 13.4 (Ventura) ou mais novo, e este Mac está no $MACOS."
 
 if ! xcrun --find swiftc >/dev/null 2>&1; then
   xcode-select --install 2>/dev/null || true

@@ -61,6 +61,7 @@ final class Microfone: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate, @
         self.falhar = falhar
         super.init()
         let c = NotificationCenter.default
+        c.addObserver(self, selector: #selector(entrou), name: Aviso.microfoneEntrou, object: nil)
         c.addObserver(self, selector: #selector(sumiu), name: Aviso.microfoneSaiu, object: nil)
         c.addObserver(self, selector: #selector(caiu), name: Aviso.sessaoCaiu, object: nil)
     }
@@ -139,6 +140,14 @@ final class Microfone: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate, @
         let quem = (n.object as? AVCaptureDevice)?.uniqueID
         fila.async { [self] in
             guard ligado, quem == aparelho?.uniqueID else { return }
+            abrir(AVCaptureDevice.default(for: .audio))
+        }
+    }
+
+    // Num Mac sem microfone embutido, tirar o fone deixa a gravação sem nenhum.
+    @objc private func entrou(_ n: Notification) {
+        fila.async { [self] in
+            guard ligado, sessao == nil else { return }
             abrir(AVCaptureDevice.default(for: .audio))
         }
     }

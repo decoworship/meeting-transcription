@@ -9,7 +9,8 @@ microfone o que sai no alto-falante.
 
 O que toca é um tom de 440 Hz. Como as duas faixas ouvem o mesmo som, a
 diferença entre elas é o erro de alinhamento da captura; e o microfone, mudo no
-meio, prova que cada faixa é a que diz ser.
+meio, prova que cada faixa é a que diz ser. Numa segunda gravação todos os
+aparelhos de áudio somem e voltam no meio, que é o fone que caiu.
 """
 import json
 import math
@@ -56,6 +57,8 @@ def permitir():
               " csreq, indirect_object_identifier, flags) VALUES"
               f" ('{servico}', '{IDENTIDADE}', 0, 2, 4, 1, X'{prova}', 'UNUSED', 0);")
     rodar("sudo", "pkill", "-9", "tccd", exigir=False)
+    # O pedido de microfone da abertura anterior ainda está na tela.
+    rodar("pkill", "-x", "UserNotificationCenter", exigir=False)
     time.sleep(2)
     ok("permissões dadas")
 
@@ -142,6 +145,8 @@ def main():
     foto(fotos, "aberto")
     try:
         gravar(grav, tom, fotos)
+        time.sleep(1.1)   # o nome da pasta é o segundo em que começou
+        perder_os_aparelhos(grav, tom)
     except Exception:
         foto(fotos, "erro")
         print("── a barra de menus:\n", rodar(
@@ -196,6 +201,35 @@ def gravar(grav, tom, fotos):
     assert SEGUNDOS / 3 - 1 < fim_do_mic < SEGUNDOS - 1, f"o microfone parou aos {fim_do_mic} s"
     assert not any(mic[(hm[-1] + 4) * JANELA:]), "o mudo não escreveu silêncio"
     ok(f"microfone: começa a {atraso} ms do sistema, e o mudo aos {fim_do_mic:.1f} s é silêncio de verdade")
+
+
+def perder_os_aparelhos(grav, tom):
+    antes = set(grav.iterdir())
+    menu("Gravar")
+    for vez in range(2):
+        time.sleep(3)
+        tocador = subprocess.Popen(["afplay", "-t", "4", str(tom)])
+        tocador.wait(30)
+        if vez == 0:
+            rodar("sudo", "killall", "-9", "coreaudiod")
+            time.sleep(4)
+    time.sleep(1)
+    menu("Encerrar a gravação")
+    time.sleep(3)
+
+    pasta = next(iter(set(grav.iterdir()) - antes))
+    faixas = {n: ler(pasta / f"{n}.wav") for n in ("mic", "system")}
+    for n, a in faixas.items():
+        print(f"     {n:6} {len(a) / 16000:6.2f} s |{desenho(volume_do_tom(a))}|")
+    print("     " + json.dumps(json.loads((pasta / "meta.json").read_text()).get("tracks"), ensure_ascii=False))
+    assert abs(len(faixas["mic"]) - len(faixas["system"])) < 16000 * 0.3, "as faixas têm tamanhos diferentes"
+    for n, a in faixas.items():
+        ouviu = [x > 0.1 for x in volume_do_tom(a)]
+        meio = len(ouviu) // 2
+        antes_da_queda, depois = sum(ouviu[:meio]) / 20, sum(ouviu[meio:]) / 20
+        assert antes_da_queda > 3, f"{n}: só {antes_da_queda} s de tom antes da queda"
+        assert depois > 3, f"{n}: só {depois} s de tom depois que os aparelhos voltaram"
+    ok("os aparelhos de áudio sumiram no meio e voltaram: as duas faixas seguiram ouvindo")
 
 
 if __name__ == "__main__":

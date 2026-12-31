@@ -11,7 +11,7 @@
   <key>CFBundleShortVersionString</key><string>@VERSAO@</string>
   <key>CFBundleVersion</key><string>@VERSAO@</string>
   <key>CFBundleDevelopmentRegion</key><string>pt-BR</string>
-  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>LSMinimumSystemVersion</key><string>13.4</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSMicrophoneUsageDescription</key>

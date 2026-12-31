@@ -19,12 +19,17 @@ concurrency:
 env:
   NUCLEO: /Applications/PulseMeet.app/Contents/Resources/nucleo/PulseMeetNucleo
 
-# Duas máquinas ao mesmo tempo, porque a transcrição e a ata levam minutos e não
+# Máquinas ao mesmo tempo, porque a transcrição e a ata levam minutos e não
 # dependem do resto. Em cada uma, uma prova que reprova não impede a seguinte:
 # uma rodada tem de contar tudo o que há para consertar.
 jobs:
   app:
-    runs-on: macos-latest
+    # Dois macOS: as regras de permissão e de captura mudam de um para o outro.
+    strategy:
+      fail-fast: false
+      matrix:
+        maquina: [macos-15, macos-latest]
+    runs-on: ${{ matrix.maquina }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -50,19 +55,20 @@ jobs:
           codesign --verify --strict /Applications/PulseMeet.app
           cat ~/.meeting-transcription/registro.log
           pkill -x PulseMeet
-      - name: Canal e arquivos da casca contra o núcleo
-        if: ${{ !cancelled() && steps.instalar.outcome == 'success' }}
-        run: mac/Testes/provar.sh "$NUCLEO"
       - name: O núcleo com uma casca de mentira
         if: ${{ !cancelled() && steps.instalar.outcome == 'success' }}
         run: python3 tools/provar_nucleo_mac.py
       - name: O app grava o microfone e o som do Mac
         if: ${{ !cancelled() && steps.instalar.outcome == 'success' }}
         run: python3 -u mac/Testes/captura_real.py "$RUNNER_TEMP/telas"
+      # Depois da captura, que é quem instala a placa de som por onde a página toca.
+      - name: O canal, os arquivos e a página da casca
+        if: ${{ !cancelled() && steps.instalar.outcome == 'success' }}
+        run: mac/Testes/provar.sh "$NUCLEO" "$RUNNER_TEMP/telas"
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() && steps.instalar.outcome == 'success' }}
         with:
-          name: telas
+          name: telas-${{ matrix.maquina }}
           path: ${{ runner.temp }}/telas
 
   da-fala-a-ata:

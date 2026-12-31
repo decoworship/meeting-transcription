@@ -1,7 +1,7 @@
 PulseMeet para Mac
 ==================
 
-Precisa de um Mac com chip Apple (M1 ou mais novo) e do macOS 13 ou mais novo.
+Precisa de um Mac com chip Apple (M1 ou mais novo) e do macOS 13.4 ou mais novo.
 
 Instalar
 --------
