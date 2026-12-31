@@ -82,7 +82,7 @@ rsync -a "$RAIZ/extensao/meet/" "$KIT/extensao-meet/"
 chmod +x "$KIT/instalar.command"
 
 echo "==> réguas"
-file "$KIT/nucleo/PulseMeetNucleo" | grep -q "Mach-O 64-bit arm64" || reprovar "o núcleo não é de Mac"
+file "$KIT/nucleo/PulseMeetNucleo" | grep -qE "Mach-O 64-bit.*arm64" || reprovar "o núcleo não é de Mac"
 (( $(wc -c < "$KIT/nucleo/PulseMeetNucleo") > 10000000 )) || reprovar "o núcleo saiu sem as flags"
 n=$(strings "$KIT/nucleo/PulseMeetNucleo" | grep -c "hf_[A-Za-z0-9]\{20,\}" || true)
 (( n == 0 )) || reprovar "há um token do HuggingFace no núcleo"
