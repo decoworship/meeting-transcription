@@ -1,3 +1,4 @@
+using System.Formats.Tar;
 using System.IO.Compression;
 using System.Text.Json.Serialization;
 
@@ -50,7 +51,10 @@ public static class PacoteDoMotorDeAta
     /// llama.cpp cai para CPU e ninguém avisa, que é o defeito que a régua do
     /// fim existe para pegar.
     /// </remarks>
-    private static readonly (string Nome, long Bytes)[] Arquivos =
+    private static readonly (string Nome, long Bytes)[] Arquivos = OperatingSystem.IsMacOS()
+    // No Mac é um pacote só, com o Metal dentro, e do mesmo build.
+    ? [($"llama-{Versao}-bin-macos-arm64.tar.gz", 11_083_037)]
+    :
     [
         ($"llama-{Versao}-bin-win-cuda-{Cuda}-x64.zip", 250_000_000),
         ($"cudart-llama-bin-win-cuda-{Cuda}-x64.zip", 391_000_000),
@@ -61,6 +65,10 @@ public static class PacoteDoMotorDeAta
     private static string Base =>
         $"https://github.com/ggml-org/llama.cpp/releases/download/{Versao}";
 
+    /// <summary>Sem ela a ata roda na CPU, e ninguém avisa.</summary>
+    private static string BibliotecaDaGpu =>
+        OperatingSystem.IsMacOS() ? "libggml-metal.dylib" : "ggml-cuda.dll";
+
     /// <summary>A pasta <c>motores/ata/bin</c>, que é onde o servidor mora.</summary>
     public static string Pasta =>
         Path.GetDirectoryName(CaminhosDoMotorDeAta.AoLadoDoExecutavel().Servidor)!;
@@ -68,8 +76,8 @@ public static class PacoteDoMotorDeAta
     public static EstadoDoMotorDeAta Estado()
     {
         string pasta = Pasta;
-        bool instalado = File.Exists(Path.Combine(pasta, "llama-server.exe"))
-                      && File.Exists(Path.Combine(pasta, "ggml-cuda.dll"));
+        bool instalado = File.Exists(Path.Combine(pasta, PastaDosMotores.LlamaServer))
+                      && File.Exists(Path.Combine(pasta, BibliotecaDaGpu));
 
         long bytes = 0;
         try
@@ -146,7 +154,10 @@ public static class PacoteDoMotorDeAta
                         + $"({veio / 1_000_000} MB de ~{tamanhoEsperado / 1_000_000} MB).");
 
                 progresso?.Invoke((double)acumulado / total, $"instalando {nome}");
-                ZipFile.ExtractToDirectory(destino, pasta, overwriteFiles: true);
+                if (nome.EndsWith(".tar.gz", StringComparison.Ordinal))
+                    await ExtrairTarAsync(destino, pasta, ct);
+                else
+                    ZipFile.ExtractToDirectory(destino, pasta, overwriteFiles: true);
                 File.Delete(destino);
 
                 acumulado = jaBaixado + tamanhoEsperado;
@@ -157,12 +168,12 @@ public static class PacoteDoMotorDeAta
             // A régua, e ela é a mesma do empacotar_motor_de_ata.sh: sem o
             // ggml-cuda.dll a ata roda em CPU, leva vinte minutos em vez de um,
             // e ninguém avisa.
-            if (!File.Exists(Path.Combine(pasta, "llama-server.exe")))
+            if (!File.Exists(Path.Combine(pasta, PastaDosMotores.LlamaServer)))
                 throw new InvalidOperationException(
-                    "o pacote foi baixado mas não trouxe o llama-server.exe.");
-            if (!File.Exists(Path.Combine(pasta, "ggml-cuda.dll")))
+                    $"o pacote foi baixado mas não trouxe o {PastaDosMotores.LlamaServer}.");
+            if (!File.Exists(Path.Combine(pasta, BibliotecaDaGpu)))
                 throw new InvalidOperationException(
-                    "o pacote foi baixado mas não trouxe o ggml-cuda.dll — "
+                    $"o pacote foi baixado mas não trouxe o {BibliotecaDaGpu} — "
                     + "sem ele a ata rodaria na CPU, e devagar.");
 
             progresso?.Invoke(1.0, "pronto");
@@ -186,12 +197,54 @@ public static class PacoteDoMotorDeAta
     /// </remarks>
     private static void Enxugar(string pasta)
     {
+        // As ferramentas do Mac são 3 MB ao todo, e um padrão sem extensão
+        // alcançaria as bibliotecas de que o servidor depende.
+        if (OperatingSystem.IsMacOS()) return;
+
         foreach (string exe in Directory.EnumerateFiles(pasta, "llama-*.exe"))
             if (!Path.GetFileName(exe).Equals("llama-server.exe", StringComparison.OrdinalIgnoreCase))
                 TentarApagar(exe);
 
         foreach (string nome in new[] { "ggml-rpc-server.exe", "rpc-server.exe" })
             TentarApagar(Path.Combine(pasta, nome));
+    }
+
+    /// <summary>
+    /// Extrai o <c>.tar.gz</c> tirando a pasta de cima (<c>llama-b10427/</c>).
+    /// </summary>
+    /// <remarks>
+    /// Os links importam: o servidor pede <c>libllama.0.dylib</c>, que é um link
+    /// para <c>libllama.0.1.0.dylib</c>. Entrada que aponte para fora do destino
+    /// é recusada.
+    /// </remarks>
+    internal static async Task ExtrairTarAsync(string arquivo, string destino, CancellationToken ct)
+    {
+        string raiz = Path.GetFullPath(destino) + Path.DirectorySeparatorChar;
+        await using var gz = new GZipStream(File.OpenRead(arquivo), CompressionMode.Decompress);
+        await using var tar = new TarReader(gz);
+        while (await tar.GetNextEntryAsync(cancellationToken: ct) is { } e)
+        {
+            int barra = e.Name.IndexOf('/');
+            string relativo = barra < 0 ? "" : e.Name[(barra + 1)..];
+            if (relativo.Length == 0) continue;
+
+            string alvo = Path.GetFullPath(Path.Combine(destino, relativo));
+            if (!alvo.StartsWith(raiz, StringComparison.Ordinal))
+                throw new InvalidOperationException($"o pacote tem um caminho inválido: {e.Name}");
+
+            if (e.EntryType == TarEntryType.Directory) { Directory.CreateDirectory(alvo); continue; }
+            if (e.EntryType == TarEntryType.SymbolicLink && e.LinkName.Contains('/'))
+                throw new InvalidOperationException($"o pacote tem um link inválido: {e.Name}");
+            if (e.EntryType is not (TarEntryType.RegularFile or TarEntryType.V7RegularFile
+                                    or TarEntryType.SymbolicLink)) continue;
+
+            Directory.CreateDirectory(Path.GetDirectoryName(alvo)!);
+            if (File.Exists(alvo) || new FileInfo(alvo).LinkTarget is not null) File.Delete(alvo);
+            // O `ExtractToFile` do .NET recusa link simbólico, e as dylibs do
+            // llama.cpp são todas alcançadas por um.
+            if (e.EntryType == TarEntryType.SymbolicLink) File.CreateSymbolicLink(alvo, e.LinkName);
+            else await e.ExtractToFileAsync(alvo, overwrite: true, ct);
+        }
     }
 
     private static void TentarApagar(string caminho)

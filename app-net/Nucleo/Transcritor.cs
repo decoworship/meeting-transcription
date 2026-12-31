@@ -41,9 +41,9 @@ public sealed record Motores(string Python, string ScriptAsr, string ScriptDiari
     /// <summary>O arranjo esperado do app instalado: <c>motores/</c> ao lado do .exe.</summary>
     public static Motores AoLadoDoExecutavel()
     {
-        string raiz = Path.Combine(AppContext.BaseDirectory, "motores");
+        string raiz = PastaDosMotores.Raiz;
         return new Motores(
-            Path.Combine(raiz, "python", "python.exe"),
+            PastaDosMotores.Python,
             Path.Combine(raiz, "asr", "motor.py"),
             Path.Combine(raiz, "diarizacao", "motor.py"),
             Path.Combine(raiz, "modelos", "motor.py"))
@@ -273,6 +273,13 @@ public sealed class Transcritor(Motores motores)
     /// </remarks>
     public static string SemPlaca(DispositivoDoMotor placa)
     {
+        if (OperatingSystem.IsMacOS())
+            return "este modelo não roda na GPU do Mac"
+                 + (placa.Motivo is { Length: > 0 } porque ? $" ({porque})" : "")
+                 + ". Escolha o Parakeet Ultra em Ajustes › Modelos, que usa o Metal. Para "
+                 + "transcrever pela CPU mesmo assim, ligue \"Transcrever sem placa\" em "
+                 + "Ajustes › Transcrição.";
+
         string comum =
             " Transcrever pela CPU leva horas e consome muita memória — numa máquina"
             + " já apertada, o suficiente para derrubá-la. Se quiser mesmo assim,"
@@ -747,15 +754,15 @@ public sealed class Transcritor(Motores motores)
             // quando o motor não acha a placa, e a diferença entre as duas
             // coisas precisa ser dita antes, não descoberta depois.
             var placa = await asr.DispositivoAsync(ct);
-            Registro.Escrever("asr", placa.Cuda
-                ? $"dispositivo: {placa.Nome} (CUDA {placa.CudaDoTorch})"
+            Registro.Escrever("asr", placa.Acelerado
+                ? $"dispositivo: {placa.Nome} ({(placa.Cuda ? $"CUDA {placa.CudaDoTorch}" : placa.Acelerador)})"
                 : $"dispositivo: CPU — {placa.Motivo ?? "sem detalhe"}");
 
-            if (!placa.Cuda && !ConfiguracoesDoApp.Carregar().PermitirCpu)
+            if (!placa.Acelerado && !ConfiguracoesDoApp.Carregar().PermitirCpu)
                 throw new MotorException(SemPlaca(placa));
 
             progresso?.Invoke(new Progresso(
-                "asr", 0, placa.Cuda ? $"transcrevendo em {placa.Nome}" : "transcrevendo em CPU"));
+                "asr", 0, placa.Acelerado ? $"transcrevendo em {placa.Nome}" : "transcrevendo em CPU"));
 
             transcricao = await asr.TranscreverAsync(caminhoDoMix, vocabulario, idioma,
                 (pct, texto) => progresso?.Invoke(new Progresso("asr", pct, texto)), ct);

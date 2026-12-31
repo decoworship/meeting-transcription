@@ -9,6 +9,7 @@ CPU.
 Pedir um provedor não é obtê-lo. Aqui o efetivo é sempre lido de volta com
 `get_providers()` e devolvido a quem chamou.
 """
+import os
 import sys
 from pathlib import Path
 
@@ -51,8 +52,6 @@ def _preparar_path_cuda_windows() -> None:
     if _PATH_CUDA_PREPARADO or sys.platform != "win32":
         return
     _PATH_CUDA_PREPARADO = True
-
-    import os
 
     capi = Path(ort.__file__).resolve().parent / "capi"
     # .../motores/python/Lib/site-packages/onnxruntime/capi -> .../motores
@@ -100,6 +99,12 @@ def abrir(caminho: str | Path, preferir_gpu: bool = True):
     disponiveis = ort.get_available_providers()
 
     pedidos = []
+    # O CoreML fica atrás de uma variável até ser medido num Mac: com entrada de
+    # tamanho variável ele costuma recusar parte do grafo e ficar mais lento que
+    # a CPU, que nestes modelos pequenos já dá conta.
+    if (preferir_gpu and "CoreMLExecutionProvider" in disponiveis
+            and os.environ.get("PULSEMEET_COREML") == "1"):
+        pedidos.append("CoreMLExecutionProvider")
     if preferir_gpu and "CUDAExecutionProvider" in disponiveis:
         pedidos.append("CUDAExecutionProvider")
     pedidos.append("CPUExecutionProvider")
@@ -113,15 +118,15 @@ def abrir(caminho: str | Path, preferir_gpu: bool = True):
         # "Cannot load symbol cudnnCreate" quando falta alguma DLL — visto na
         # máquina do segundo usuário (SUP-2). Se CUDA foi pedido, tenta de
         # novo só com CPU; se não foi, ou a CPU também falhar, propaga.
-        if "CUDAExecutionProvider" not in pedidos:
+        if pedidos == ["CPUExecutionProvider"]:
             raise
-        print(f"[diarizacao] falha ao carregar o provedor CUDA: {e}. "
+        print(f"[diarizacao] falha ao carregar {pedidos[0]}: {e}. "
               f"Continuando em CPUExecutionProvider.", file=sys.stderr, flush=True)
         sessao = ort.InferenceSession(caminho, providers=["CPUExecutionProvider"])
 
     efetivo = sessao.get_providers()[0]
 
-    if preferir_gpu and efetivo != "CUDAExecutionProvider":
+    if preferir_gpu and sys.platform != "darwin" and efetivo != "CUDAExecutionProvider":
         # não é erro — a máquina pode não ter NVIDIA. Mas é caro e tem de
         # aparecer: a diarização em CPU roda a ~1,28x o tempo real (V1,
         # docs/DIARIZACAO-ONNX.md §5.1), contra 11,80x no CUDA EP (V5).

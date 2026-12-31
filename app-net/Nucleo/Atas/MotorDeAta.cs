@@ -24,7 +24,7 @@ public sealed record CaminhosDoMotorDeAta(string Servidor, string Modelo)
         string raiz = Environment.GetEnvironmentVariable("MEETINGAPP_MOTOR_ATA")
             is { Length: > 0 } fora
             ? fora
-            : Path.Combine(AppContext.BaseDirectory, "motores", "ata");
+            : Path.Combine(PastaDosMotores.Raiz, "ata");
 
         string arquivo = modelo is { Length: > 0 } ? modelo : "qwen3-4b-instruct-q4km.gguf";
         string caminhoDoModelo = Path.IsPathRooted(arquivo)
@@ -34,8 +34,8 @@ public sealed record CaminhosDoMotorDeAta(string Servidor, string Modelo)
             caminhoDoModelo = Path.Combine(raiz, arquivo);
 
         return new CaminhosDoMotorDeAta(
-            Path.Combine(raiz, "bin", "llama-server.exe") is var comBin && File.Exists(comBin)
-                ? comBin : Path.Combine(raiz, "llama-server.exe"),
+            Path.Combine(raiz, "bin", PastaDosMotores.LlamaServer) is var comBin && File.Exists(comBin)
+                ? comBin : Path.Combine(raiz, PastaDosMotores.LlamaServer),
             caminhoDoModelo);
     }
 
@@ -47,7 +47,8 @@ public sealed record CaminhosDoMotorDeAta(string Servidor, string Modelo)
         // que fazer em vez de só constatar um caminho vazio.
         if (!File.Exists(Servidor))
             return "o motor de ata ainda não foi baixado — "
-                 + "abra Ajustes › Modelos e baixe-o (são 641 MB)";
+                 + "abra Ajustes › Modelos e baixe-o "
+                 + $"(são {PacoteDoMotorDeAta.BytesDoDownload / 1_000_000} MB)";
         if (!File.Exists(Modelo))
             return $"o modelo de ata não está em {Modelo} — baixe-o em Ajustes › Modelos";
         return null;
@@ -398,6 +399,8 @@ public sealed class MotorDeAta(CaminhosDoMotorDeAta caminhos)
     /// </remarks>
     private static long VramDaPlaca()
     {
+        if (OperatingSystem.IsMacOS()) return PlacaDoMac.MemoriaParaGpu();
+
         try
         {
             var p = Process.Start(new ProcessStartInfo

@@ -265,7 +265,7 @@ public sealed class Diagnostico
         {
             Versao = VersaoDoApp(),
             Windows = RuntimeInformation.OSDescription,
-            Placa = PlacaNvidia(),
+            Placa = PlacaDoMac.Nome() ?? PlacaNvidia(),
             Motores = Nucleo.Motores.AoLadoDoExecutavel().OQueFalta(),
             Modelos = catalogo.Where(i => i.Estado == "instalado")
                               .Select(i => i.Pacote.Id).ToList(),
@@ -294,7 +294,7 @@ public sealed class Diagnostico
         // 18/08/2026, com a tela dizendo "RTX 4050" enquanto o modelo rodava na
         // CPU. Um bloco de diagnóstico que esconde de onde veio o dado manda
         // quem lê procurar no lugar errado.
-        b.Append("placa (segundo o Windows): ")
+        b.Append(OperatingSystem.IsMacOS() ? "chip: " : "placa (segundo o Windows): ")
          .Append(Placa ?? "nenhuma NVIDIA encontrada — vai rodar em CPU").Append('\n');
         b.Append("motores: ").Append(Motores ?? "no lugar").Append('\n');
         b.Append("modelos instalados: ")

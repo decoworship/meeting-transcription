@@ -254,37 +254,13 @@ internal sealed class Bandeja : IDisposable
 
         // Escrita de teste antes de aceitar: descobrir que a pasta é somente
         // leitura no meio de uma reunião seria tarde demais.
-        if (!PodeEscrever(escolhida, out string? erro))
+        if (!Plataforma.PodeEscrever(escolhida, out string? erro))
         {
             Avisar($"Não dá para escrever nessa pasta: {erro}", Win32.NIIF_ERROR, sempre: true);
             return;
         }
 
         _gravador.DefinirPastaDeSaida(escolhida);
-    }
-
-    /// <summary>Confere que dá para escrever, antes de aceitar a pasta.</summary>
-    /// <remarks>
-    /// Também usada pela tela do Gravador: a mesma pasta pode ser escolhida dos
-    /// dois lados, e um dos dois aceitando o que o outro recusa seria pior que
-    /// não conferir em nenhum.
-    /// </remarks>
-    public static bool PodeEscrever(string pasta, out string? erro)
-    {
-        try
-        {
-            Directory.CreateDirectory(pasta);
-            string teste = Path.Combine(pasta, ".gravador-teste");
-            File.WriteAllText(teste, "ok");
-            File.Delete(teste);
-            erro = null;
-            return true;
-        }
-        catch (Exception e)
-        {
-            erro = e.Message;
-            return false;
-        }
     }
 
     public void Dispose()

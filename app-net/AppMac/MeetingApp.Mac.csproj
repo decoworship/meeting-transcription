@@ -1,0 +1,63 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- O núcleo do PulseMeet para macOS: o mesmo Ponte, Gravador e pipeline do
+       Windows, sem janela. Quem desenha a janela, a barra de menus e captura o
+       áudio é a casca em Swift (mac/), que abre este processo e fala com ele por
+       stdin/stdout. Ver docs/MAC.md.
+
+       net8.0 puro, e não net8.0-macos: aquele exige um Mac com Xcode para
+       compilar. Assim o núcleo compila, publica e se testa no Linux
+       (tools/provar_nucleo_mac.py). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>PulseMeetNucleo</AssemblyName>
+    <RootNamespace>MeetingApp</RootNamespace>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <DefineConstants>$(DefineConstants);MAC</DefineConstants>
+    <TrimMode>partial</TrimMode>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <NoWarn>$(NoWarn);IL2104</NoWarn>
+    <ILLinkTreatWarningsAsErrors>false</ILLinkTreatWarningsAsErrors>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../App/Ponte.cs" Link="Comum/Ponte.cs" />
+    <Compile Include="../App/Conteudo.cs" Link="Comum/Conteudo.cs" />
+    <Compile Include="../App/Bandeja/Gravador.cs" Link="Comum/Gravador.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Nucleo\MeetingApp.Nucleo.csproj" />
+    <ProjectReference Include="..\Sidecar\MeetingApp.Sidecar.csproj" />
+    <ProjectReference Include="..\Gravacao\MeetingRecorder.Core.csproj" />
+    <ProjectReference Include="..\Agenda\MeetingRecorder.Agenda.csproj" />
+  </ItemGroup>
+
+  <!-- A mesma lista do MeetingApp.App.csproj; o MacTests confere que as duas
+       concordam, porque um recurso a menos aqui só aparece na tela. -->
+  <ItemGroup>
+    <EmbeddedResource Include="../App/web/*.*"
+                      LogicalName="MeetingApp.web.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../assets/ds/tokens/tokens.css"
+                      LogicalName="MeetingApp.web.ds.tokens.tokens.css" />
+    <EmbeddedResource Include="../../assets/ds/colors_and_type.css"
+                      LogicalName="MeetingApp.web.ds.colors_and_type.css" />
+    <EmbeddedResource Include="../../assets/ds/componentes.css"
+                      LogicalName="MeetingApp.web.ds.componentes.css" />
+    <EmbeddedResource Include="../../assets/ds/estilos.css"
+                      LogicalName="MeetingApp.web.ds.estilos.css" />
+    <EmbeddedResource Include="../../assets/ds/fonts/Fraunces/Fraunces-VariableFont.ttf"
+                      LogicalName="MeetingApp.web.ds.fonts.Fraunces.Fraunces-VariableFont.ttf" />
+    <EmbeddedResource Include="../../assets/ds/fonts/Fraunces/Fraunces-Italic-VariableFont.ttf"
+                      LogicalName="MeetingApp.web.ds.fonts.Fraunces.Fraunces-Italic-VariableFont.ttf" />
+    <EmbeddedResource Include="../../assets/ds/fonts/Hanken_Grotesk/HankenGrotesk-VariableFont_wght.ttf"
+                      LogicalName="MeetingApp.web.ds.fonts.Hanken_Grotesk.HankenGrotesk-VariableFont_wght.ttf" />
+    <EmbeddedResource Include="../../assets/ds/fonts/Hanken_Grotesk/HankenGrotesk-Italic-VariableFont_wght.ttf"
+                      LogicalName="MeetingApp.web.ds.fonts.Hanken_Grotesk.HankenGrotesk-Italic-VariableFont_wght.ttf" />
+  </ItemGroup>
+
+</Project>

@@ -82,6 +82,10 @@ def _achar_cuda() -> None:
 
 _achar_cuda()
 
+#: O backend de GPU do ``transcribe.cpp`` nesta máquina. O wheel de macOS arm64
+#: do PyPI já traz o Metal; no resto é a CUDA, como sempre foi.
+GPU = "metal" if sys.platform == "darwin" else "cuda"
+
 VERSAO = "3"
 
 #: Os modelos que rodam no ``transcribe.cpp``, e não no faster-whisper: o id que
@@ -284,6 +288,35 @@ class Modelo:
                 return None
         return None
 
+    def _diagnostico_do_mac(self) -> dict:
+        """A resposta do Mac: Metal para o GGUF, CPU para o faster-whisper.
+
+        O ctranslate2 não tem backend de Metal, então um ``large-v3`` aqui roda
+        na CPU. Quem decide se isso é aceitável é o núcleo, como no Windows.
+        """
+        import subprocess
+
+        info = {"cuda": False}
+        if not self._gguf:
+            info["motivo"] = "o faster-whisper não usa o Metal, só a CPU"
+            return info
+        try:
+            import transcribe_cpp as t
+            if not t.backend_available("metal"):
+                info["motivo"] = "o transcribe.cpp não encontrou o Metal"
+                return info
+        except Exception as e:                               # nunca fatal
+            info["motivo"] = f"o transcribe.cpp não carregou: {e!r}"
+            return info
+        try:
+            nome = subprocess.run(["/usr/sbin/sysctl", "-n", "machdep.cpu.brand_string"],
+                                  capture_output=True, text=True, timeout=5).stdout.strip()
+        except Exception:
+            nome = ""
+        info["acelerador"] = "metal"
+        info["nome"] = nome or "GPU do Mac"
+        return info
+
     def diagnostico(self) -> dict:
         """O que o motor de transcrição enxerga da placa — e, quando não
         enxerga, por quê.
@@ -317,6 +350,9 @@ class Modelo:
         versão do runtime de CUDA carregado; renomeá-lo trocaria a chave no
         JSON e o campo chegaria nulo no registro, que é onde ele é lido.
         """
+        if sys.platform == "darwin":
+            return self._diagnostico_do_mac()
+
         import ctranslate2
 
         versao_cuda = self._versao_do_cuda()
@@ -406,11 +442,11 @@ class Modelo:
                 f"o modelo {self._tamanho} não está em {caminho}. "
                 "Abra Ajustes → Modelos e baixe-o antes de transcrever.")
         try:
-            self._modelo = t.Model(str(caminho), backend="cuda")
-            self.dispositivo = "cuda"
+            self._modelo = t.Model(str(caminho), backend=GPU)
+            self.dispositivo = GPU
         except Exception as e:
-            self.motivo = f"o backend de CUDA do transcribe.cpp não subiu: {e!r}"
-            _log(f"SEM CUDA: {self.motivo}")
+            self.motivo = f"o backend {GPU} do transcribe.cpp não subiu: {e!r}"
+            _log(f"SEM GPU: {self.motivo}")
             self._modelo = t.Model(str(caminho), backend="cpu")
             self.dispositivo = "cpu"
         _log(f"modelo {self._tamanho} ({self._gguf}) carregado em {self.dispositivo}, "

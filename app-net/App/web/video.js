@@ -11,6 +11,7 @@
 // do elemento quando ele vai para tela cheia sozinho. Desenhada por cima, ela
 // vai junto com o palco inteiro.
 
+import { GRAVACOES } from "/hospedeiro.js";
 import { ouvir } from "/tocador.js";
 import { corDoFalante } from "/pecas.js";
 import { legendaNoInstante, tempoNoVideo, relogioDoTocador } from "/reuniao-regras.js";
@@ -74,7 +75,7 @@ export function painelDoVideo(g, dados) {
   video.muted = true;
   video.playsInline = true;
   video.preload = "metadata";
-  video.src = `https://gravacoes.local/${encodeURIComponent(g.nome)}/tela.mp4`;
+  video.src = `${GRAVACOES}/${encodeURIComponent(g.nome)}/tela.mp4`;
 
   const antes = el("p", "video__antes", `A tela começou a ser gravada em ${relogioDoTocador(inicio)}.`);
   antes.hidden = true;

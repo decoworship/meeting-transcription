@@ -1,0 +1,108 @@
+import Foundation
+
+// Prova o Canal e os Arquivos da casca contra o núcleo de verdade. Roda no Mac
+// e no Linux — ver mac/Testes/provar.sh.
+//
+//   prova <PulseMeetNucleo> <pasta temporária>
+
+func confere(_ ok: Bool, _ que: String) {
+    print(ok ? "  ok · \(que)" : "  FALHOU · \(que)")
+    if !ok { exit(1) }
+}
+
+@main
+struct Prova {
+    static func main() throws {
+        let pasta = URL(fileURLWithPath: CommandLine.arguments[2])
+        try arquivos(pasta.appendingPathComponent("arquivos"))
+        try canal(URL(fileURLWithPath: CommandLine.arguments[1]), pasta.appendingPathComponent("gravacoes"))
+        print("tudo certo")
+    }
+
+    static func arquivos(_ raiz: URL) throws {
+        let fm = FileManager.default
+        try fm.createDirectory(at: raiz.appendingPathComponent("a b"), withIntermediateDirectories: true)
+        let bytes = Data((0..<3_000_000).map { UInt8(truncatingIfNeeded: $0 / 7) })
+        let wav = raiz.appendingPathComponent("a b/mic.wav")
+        try bytes.write(to: wav)
+        try Data("segredo".utf8).write(to: raiz.deletingLastPathComponent().appendingPathComponent("fora.txt"))
+
+        confere(Arquivos.resolver(raiz, "a b/mic.wav") != nil, "acha o arquivo com espaço no nome")
+        confere(Arquivos.resolver(raiz, "../fora.txt") == nil, "não sai da pasta com ..")
+        confere(Arquivos.resolver(raiz, "a b") == nil && Arquivos.resolver(raiz, "nada.wav") == nil,
+                "pasta e arquivo que não existe dão 404")
+
+        let dois = Arquivos.responder(wav, faixa: "bytes=0-1")
+        confere(dois.status == 206 && dois.corpo.count == 2
+                && dois.cabecalhos["Content-Range"] == "bytes 0-1/3000000", "a sondagem do WebKit (0-1)")
+        let meio = Arquivos.responder(wav, faixa: "bytes=1500000-")
+        confere(meio.corpo == bytes.subdata(in: 1_500_000..<1_500_000 + Arquivos.maximoPorFaixa)
+                && meio.cabecalhos["Content-Length"] == String(Arquivos.maximoPorFaixa), "pular para o meio")
+        let fim = Arquivos.responder(wav, faixa: "bytes=-10")
+        confere(fim.corpo == bytes.suffix(10), "os últimos bytes")
+        confere(Arquivos.responder(wav, faixa: "bytes=3000000-").status == 416, "depois do fim é 416")
+        confere(Arquivos.responder(wav, faixa: nil).corpo == bytes, "o arquivo inteiro")
+    }
+
+    static func canal(_ nucleo: URL, _ gravacoes: URL) throws {
+        let c = Canal()
+        let trava = NSCondition()
+        var comandos: [[String: Any]] = [], paginas: [[String: Any]] = [], recursos: [Recurso] = []
+        var codigo: Int32?
+        c.aoReceber = { tipo, q in
+            trava.lock()
+            let j = (try? JSONSerialization.jsonObject(with: q)) as? [String: Any]
+            switch tipo {
+            case .comando: comandos.append(j ?? [:])
+            case .pagina: paginas.append(j ?? [:])
+            case .recurso: if let r = Recurso(q) { recursos.append(r) }
+            case .audio: break
+            }
+            trava.broadcast()
+            trava.unlock()
+        }
+        c.aoFechar = { s in trava.lock(); codigo = s; trava.broadcast(); trava.unlock() }
+        func esperar(_ que: String, _ pronto: () -> Bool) {
+            let limite = Date().addingTimeInterval(20)
+            trava.lock()
+            defer { trava.unlock() }
+            while !pronto() { if !trava.wait(until: limite) { break } }
+            confere(pronto(), que)
+        }
+        func chegou(_ cmd: String) -> Bool { comandos.contains { $0["cmd"] as? String == cmd } }
+
+        try c.abrir(nucleo, ["--gravacoes", gravacoes.path])
+        esperar("o núcleo sobe e diz que está pronto") { chegou("pronto") }
+        c.comando("recurso", ["id": 7, "caminho": "/"])
+        esperar("a página vem inteira") {
+            recursos.contains { $0.id == 7 && $0.status == 200 && $0.tipo.hasPrefix("text/html")
+                && String(decoding: $0.bytes, as: UTF8.self).contains("</html>") }
+        }
+        c.enviar(.pagina, Data(#"{"id":1,"op":"operacao-que-nao-existe"}"#.utf8))
+        esperar("a ponte responde ao pedido") { paginas.contains { $0["id"] as? Int == 1 } }
+
+        c.comando("clicar")
+        esperar("gravar pede a captura") { chegou("capturar") }
+        let bloco = (0..<480).map { Float(0.2 * sin(Double($0) * 2 * .pi * 10 / 480)) }
+        for _ in 0..<200 {
+            c.audio(.mic, bloco)
+            c.audio(.sistema, bloco)
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+        c.fechar()
+        esperar("fechar o canal encerra o núcleo sem erro") { codigo == 0 }
+
+        let gravada = try FileManager.default.contentsOfDirectory(at: gravacoes, includingPropertiesForKeys: nil)
+            .first { $0.hasDirectoryPath }!
+        for f in ["mic.wav", "system.wav"] {
+            let d = try Data(contentsOf: gravada.appendingPathComponent(f))
+            let s = Double(d.count - 44) / 32_000
+            // O núcleo cola a duração no relógio, e 200 blocos de 10 ms com
+            // sleep no meio levam um pouco mais que 2 s.
+            confere(s > 1.8 && s < 3.5 && d.dropFirst(44).contains { $0 != 0 },
+                    "\(f) com som, \(String(format: "%.2f", s)) s")
+        }
+        confere(FileManager.default.fileExists(atPath: gravada.appendingPathComponent("meta.json").path),
+                "meta.json escrito")
+    }
+}

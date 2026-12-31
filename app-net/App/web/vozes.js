@@ -13,6 +13,7 @@
 // A tela só lê e edita os perfis guardados. Como uma voz é reconhecida ou
 // aprendida numa transcrição não passa por aqui.
 
+import { VOZES } from "/hospedeiro.js";
 import { pedir } from "/ponte.js";
 import { campo, confirmar, avisar, perguntarTexto, anunciar } from "/pecas.js";
 import { popover } from "/popover.js";
@@ -53,7 +54,7 @@ const recusados = new Set();
  */
 function ouvirTrecho(relativo, botaoDeTocar) {
   const audio = document.getElementById("audio");
-  const url = `https://vozes.local/${relativo.split("/").map(encodeURIComponent).join("/")}`;
+  const url = `${VOZES}/${relativo.split("/").map(encodeURIComponent).join("/")}`;
 
   if (audio.getAttribute("src") === url && !audio.paused) {
     audio.pause();

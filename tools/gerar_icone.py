@@ -123,6 +123,26 @@ def escrever_ico(imagens: list[Image.Image], destino: Path) -> None:
     destino.write_bytes(cabecalho + entradas + b"".join(corpos))
 
 
+def escrever_icns(destino: Path) -> None:
+    """O ícone do Mac: PNGs com um rótulo cada, na mesma arte do .ico.
+
+    A pastilha ocupa 824 de 1024, que é a margem que o Dock espera; sem ela o
+    ícone sai maior que os vizinhos.
+    """
+    import io
+    import struct
+
+    blocos = b""
+    for rotulo, lado in ((b"ic11", 32), (b"ic07", 128), (b"ic08", 256), (b"ic09", 512), (b"ic10", 1024)):
+        dentro = round(lado * 824 / 1024)
+        img = Image.new("RGBA", (lado, lado), (0, 0, 0, 0))
+        img.alpha_composite(pastilha(dentro), ((lado - dentro) // 2,) * 2)
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        blocos += rotulo + struct.pack(">I", 8 + buf.tell()) + buf.getvalue()
+    destino.write_bytes(b"icns" + struct.pack(">I", 8 + len(blocos)) + blocos)
+
+
 # ─────────────────────────────────────────── ícones da bandeja
 
 # A cor do ícone é o único aviso que existe durante a gravação: ela distingue
@@ -169,6 +189,9 @@ def main() -> None:
     escrever_ico([pastilha(t) for t in TAMANHOS], DESTINO)
     print(f"{DESTINO.relative_to(RAIZ)}: {len(TAMANHOS)} tamanhos "
           f"({', '.join(str(t) for t in TAMANHOS)})")
+
+    escrever_icns(DESTINO.with_suffix(".icns"))
+    print("assets/logo.icns: o do Mac")
 
     for nome, cor in CORES_DA_BANDEJA.items():
         destino = RAIZ / "assets" / f"bandeja-{nome}.ico"

@@ -14,6 +14,7 @@
 // momento da reunião na frente quando há gravação correndo. O campo continua
 // sendo texto; as imagens aparecem como miniaturas logo abaixo dele.
 
+import { COLAR } from "/hospedeiro.js";
 import { pedir, assinar } from "/ponte.js";
 import { momentosDasNotas, imagensDasNotas, urlDaImagem } from "/reuniao-regras.js";
 import { verImagem, escolherParticipantes } from "/pecas.js";
@@ -117,7 +118,7 @@ export function blocoDeNotas(gravacao, opcoes = {}) {
   anexar.className = "aa-btn aa-btn-secundario";
   anexar.type = "button";
   anexar.textContent = "Inserir imagem";
-  anexar.title = "Também dá para colar (Ctrl+V) ou arrastar uma imagem para o campo";
+  anexar.title = `Também dá para colar (${COLAR}) ou arrastar uma imagem para o campo`;
   anexar.addEventListener("click", () => escolherImagem());
   acoes.append(anexar, seletor);
 

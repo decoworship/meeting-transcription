@@ -30,6 +30,7 @@
 // cinco vezes por segundo enquanto grava: redesenhar ali derrubaria o foco de
 // quem digita nas notas e faria o texto piscar.
 
+import { COLAR, SISTEMA } from "/hospedeiro.js";
 import { pedir, assinar } from "/ponte.js";
 import { alerta, icone } from "/pecas.js";
 import { blocoDeNotas } from "/notas.js";
@@ -399,7 +400,7 @@ export async function telaDoGravador(ctx) {
   // A dica e o "salvo" das notas numa linha só, embaixo, como na prancha. O
   // atalho do print não se repete aqui: ele está no title do Capturar tela.
   const rodapeNotas = el("div", "grav-abas__dica");
-  const dicaNotas = el("span", "grav-abas__colar", "Ctrl+V cola uma imagem · ");
+  const dicaNotas = el("span", "grav-abas__colar", `${COLAR} cola uma imagem · `);
   // O "Inserir imagem" das notas mora aqui: a fileira de ações delas some
   // dentro da aba (o Marcar momento está na faixa).
   const inserirImagem = botao("aa-btn-texto aa-btn--pequeno grav-abas__inserir", "Inserir imagem");
@@ -1015,7 +1016,7 @@ export async function telaDoGravador(ctx) {
   function desenharVai() {
     const nomeDe = (lista, id) => {
       const d = id ? lista.find((x) => x.id === id) : lista.find((x) => x.padrao);
-      return d?.nome ?? "Padrão do Windows";
+      return d?.nome ?? `Padrão do ${SISTEMA}`;
     };
     vaiMic.textContent = nomeDe(dispositivos.entradas, dispositivos.mic_id);
     vaiAudio.textContent = nomeDe(dispositivos.saidas, dispositivos.loopback_id);

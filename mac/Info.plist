@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>decoworship.PulseMeet</string>
+  <key>CFBundleName</key><string>PulseMeet</string>
+  <key>CFBundleDisplayName</key><string>PulseMeet</string>
+  <key>CFBundleExecutable</key><string>PulseMeet</string>
+  <key>CFBundleIconFile</key><string>PulseMeet</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>@VERSAO@</string>
+  <key>CFBundleVersion</key><string>@VERSAO@</string>
+  <key>CFBundleDevelopmentRegion</key><string>pt-BR</string>
+  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>O PulseMeet grava a sua voz na reunião. O áudio fica neste Mac.</string>
+  <key>NSDocumentsFolderUsageDescription</key>
+  <string>As gravações, transcrições e atas ficam na sua pasta Documentos.</string>
+  <key>NSDesktopFolderUsageDescription</key>
+  <string>Só se você escolher guardar as gravações na Mesa.</string>
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>Só se você escolher guardar as gravações em Transferências.</string>
+  <key>NSRemovableVolumesUsageDescription</key>
+  <string>Só se você escolher guardar as gravações num disco externo.</string>
+</dict>
+</plist>

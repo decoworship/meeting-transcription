@@ -157,10 +157,12 @@ mais trabalho que alguém deva.
 ```bash
 export PATH="$HOME/.dotnet:$PATH"
 
-dotnet test app-net/Tests/MeetingApp.Tests.csproj      # 1016 testes
+dotnet test app-net/Tests/MeetingApp.Tests.csproj      # 1241 testes
 tools/publicar.sh                                       # publica e instala
 tools/publicar.sh --so-build                            # só o binário, em dist/publicar
 tools/montar_instalador.sh                              # o instalador, 1,59 GB
+
+tools/empacotar_mac.sh                                  # o pacote do Mac, 482 MB
 
 # montam o que não muda a cada build
 tools/empacotar_motores.sh                    # o Python embarcado
@@ -217,6 +219,7 @@ deixar o instalador empacotar o motor velho.
 
 ```
 app-net/
+  AppMac/       o núcleo do Mac, sem janela (a casca está em mac/)
   App/          a janela (WebView2), a ponte, e a bandeja em App/Bandeja/
   Nucleo/       o pipeline de transcrição, projetos, vozes, exportação
   Nucleo/Atas/  as skills, o motor de ata (llama.cpp), o verificador e o redator
@@ -244,6 +247,13 @@ ficam isolados em processos Python que falam JSON por stdin/stdout
 recebe `{id, ...}`. Respostas com `tipo: "progresso"` não encerram o pedido.
 **`id: 0` é evento empurrado pelo núcleo** — é como o nível de áudio chega à
 tela cinco vezes por segundo sem ninguém perguntar.
+
+**No Mac a janela é outra e o resto é o mesmo** ([docs/MAC.md](docs/MAC.md)):
+`mac/` é a casca em Swift, `app-net/AppMac/` é o núcleo como processo filho, e
+ele **liga** o `Ponte.cs`, o `Conteudo.cs` e o `Gravador.cs` do App em vez de
+copiá-los. Mexer num desses três, ou acrescentar um recurso à página, é mexer
+nos dois sistemas: `dotnet build app-net/AppMac/MeetingApp.Mac.csproj` e
+`python3 tools/provar_nucleo_mac.py` conferem daqui.
 
 ## O que não se reabre
 

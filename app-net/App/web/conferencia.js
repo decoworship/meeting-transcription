@@ -15,6 +15,7 @@
 //
 // Tudo com nós, nunca innerHTML: o texto vem de um modelo.
 
+import { COLAR } from "/hospedeiro.js";
 import { pedir } from "/ponte.js";
 import { alerta, confirmar, pararAudio } from "/pecas.js";
 import { ouvir } from "/tocador.js";
@@ -203,7 +204,7 @@ export function montarConferencia(corpo, g, resposta,
     const caixa = el("div", "conferencia__email");
     caixa.setAttribute("role", "status");
     caixa.appendChild(el("p", null,
-      "O programa de e-mail abriu com os destinatários e o assunto. Cole o texto no corpo (Ctrl+V)."));
+      "O programa de e-mail abriu com os destinatários e o assunto. Cole o texto no corpo (" + COLAR + ")."));
     if (emailAberto.para.length === 0) {
       caixa.appendChild(el("p", null,
         "Esta reunião não guardou os e-mails dos convidados: escreva os destinatários."));

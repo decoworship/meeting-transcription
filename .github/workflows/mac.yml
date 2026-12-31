@@ -1,0 +1,36 @@
+# Compila a casca do Mac e a roda contra o núcleo, num Mac de verdade. É a única
+# conferência de tipos do Swift que este projeto tem: o SDK do macOS não existe
+# no Linux, onde o resto é feito.
+name: mac
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ["mac/**", "app-net/**", "motores/**", "tools/empacotar_mac.sh", ".github/workflows/mac.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  casca:
+    runs-on: macos-14
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Núcleo
+        run: |
+          dotnet publish app-net/AppMac/MeetingApp.Mac.csproj -c Release -r osx-arm64 \
+            --self-contained true -p:PublishSingleFile=true -p:PublishTrimmed=true -o nucleo-pub
+      - name: Canal e arquivos contra o núcleo
+        run: mac/Testes/provar.sh "$PWD/nucleo-pub/PulseMeetNucleo"
+      - name: Instalar como quem clonou
+        run: bash mac/instalar_do_github.sh
+      - name: O app instalado segue aberto, com o núcleo
+        run: |
+          sleep 10
+          pgrep -x PulseMeet && pgrep -f PulseMeetNucleo
+          codesign --verify --strict /Applications/PulseMeet.app
+          cat ~/.meeting-transcription/registro.log

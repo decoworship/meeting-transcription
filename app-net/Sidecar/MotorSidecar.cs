@@ -191,7 +191,7 @@ public sealed class MotorSidecar : IDisposable
         var m = await ExecutarAsync(
             new Requisicao { Id = _proximoId++, Op = "dispositivo" }, null, ct);
 
-        return new DispositivoDoMotor(m.Cuda ?? false, m.Nome, m.CudaDoTorch, m.Motivo);
+        return new DispositivoDoMotor(m.Cuda ?? false, m.Nome, m.CudaDoTorch, m.Motivo, m.Acelerador);
     }
 
     public async Task<Transcricao> TranscreverAsync(

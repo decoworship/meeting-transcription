@@ -10,6 +10,7 @@
 // não se valida, mas um lugar que mostra dados reais e admite o que não faz,
 // sim.
 
+import { MAC, SISTEMA } from "/hospedeiro.js";
 import { assinar, pedir } from "/ponte.js";
 import { abaClientes } from "/clientes.js";
 import { abaVozes } from "/vozes.js";
@@ -233,7 +234,7 @@ function blocoDeTema(config, gravar) {
   const OPCOES = [
     ["claro",  "Claro"],
     ["escuro", "Escuro"],
-    ["auto",   "Igual ao Windows"],
+    ["auto",   `Igual ao ${SISTEMA}`],
   ];
 
   const atual = OPCOES.some(([v]) => v === config.tema) ? config.tema : "claro";
@@ -425,14 +426,14 @@ function secaoDoClaude() {
       linha.textContent = `Não deu para ler a configuração do Claude: ${c.erro}`;
       botao.hidden = true;
     } else if (!c.encontrado) {
-      linha.textContent = "O Claude Desktop não está instalado nesta conta do Windows.";
+      linha.textContent = `O Claude Desktop não está instalado nesta conta do ${SISTEMA}.`;
     } else if (conectado) {
       linha.textContent = "Conectado: as reuniões aparecem no + do Claude Desktop, "
         + "e o Claude pode buscá-las sozinho.";
       botao.textContent = "Desconectar";
       botao.className = "aa-btn aa-btn-texto";
     } else if (c.conectado) {
-      linha.textContent = "A conexão aponta para outro PulseMeet.exe, que pode ter mudado de lugar.";
+      linha.textContent = "A conexão aponta para outro PulseMeet, que pode ter mudado de lugar.";
       botao.textContent = "Reconectar";
       botao.className = "aa-btn aa-btn-secundario";
     } else {
@@ -445,7 +446,7 @@ function secaoDoClaude() {
     // encerra — ele fica na bandeja, como este app.
     if (depoisDeMexer && c.encontrado && !c.erro) {
       recado.hidden = false;
-      recado.textContent = "Saia do Claude Desktop pela bandeja e abra de novo: "
+      recado.textContent = "Saia do Claude Desktop pela " + (MAC ? "barra de menus" : "bandeja") + " e abra de novo: "
         + "ele só lê a conexão quando abre.";
     }
   }
@@ -536,7 +537,7 @@ function blocoSobre(config, gravar) {
     // A versão e a placa na linha visível: são as duas que a pessoa quer saber
     // sem clicar em nada. O resto está no bloco copiado.
     linha.textContent = `${d.marca} ${d.versao} — `
-      + (d.placa ?? "sem placa NVIDIA; a transcrição vai rodar em CPU");
+      + (d.placa ?? "sem GPU para a transcrição; ela vai rodar em CPU");
     botao.disabled = false;
   }).catch((e) => {
     linha.textContent = `não deu para ler o diagnóstico: ${e.message}`;
@@ -670,7 +671,7 @@ function seletorDeDispositivo(faixa, lista, escolhido, rotulo) {
   campo.setAttribute("aria-label", rotulo);
   const padrao = document.createElement("option");
   padrao.value = "";
-  padrao.textContent = "Padrão do Windows";
+  padrao.textContent = `Padrão do ${SISTEMA}`;
   campo.appendChild(padrao);
   for (const d of lista ?? []) {
     const o = document.createElement("option");
@@ -725,12 +726,14 @@ function abaGravador({ gravador, dispositivos, config }, aoMexer, gravar) {
       ajuste({ titulo: "Microfone", linha: "A sua voz.", controle: mic }),
       ajuste({
         titulo: "Áudio da reunião", linha: "O que sai pelo seu fone ou alto-falante.",
-        dica: ["É o áudio que o Windows manda para este dispositivo de saída — as vozes "
+        dica: [(MAC ? "É todo o áudio que o Mac toca, menos o do próprio PulseMeet — as vozes "
+                     : "É o áudio que o Windows manda para este dispositivo de saída — as vozes ")
                + "da chamada. Ele é gravado numa faixa separada da sua, e é isso que "
                + "permite saber com certeza quando quem falou foi você."],
         controle: sis,
       }),
-      ajuste({
+      // Sem fonte nenhuma — o Mac, por enquanto —, a linha não aparece.
+      ...((dispositivos.telas ?? []).length ? [ajuste({
         titulo: "Tela em vídeo",
         linha: "Grava a reunião em vídeo junto, para rever com a legenda por cima.",
         dica: [
@@ -753,7 +756,7 @@ function abaGravador({ gravador, dispositivos, config }, aoMexer, gravar) {
         ],
         custo: "até 750 MB/h",
         controle: tela,
-      }));
+      })] : []));
     if (gravador.gravando) {
       const trava = document.createElement("p");
       trava.className = "ajustes__trava";
@@ -857,7 +860,7 @@ function abaGravador({ gravador, dispositivos, config }, aoMexer, gravar) {
   // salva a reunião — e desligar o primeiro não pode desligar o segundo.
   painel.appendChild(secaoDeAjustes("Notificações",
     ajuste({
-      titulo: "Balões da bandeja",
+      titulo: MAC ? "Notificações do app" : "Balões da bandeja",
       linha: "Reunião reconhecida, lembrete de microfone mudo.",
       dica: ["Desligar não silencia dispositivo caindo nem disco enchendo: isso "
              + "você precisa saber de qualquer jeito."],
@@ -1004,7 +1007,8 @@ function secaoDaAgenda(gravador, aoMexer, config, gravar) {
   if (!gravador.agenda_configurada) {
     return secaoDeAjustes("Agenda",
       obra("Falta o google_client_secret.json",
-        "Ponha o arquivo em %USERPROFILE%\\.meeting-recorder e reabra o app. "
+        `Ponha o arquivo em ${MAC ? "~/" : "%USERPROFILE%\\"}.meeting-recorder e`
+        + " reabra o app. "
         + "Só aparece em binário montado sem a credencial embutida."),
       linhaDominios);
   }

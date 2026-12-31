@@ -1,0 +1,31 @@
+PulseMeet para Mac
+==================
+
+Precisa de um Mac com chip Apple (M1 ou mais novo) e do macOS 13 ou mais novo.
+
+Instalar
+--------
+1. Abra o Terminal (Cmd+Espaço, digite Terminal).
+2. Digite  bash  e um espaço, arraste o arquivo  instalar.command  para dentro
+   da janela e aperte Enter.
+3. Se for a primeira vez, o macOS oferece instalar as Ferramentas de Linha de
+   Comando. Aceite, espere acabar e repita o passo 2.
+
+Dar dois cliques no instalar.command não funciona na primeira vez: o macOS
+bloqueia o que veio da internet. Pelo Terminal, não.
+
+Na primeira abertura
+--------------------
+- Libere o Microfone.
+- Libere Gravação de Tela e Áudio do Sistema. É assim que o macOS chama a
+  permissão para ouvir a voz dos outros; a tela não é gravada. Depois, saia do
+  PulseMeet e abra de novo.
+- Em Ajustes, baixe o modelo de transcrição (1,3 GB). Para gerar atas, baixe
+  também o motor e o modelo de ata.
+
+Num Mac de 8 GB, feche o que puder antes de transcrever ou gerar ata.
+
+Atualizar: rode o instalador da versão nova. Nada do que você gravou é tocado.
+
+Remover: apague PulseMeet.app de Aplicativos e a pasta
+~/Library/Application Support/PulseMeet. As gravações continuam em Documentos.

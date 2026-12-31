@@ -3,6 +3,7 @@
 // docs/superpowers/plans/2026-09-25-ui-02b-reuniao-resto.md.
 //
 // Caminho relativo, e não "/…": é assim que o `node --test` também o acha.
+import { GRAVACOES } from "./hospedeiro.js";
 import { itensNaAta } from "./reunioes-regras.js";
 
 /**
@@ -120,7 +121,7 @@ export function imagensDasNotas(texto) {
 export function urlDaImagem(pastaDaGravacao, caminho) {
   const nome = String(pastaDaGravacao).split(/[\\/]/).filter(Boolean).pop() ?? "";
   const partes = String(caminho).split("/").map(encodeURIComponent).join("/");
-  return `https://gravacoes.local/${encodeURIComponent(nome)}/${partes}`;
+  return `${GRAVACOES}/${encodeURIComponent(nome)}/${partes}`;
 }
 
 /** As etapas do pipeline, na ordem em que o núcleo as percorre. */

@@ -957,10 +957,11 @@ repositório, sem servidor. Atualizar sozinho fica **depois da assinatura de
 código**. O winget faz esse degrau sem que o app aprenda nada, e é por isso que
 o DIST-1 vem antes.
 
-### DIST-4 · Linux e Mac — `feature` · `espera`
+### DIST-4 · Linux e Mac — `feature` · `em andamento`
 
-Os motores são multiplataforma; o núcleo não. Continua sendo decisão de ordem,
-não dívida.
+**O Mac está escrito e espera o primeiro Mac** (30/12/2026): casca em Swift,
+o mesmo núcleo em C# e os mesmos motores, com Metal. Ver [MAC.md](MAC.md), que
+tem o roteiro da primeira prova e o que ficou de fora. O Linux continua esperando.
 
 ---
 

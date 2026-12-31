@@ -58,7 +58,14 @@ public sealed class ConfiguracoesDoApp
     [JsonPropertyName("permitir_retranscrever")] public bool PermitirRetranscrever { get; set; }
 
     /// <summary>Modelo de ASR usado quando o projeto não diz outro.</summary>
-    [JsonPropertyName("modelo_padrao")] public string ModeloPadrao { get; set; } = "large-v3";
+    [JsonPropertyName("modelo_padrao")] public string ModeloPadrao { get; set; } = ModeloDeFabrica;
+
+    /// <summary>
+    /// O padrão de fábrica. No Mac é o Parakeet Ultra: o faster-whisper não tem
+    /// caminho para o Metal e o large-v3 rodaria na CPU.
+    /// </summary>
+    public static string ModeloDeFabrica =>
+        OperatingSystem.IsMacOS() ? "parakeet-ultra" : "large-v3";
 
     [JsonPropertyName("diarizacao_padrao")] public string DiarizacaoPadrao { get; set; } = "community-1";
 

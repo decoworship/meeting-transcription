@@ -6,6 +6,7 @@
 // só para o app inteiro (index.html) e quem o solta na troca de tela é o
 // `pararAudio` de pecas.js; este módulo só o aponta e o mostra.
 
+import { GRAVACOES } from "/hospedeiro.js";
 import { relogioDoTocador } from "/reuniao-regras.js";
 
 const audio = document.getElementById("audio");
@@ -19,7 +20,7 @@ const audio = document.getElementById("audio");
  * de um WAV de 200 MB ser instantâneo.
  */
 export function ouvir(g, segundos) {
-  const src = `https://gravacoes.local/${encodeURIComponent(g.nome)}/mix.wav`;
+  const src = `${GRAVACOES}/${encodeURIComponent(g.nome)}/mix.wav`;
   if (audio.getAttribute("src") !== src) audio.src = src;
   audio.currentTime = segundos;
   // A promessa do play() volta para quem chamou: é dela que sai o "sem

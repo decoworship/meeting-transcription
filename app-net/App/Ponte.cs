@@ -1444,8 +1444,7 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                 case "mostrar-imagem":
                 {
                     var (_, imagem) = ImagemDasNotas(p);
-                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
-                        "explorer.exe", $"/select,\"{imagem}\"") { UseShellExecute = true });
+                    Plataforma.MostrarArquivo(imagem);
                     Responder(new Resposta { Id = p.Id });
                     break;
                 }
@@ -1889,8 +1888,7 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
                 // caminho sem digitar.
                 case "mostrar-extensao":
                     if (Directory.Exists(Bandeja.Gravador.PastaDaExtensao))
-                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
-                            "explorer.exe", $"\"{Bandeja.Gravador.PastaDaExtensao}\"") { UseShellExecute = true });
+                        Plataforma.AbrirPasta(Bandeja.Gravador.PastaDaExtensao);
                     Responder(new Resposta { Id = p.Id, Gravador = Instantaneo(gravador) });
                     break;
 
@@ -2229,27 +2227,7 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
             LoopbackId = g.Cfg.LoopbackId,
             // As janelas de reunião primeiro: são a escolha de quem grava
             // reunião, e os monitores são o caminho para todo o resto.
-            Telas = [
-                new DispositivoResumo
-                {
-                    Id = MeetingRecorder.Core.FonteAutomatica.Fonte,
-                    Nome = "Automático: a reunião que estiver aberta",
-                },
-                new DispositivoResumo
-                {
-                    Id = MeetingRecorder.Core.JanelaDaReuniao.Fonte,
-                    Nome = "A janela da reunião (Meet, Teams ou Zoom no navegador)",
-                },
-                new DispositivoResumo
-                {
-                    Id = MeetingRecorder.Core.ReuniaoDoZoom.Fonte,
-                    Nome = "A janela da reunião (Zoom)",
-                },
-                .. Nativo.Monitores.Listar().Select((m, i) => new DispositivoResumo
-                {
-                    Id = m.Id, Nome = Nativo.Monitores.Nome(m, i), Padrao = m.Principal,
-                }),
-            ],
+            Telas = Plataforma.Telas(),
             TelaId = g.Cfg.MonitorDaTela,
         };
     }
@@ -2272,7 +2250,7 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
             throw new InvalidOperationException(
                 "esta sessão foi aberta com --gravacoes; a pasta está fixa");
 
-        if (pasta is { Length: > 0 } && !Bandeja.Bandeja.PodeEscrever(pasta, out string? erro))
+        if (pasta is { Length: > 0 } && !Plataforma.PodeEscrever(pasta, out string? erro))
             throw new InvalidOperationException($"não dá para escrever nessa pasta: {erro}");
 
         gravador.DefinirPastaDeSaida(pasta);
@@ -3657,7 +3635,7 @@ internal sealed class Ponte(string pastaDasGravacoes, Action<string> responder,
 
     /// <summary>Este executável — o que o Claude Desktop vai abrir com <c>--mcp</c>.</summary>
     private static string Executavel() =>
-        Environment.ProcessPath ?? throw new InvalidOperationException("não sei onde o PulseMeet.exe está");
+        Environment.ProcessPath ?? throw new InvalidOperationException("não sei onde o PulseMeet está");
 
     private void Responder(Resposta r) =>
         responder(JsonSerializer.Serialize(r, PonteJson.Default.Resposta));

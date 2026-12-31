@@ -124,7 +124,10 @@ public static class Catalogo
             Id = "large-v3",
             Nome = "Large v3",
             Familia = "asr",
-            Descricao = "O mais exato. É o que o app usa por padrão.",
+            Descricao = OperatingSystem.IsMacOS()
+                // O faster-whisper não tem Metal (docs/MAC.md).
+                ? "No Mac roda só no processador, e uma reunião leva horas. Prefira o Parakeet Ultra."
+                : "O mais exato. É o que o app usa por padrão.",
             Repositorio = "Systran/faster-whisper-large-v3",
             TamanhoEsperadoBytes = 3_090_836_026,
             TamanhoMedido = true,
@@ -414,7 +417,7 @@ public static class Catalogo
     /// <c>motor.py</c>, então o modelo baixado sobrevive às publicações.
     /// </remarks>
     public static string PastaDosModelosDoAsr() =>
-        Path.Combine(AppContext.BaseDirectory, "motores", "asr", "modelos");
+        Path.Combine(PastaDosMotores.Raiz, "asr", "modelos");
 
     /// <summary>Ao lado do sidecar da legenda, que é quem abre o arquivo.</summary>
     /// <remarks>
@@ -423,7 +426,7 @@ public static class Catalogo
     /// instalador — quem não liga a legenda não baixa nada.
     /// </remarks>
     public static string PastaDosModelosDaLegenda() =>
-        Path.Combine(AppContext.BaseDirectory, "motores", "legenda", "modelos");
+        Path.Combine(PastaDosMotores.Raiz, "legenda", "modelos");
 
     /// <summary>Ao lado do sidecar do MOSS, que é quem abre o arquivo.</summary>
     /// <remarks>
@@ -433,13 +436,13 @@ public static class Catalogo
     /// propósito, como o dos modelos de diarização.
     /// </remarks>
     public static string PastaDosModelosDoMoss() =>
-        Path.Combine(AppContext.BaseDirectory, "motores", "moss", "modelos");
+        Path.Combine(PastaDosMotores.Raiz, "moss", "modelos");
 
     /// <summary>Ao lado do llama-server, que é quem abre o arquivo.</summary>
     public static string PastaDosModelosDeAta() =>
         Environment.GetEnvironmentVariable("MEETINGAPP_MOTOR_ATA") is { Length: > 0 } fora
             ? Path.Combine(fora, "modelos")
-            : Path.Combine(AppContext.BaseDirectory, "motores", "ata", "modelos");
+            : Path.Combine(PastaDosMotores.Raiz, "ata", "modelos");
 
     /// <summary>O caminho final do arquivo de um pacote de ata.</summary>
     public static string ArquivoDoPacote(PacoteDeModelo pacote) =>

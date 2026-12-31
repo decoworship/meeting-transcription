@@ -96,7 +96,14 @@ public sealed record Transcricao(
 /// <param name="CudaDoTorch">A versão de CUDA do torch. Nula num build de CPU.</param>
 /// <param name="Motivo">Por que não achou, quando não achou.</param>
 public sealed record DispositivoDoMotor(
-    bool Cuda, string? Nome, string? CudaDoTorch, string? Motivo);
+    bool Cuda, string? Nome, string? CudaDoTorch, string? Motivo, string? Acelerador = null)
+{
+    /// <summary>
+    /// Roda em alguma GPU: CUDA, ou a que o motor nomeou em
+    /// <paramref name="Acelerador"/> — hoje, <c>"metal"</c>.
+    /// </summary>
+    public bool Acelerado => Cuda || Acelerador is { Length: > 0 };
+}
 
 /// <summary>
 /// Uma linha vinda do motor. Ver docs/SIDECAR.md para o contrato.
@@ -143,6 +150,9 @@ internal sealed class Mensagem
 
     /// <summary>Da operação <c>dispositivo</c>: o torch achou CUDA?</summary>
     [JsonPropertyName("cuda")] public bool? Cuda { get; init; }
+
+    /// <summary>A GPU que não é CUDA, quando é ela que o motor usa: "metal".</summary>
+    [JsonPropertyName("acelerador")] public string? Acelerador { get; init; }
 
     /// <summary>Da operação <c>dispositivo</c>: a versão de CUDA do torch.</summary>
     [JsonPropertyName("cuda_do_torch")] public string? CudaDoTorch { get; init; }

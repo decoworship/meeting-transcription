@@ -159,6 +159,9 @@ class Legendador:
             _log(f"GGUF do HuggingFace: {REPO_GGUF}/{ARQUIVO_GGUF}")
             caminho = hf_hub_download(REPO_GGUF, ARQUIVO_GGUF)
 
+        # No Mac a GPU é o Metal, que o wheel de macOS do transcribe.cpp já traz.
+        gpu = "metal" if sys.platform == "darwin" else "cuda"
+
         # CUDA primeiro, CPU como último recurso — **e dizendo qual foi**. Cair
         # para CPU não é um modo deste app: é o que acontece quando o backend
         # nativo não está registrado, e a diferença precisa chegar ao núcleo.
@@ -166,12 +169,12 @@ class Legendador:
         # 0,99× o tempo real (docs/FASE7-RESULTADOS.md §9.1), ou seja, **a
         # legenda não acompanharia a reunião**.
         try:
-            self._modelo = t.Model(caminho, backend="cuda")
-            self.dispositivo = "cuda"
+            self._modelo = t.Model(caminho, backend=gpu)
+            self.dispositivo = gpu
         except Exception as e:
-            self.motivo = (f"o backend de CUDA do transcribe.cpp não subiu: {e!r}"
+            self.motivo = (f"o backend {gpu} do transcribe.cpp não subiu: {e!r}"
                            " — em CPU a legenda não acompanha o tempo real")
-            _log(f"SEM CUDA: {self.motivo}")
+            _log(f"SEM GPU: {self.motivo}")
             self._modelo = t.Model(caminho, backend="cpu")
             self.dispositivo = "cpu"
 
