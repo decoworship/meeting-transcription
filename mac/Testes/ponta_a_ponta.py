@@ -201,8 +201,8 @@ def do_som_ao_texto(casa, grav):
     assert not falhas, falhas
 
 
-def conferir_palavras(textos, minimo):
-    ditas = set(palavras(" ".join(f for _, f in CONVERSA)))
+def conferir_palavras(textos, minimo, faixas=(0, 1)):
+    ditas = set(palavras(" ".join(f for faixa, f in CONVERSA if faixa in faixas)))
     achadas = ditas & set(palavras(" ".join(textos)))
     assert len(achadas) >= minimo * len(ditas), f"faltaram {sorted(ditas - achadas)}"
     return f"{len(achadas)} de {len(ditas)} palavras"
@@ -232,7 +232,11 @@ def legenda(c, pasta, ao_vivo, duracao):
     falas = r["legenda_gravada"]
     for f in falas:
         print(f"       {f.get('falante')}: {f['texto'].strip()}")
-    ok(f"legenda ao vivo: {conferir_palavras([f['texto'] for f in falas], 0.5)}")
+    ok(f"legenda ao vivo: {conferir_palavras([f['texto'] for f in falas], 0.8)}")
+    suas = [f["texto"] for f in falas if f.get("falante") == "You"]
+    outros = [f["texto"] for f in falas if f.get("falante") != "You"]
+    ok(f"cada fala com quem falou: suas, {conferir_palavras(suas, 0.7, [0])}; "
+       f"dos outros, {conferir_palavras(outros, 0.7, [1])}")
 
 
 def transcricao(c, pasta, duracao):

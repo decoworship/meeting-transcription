@@ -154,8 +154,9 @@ destes tempos vale para o Mac de uma pessoa. No Metal de lá a mesma ata levou 1
 minutos numa rodada e passou de 25 em outra; por isso a legenda e a ata, na prova,
 rodam só no processador. No Metal a ata ocupou 3,0 GB no pico.
 
-O texto vale: 116 das 119 palavras na transcrição, com os dois separadores, e 73 na
-legenda. Eram 92 enquanto o áudio atrasado cortava a fala.
+O texto vale: 116 das 119 palavras na transcrição, com os dois separadores, e 110 na
+legenda, com cada fala na pessoa certa. Na legenda eram 73 antes do `VIVO-9`
+([BACKLOG.md](BACKLOG.md)).
 
 ## O que só um Mac de verdade prova
 
