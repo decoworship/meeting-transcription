@@ -10,9 +10,9 @@ microfone o que sai no alto-falante.
 O que toca é um tom de 440 Hz. Como as duas faixas ouvem o mesmo som, a
 diferença entre elas é o erro de alinhamento da captura; e o microfone, mudo no
 meio, prova que cada faixa é a que diz ser. As outras gravações passam pelo que
-acontece numa reunião de verdade: o som que passa a sair pelo fone, o fone que
-cai, a captura do macOS que para sem avisar, a tela que apaga; e, com ``--longa``,
-vinte minutos sem ninguém mexer no Mac.
+acontece numa reunião de verdade: o processador tomado por outros programas, o som
+que passa a sair pelo fone, o fone que cai, a captura do macOS que para sem avisar,
+a tela que apaga; e, com ``--longa``, vinte minutos sem ninguém mexer no Mac.
 """
 import json
 import math
@@ -148,7 +148,7 @@ def main():
     time.sleep(12)
     foto(fotos, "aberto")
     falhas = []
-    curtas = [reuniao, muda_a_saida, aparelhos_somem, captura_para, tela_apaga]
+    curtas = [reuniao, mac_ocupado, muda_a_saida, aparelhos_somem, captura_para, tela_apaga]
     for prova in [reuniao_longa] if "--longa" in sys.argv else curtas:
         print(f"  -- {prova.__name__}", flush=True)
         try:
@@ -190,6 +190,24 @@ def gravar(grav, enquanto):
     return mic, vm, vs
 
 
+def tom_inteiro(v, nome):
+    """Onde o tom soa, em trechos de 50 ms, sem falha no meio."""
+    ha = [i for i, x in enumerate(v) if x > max(max(v) / 2, 0.02)]
+    assert ha, f"{nome}: o tom não entrou na faixa"
+    trechos = ha[-1] - ha[0] + 1
+    assert abs(trechos / 20 - SEGUNDOS) < 0.3 and trechos - len(ha) <= 2, (
+        f"{nome}: o tom durou {trechos / 20} s, com {trechos - len(ha)} buracos de 50 ms")
+    return ha
+
+
+def sem_cortes(grav):
+    """O gravador põe silêncio na partida, até o primeiro som. Mais que isso, sem a
+    captura ter parado, é áudio cortado."""
+    faixas = json.loads(max(grav.glob("*/meta.json")).read_text())["tracks"]
+    vezes = {nome: f["drift_corrections"] for nome, f in faixas.items()}
+    assert max(vezes.values()) <= 3, f"o gravador mexeu no áudio: {vezes}"
+
+
 def tocar(tom, segundos):
     return subprocess.Popen(["afplay", "-t", str(segundos), str(tom)])
 
@@ -216,14 +234,11 @@ def reuniao(grav, tom, fotos):
 
     mic, vm, vs = gravar(grav, enquanto)
     assert not mantem_a_tela_acesa(), "a gravação acabou, e a tela não apaga mais"
-    ha = [i for i, x in enumerate(vs) if x > 0.15]
-    assert ha, "o som do Mac não entrou na faixa do sistema"
-    durou = (ha[-1] - ha[0] + 1) / 20
-    buracos = durou * 20 - len(ha)
-    assert abs(durou - SEGUNDOS) < 0.3 and buracos <= 2, f"o tom durou {durou} s, com {buracos} buracos de 50 ms"
+    sem_cortes(grav)
+    ha = tom_inteiro(vs, "system")
     cheio = sorted(vs[i] for i in ha)[len(ha) // 2]
     assert 0.27 < cheio < 0.33, f"o volume chegou em {cheio:.3f}, e saiu em 0.3"
-    ok(f"som do Mac: {durou:.2f} s de tom sem corte, no volume em que saiu ({cheio:.3f})")
+    ok(f"som do Mac: {len(ha) / 20:.2f} s de tom sem corte, no volume em que saiu ({cheio:.3f})")
 
     hm = [i for i, x in enumerate(vm) if x > max(vm) / 2]
     assert max(vm) > 0.02, "o microfone não ouviu nada"
@@ -233,6 +248,24 @@ def reuniao(grav, tom, fotos):
     assert SEGUNDOS / 3 - 1 < fim_do_mic < SEGUNDOS - 1, f"o microfone parou aos {fim_do_mic} s"
     assert not any(mic[(hm[-1] + 4) * JANELA:]), "o mudo não escreveu silêncio"
     ok(f"microfone: começa a {atraso} ms do sistema, e o mudo aos {fim_do_mic:.1f} s é silêncio de verdade")
+
+
+def mac_ocupado(grav, tom, fotos):
+    """Outros programas tomam o processador, como fazem a chamada de vídeo e a
+    legenda. O som chega atrasado ao gravador, e não pode sair cortado."""
+    def enquanto():
+        outros = [subprocess.Popen([sys.executable, "-c", "while True: pass"]) for _ in range(4 * os.cpu_count())]
+        try:
+            tocar(tom, SEGUNDOS).wait(60)
+        finally:
+            for p in outros:
+                p.kill()
+
+    _, vm, vs = gravar(grav, enquanto)
+    sem_cortes(grav)
+    tom_inteiro(vm, "mic")
+    tom_inteiro(vs, "system")
+    ok(f"com {4 * os.cpu_count()} programas tomando o processador, o tom saiu inteiro nas duas faixas")
 
 
 def ouviram(vm, vs, mic, sistema=None):
@@ -335,6 +368,7 @@ def reuniao_longa(grav, tom, fotos, minutos=20):
 
     _, vm, vs = gravar(grav, enquanto)
     assert tela_apagada() == antes, "a tela apagou no meio da gravação"
+    sem_cortes(grav)
     toques = [[i for i in range(10, len(v)) if v[i] > 0.1 >= max(v[i - 10:i])] for v in (vm, vs)]
     for nome, t in zip(("mic", "system"), toques):
         assert len(t) == vezes, f"{nome}: {len(t)} toques, de {vezes}, aos {[i // 20 for i in t]} s"

@@ -3,10 +3,11 @@
     python3 mac/Testes/ponta_a_ponta.py texto [pasta onde guardar a gravação]
     python3 mac/Testes/ponta_a_ponta.py ata
 
-``texto`` grava uma conversa com a legenda ao vivo ligada, e a transcreve com os
-dois separadores de falantes. A fala é do ``say``, o sintetizador do macOS: uma
-voz entra como microfone, a outra como áudio do sistema. ``ata`` baixa o motor e
-o modelo (2,5 GB) e escreve a ata do começo dessa conversa.
+``texto`` grava uma conversa com a legenda ao vivo ligada, reabre o núcleo e a
+transcreve com os dois separadores de falantes. A fala é do ``say``, o
+sintetizador do macOS: uma voz entra como microfone, a outra como áudio do
+sistema. ``ata`` baixa o motor e o modelo (2,5 GB) e escreve a ata do começo
+dessa conversa.
 
 Usa o núcleo e os motores do PulseMeet já instalado, e baixa os modelos que ainda
 não estiverem lá. Configurações e gravações ficam numa pasta temporária; as da
@@ -14,6 +15,7 @@ pessoa não são lidas nem tocadas.
 
 **A captura fica de fora**: quem a prova é o captura_real.py.
 """
+import contextlib
 import json
 import os
 import pathlib
@@ -52,6 +54,26 @@ CONVERSA = [
     (1, "Concordo. Mudar agora seria arriscado, porque ninguém estaria aqui para acompanhar."),
     (0, "Fechado. Obrigado a todos, e até a próxima reunião."),
 ]
+
+
+# A placa virtual do GitHub não multiplica matrizes, e cada conta volta ao
+# processador: lá a ata passou de 25 minutos, e a legenda andou à metade da
+# velocidade da fala. O que depende de velocidade vai direto ao processador; num
+# Mac de verdade, a prova usa a placa em tudo.
+VIRTUAL = subprocess.run(["sysctl", "-n", "kern.hv_vmm_present"],
+                         capture_output=True, text=True).stdout.strip() == "1"
+
+
+@contextlib.contextmanager
+def nucleo(casa, **na_virtual):
+    """O núcleo aberto; ``na_virtual`` é o ambiente dele só na máquina do GitHub."""
+    c = Casca(casa, "--gravacoes", str(casa / "gravacoes"), **(na_virtual if VIRTUAL else {}))
+    c.esperar_comando("pronto", 30)
+    try:
+        yield c
+    finally:
+        c.p.stdin.close()
+        c.p.wait(20)
 
 
 def palavras(texto):
@@ -144,44 +166,38 @@ def main():
         (dados / "app.json").write_text(json.dumps({"permitir_cpu": True, "legenda_ao_vivo": True}))
         # O motor de ata conta aqui a que velocidade lê e escreve.
         os.environ["LLAMA_ARG_LOG_FILE"] = str(casa / "llama.log")
-        # A placa virtual do GitHub não multiplica matrizes, e o llama.cpp devolve
-        # cada conta ao processador: a mesma ata levou 10 minutos numa rodada e
-        # passou de 25 em outra. Num Mac de verdade a prova usa a placa.
-        if subprocess.run(["sysctl", "-n", "kern.hv_vmm_present"],
-                          capture_output=True, text=True).stdout.strip() == "1":
-            os.environ["LLAMA_ARG_DEVICE"] = "none"
-        c = Casca(casa, "--gravacoes", str(grav))
-        c.esperar_comando("pronto", 30)
         try:
-            {"texto": do_som_ao_texto, "ata": do_texto_a_ata}[sys.argv[1]](c, casa, grav)
+            {"texto": do_som_ao_texto, "ata": do_texto_a_ata}[sys.argv[1]](casa, grav)
         finally:
-            c.p.stdin.close()
-            c.p.wait(20)
             for registro in (dados / "registro.log", casa / "llama.log"):
                 if registro.exists():
                     print(f"── {registro.name}\n{registro.read_text(errors='replace')}")
     print("tudo certo")
 
 
-def do_som_ao_texto(c, casa, grav):
-    for modelo in ("parakeet-ultra", "nemotron-asr-streaming"):
-        r = c.pedir("baixar-pacote", prazo=900, modelo=modelo)
-        assert not r.get("erro"), r["erro"]
-    ok("o motor de modelos baixou o Parakeet Ultra e o da legenda")
-
-    duracao, ao_vivo = gravar(c, montar(casa))
-    pasta = str(next(grav.iterdir()))
-    ok(f"gravou {duracao:.0f} s de conversa em duas faixas")
+def do_som_ao_texto(casa, grav):
+    falhas = []
 
     # Uma etapa que reprova não esconde a seguinte: cada rodada no Mac custa
     # minutos de fila.
-    falhas = []
-    for etapa in (lambda: legenda(c, pasta, ao_vivo), lambda: transcricao(c, pasta, duracao)):
+    def etapa(prova, *a):
         try:
-            etapa()
+            prova(*a)
         except AssertionError as e:
             print(f"  FALHOU · {e}", flush=True)
             falhas.append(str(e)[:80])
+
+    with nucleo(casa, TRANSCRIBE_BACKENDS="cpu") as c:
+        for modelo in ("parakeet-ultra", "nemotron-asr-streaming"):
+            r = c.pedir("baixar-pacote", prazo=900, modelo=modelo)
+            assert not r.get("erro"), r["erro"]
+        ok("o motor de modelos baixou o Parakeet Ultra e o da legenda")
+        duracao, ao_vivo = gravar(c, montar(casa))
+        pasta = str(next(grav.iterdir()))
+        etapa(gravacao, pasta, duracao)
+        etapa(legenda, c, pasta, ao_vivo)
+    with nucleo(casa) as c:
+        etapa(transcricao, c, pasta, duracao)
     if len(sys.argv) > 2:
         shutil.copytree(pasta, sys.argv[2])
     assert not falhas, falhas
@@ -192,6 +208,15 @@ def conferir_palavras(textos, minimo):
     achadas = ditas & set(palavras(" ".join(textos)))
     assert len(achadas) >= minimo * len(ditas), f"faltaram {sorted(ditas - achadas)}"
     return f"{len(achadas)} de {len(ditas)} palavras"
+
+
+def gravacao(pasta, duracao):
+    # Uma correção é a da partida. O resto é fala cortada: foram mil nesta mesma
+    # prova, com a legenda tomando o processador e o som chegando atrasado.
+    faixas = json.loads((pathlib.Path(pasta) / "meta.json").read_text())["tracks"]
+    vezes = {nome: f["drift_corrections"] for nome, f in faixas.items()}
+    assert max(vezes.values()) <= 3, f"o gravador cortou a fala: {vezes} correções"
+    ok(f"gravou {duracao:.0f} s de conversa em duas faixas, com a legenda ligada e sem cortar a fala")
 
 
 def legenda(c, pasta, ao_vivo):
@@ -229,7 +254,12 @@ def transcricao(c, pasta, duracao):
         ok(f"{diarizador}: {achadas}, {len(falantes)} falantes, {duracao / levou:.1f}× o tempo real")
 
 
-def do_texto_a_ata(c, casa, grav):
+def do_texto_a_ata(casa, grav):
+    with nucleo(casa, LLAMA_ARG_DEVICE="none") as c:
+        ata(c, grav)
+
+
+def ata(c, grav):
     r = c.pedir("baixar-motor-de-ata", prazo=300)
     assert not r.get("erro") and r["motor_de_ata"]["instalado"], r
     servidor = pathlib.Path(r["motor_de_ata"]["pasta"]) / "llama-server"
@@ -240,7 +270,7 @@ def do_texto_a_ata(c, casa, grav):
     assert not r.get("erro"), r["erro"]
     ok("o modelo de ata baixou")
 
-    # Só o começo da conversa: na placa virtual do GitHub, ler é lento.
+    # Só o começo da conversa: sem a placa, ler é lento.
     pasta = grav / "2026-12-30_10-00-00"
     pasta.mkdir()
     (pasta / "transcricao.json").write_text(json.dumps({"language": "pt", "duration": 24, "segments": [

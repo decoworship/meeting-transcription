@@ -16,6 +16,15 @@ namespace MeetingRecorder.Core;
 /// que não se reabre (CLAUDE.md).
 /// </para>
 /// <para>
+/// <b>O que ela tem de próprio é o atraso do pipe.</b> Com o Mac ocupado, os
+/// blocos param e chegam depois todos juntos. Lido como falta de áudio, isso
+/// punha silêncio no meio da palavra e descartava a fala que vinha em seguida:
+/// 78 buracos em 30 s de conversa, medidos na máquina virtual do GitHub com a
+/// legenda ligada. Um bloco pode chegar tarde, mas nunca cedo; então o que diz
+/// onde a faixa está é o <b>menor</b> atraso do último segundo, e só falta áudio
+/// quando nenhum bloco dele chegou em dia.
+/// </para>
+/// <para>
 /// <b>Uma thread por faixa.</b> Quem entrega o bloco é a thread que lê o pipe, e
 /// é por ela que passam também os cliques da janela: um disco lento não pode
 /// segurá-la.
@@ -23,11 +32,12 @@ namespace MeetingRecorder.Core;
 /// </remarks>
 public sealed class FaixaRecebida : IDisposable
 {
-    private readonly BlockingCollection<float[]> _fila = [];
+    private readonly BlockingCollection<(float[] Mono, long Chegada)> _fila = [];
     private readonly CrashSafeWavWriter _writer;
     private readonly DriftAnchor _ancora = new();
     private readonly StreamingResampler _resampler;
     private readonly TrackStats _stats;
+    private readonly Queue<(long Chegada, long Atraso)> _atrasos = [];
     private Thread? _thread;
     private PacketTimeline? _linha;
     private long _origem;
@@ -68,10 +78,11 @@ public sealed class FaixaRecebida : IDisposable
     }
 
     /// <summary>Um bloco mono, na <see cref="TaxaNativa"/>. Não bloqueia.</summary>
-    public void Receber(float[] mono)
+    /// <param name="chegada">Quando ele chegou. Sem ela, agora.</param>
+    public void Receber(float[] mono, long? chegada = null)
     {
         if (mono.Length == 0) return;
-        try { _fila.Add(mono); }
+        try { _fila.Add((mono, chegada ?? QpcAgora())); }
         catch (InvalidOperationException) { /* chegou depois de parar */ }
     }
 
@@ -85,7 +96,7 @@ public sealed class FaixaRecebida : IDisposable
         MotivoDaFalha = motivo;
         // Pela fila, como um bloco vazio: o áudio que chegou antes da queda ainda
         // pode estar nela, e não pode passar por áudio que voltou.
-        try { _fila.Add([]); }
+        try { _fila.Add(([], QpcAgora())); }
         catch (InvalidOperationException) { /* caiu depois de parar */ }
     }
 
@@ -99,21 +110,20 @@ public sealed class FaixaRecebida : IDisposable
     {
         while (!_fila.IsCompleted)
         {
-            if (!_fila.TryTake(out var mono, 10)) PreencherOcioso();
-            else if (mono.Length == 0) Marcar(caida: true);
-            else Processar(mono);
+            if (!_fila.TryTake(out var bloco, 10)) PreencherOcioso();
+            else if (bloco.Mono.Length == 0) Marcar(caida: true);
+            else Processar(bloco.Mono, bloco.Chegada);
         }
     }
 
-    private void Processar(float[] mono)
+    private void Processar(float[] mono, long chegada)
     {
         if (Desconectado) Marcar(caida: false);
 
         int alvo = (int)Math.Round(mono.Length * (double)CrashSafeWavWriter.TaxaAlvo / TaxaNativa);
-        long agora = QpcAgora();
         // O carimbo do pacote é a chegada: serve à linha do tempo só para saber
         // que a faixa está viva. Quem corrige o tempo é a âncora, abaixo.
-        _linha!.Chegou(agora, alvo, AnomaliaPacote.Nenhuma, agora);
+        _linha!.Chegou(chegada, alvo, AnomaliaPacote.Nenhuma, QpcAgora());
 
         if (Mudo) mono = new float[mono.Length];
         AtualizarEstatisticas(mono);
@@ -121,9 +131,18 @@ public sealed class FaixaRecebida : IDisposable
         var reamostrado = _resampler.Processar(mono);
         if (reamostrado.Length == 0) return;
 
-        long esperado = PacketTimeline.QpcParaAmostrasEstatico(QpcAgora() - _origem);
+        // O atraso é contra o que chegou, sem o que a âncora já pôs ou tirou.
+        long recebido = _stats.AmostrasEscritas - _ancora.AmostrasLiquidas + reamostrado.Length;
+        _atrasos.Enqueue((chegada, PacketTimeline.QpcParaAmostrasEstatico(chegada - _origem) - recebido));
+        while (chegada - _atrasos.Peek().Chegada >= PacketTimeline.OciosoMinimo) _atrasos.Dequeue();
+
+        long esperado = recebido + _atrasos.Min(a => a.Atraso);
         long correcao = _ancora.Calcular(esperado, _stats.AmostrasEscritas, reamostrado.Length);
-        var final = correcao == 0 ? reamostrado : DriftAnchor.Aplicar(reamostrado, correcao);
+        // Sem outro bloco no último segundo, o que falta é de antes deste: na
+        // partida, e quando a captura volta.
+        float[] final = correcao == 0 ? reamostrado
+            : correcao > 0 && _atrasos.Count == 1 ? [.. new float[correcao], .. reamostrado]
+            : DriftAnchor.Aplicar(reamostrado, correcao);
 
         if (!Escrever(final)) return;
         _stats.AmostrasEscritas += final.Length;
@@ -191,7 +210,9 @@ public sealed class FaixaRecebida : IDisposable
         if (_parada) return;
         _parada = true;
         _fila.CompleteAdding();
-        _thread?.Join(TimeSpan.FromSeconds(2));
+        // Sem prazo: o que ainda está na fila é o fim da reunião, e fechar o
+        // arquivo com a thread escrevendo nele derruba o núcleo.
+        _thread?.Join();
 
         // A cauda retida no filtro é áudio real: sem drenar, corta a última palavra.
         var cauda = _resampler.Drenar();

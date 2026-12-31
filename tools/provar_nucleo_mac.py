@@ -32,8 +32,8 @@ TAXA = 48000
 
 
 class Casca:
-    def __init__(self, casa, *args):
-        amb = dict(os.environ, HOME=str(casa), DOTNET_CLI_HOME=str(casa))
+    def __init__(self, casa, *args, **ambiente):
+        amb = dict(os.environ, HOME=str(casa), DOTNET_CLI_HOME=str(casa), **ambiente)
         self.p = subprocess.Popen([*COMANDO, *args], stdin=subprocess.PIPE,
                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=amb)
         self.filas = {t: queue.Queue() for t in "PCR"}

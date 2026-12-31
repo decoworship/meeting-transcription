@@ -117,6 +117,90 @@ public class MacTests : IDisposable
         Assert.False(voltou.Desconectado || voltou.Stats.Desconectado);
     }
 
+    /// <summary>
+    /// Um tom gravado em blocos de 20 ms, com a hora de chegada de cada um dita
+    /// pelo teste. <paramref name="chega"/> recebe o fim do bloco, em ms, e
+    /// devolve quando ele chegou; negativo é bloco que nunca veio.
+    /// </summary>
+    private (FaixaRecebida Faixa, short[] Pcm) GravarTom(int blocos, Func<int, double> chega)
+    {
+        string wav = Path.Combine(_pasta, Guid.NewGuid() + ".wav");
+        var f = new FaixaRecebida(wav, "mic", "Microfone");
+        long origem = FaixaRecebida.QpcAgora();
+        f.Iniciar(origem);
+        for (int i = 0; i < blocos; i++)
+        {
+            double ms = chega((i + 1) * 20);
+            var tom = Enumerable.Range(i * 960, 960).Select(n => 0.5f * MathF.Sin(2 * MathF.PI * 440 * (n % 48_000) / 48_000f));
+            if (ms >= 0) f.Receber([.. tom], origem + (long)(ms * 10_000));
+        }
+        f.Parar();
+        return (f, System.Runtime.InteropServices.MemoryMarshal.Cast<byte, short>(File.ReadAllBytes(wav).AsSpan(44)).ToArray());
+    }
+
+    [Fact]
+    public void BlocoAtrasadoNaoCortaAFala()
+    {
+        // Com o Mac ocupado, o que para é a entrega, e não o som: ele vem todo
+        // junto logo depois. Tomar isso por falta de áudio punha silêncio no
+        // meio da palavra e jogava fora a fala que chegava em seguida.
+        var pontual = GravarTom(500, ms => ms);
+        var ocupado = GravarTom(500, ms => ms % 1000 is > 100 and < 900 ? ms - ms % 1000 + 900 : ms);
+
+        Assert.Equal(0, ocupado.Faixa.Stats.CorrecoesDeriva);
+        Assert.Equal(pontual.Pcm, ocupado.Pcm);
+    }
+
+    [Theory]
+    [InlineData(600)]
+    [InlineData(1500)]
+    public void AudioQueFaltouViraSilencio(int buraco)
+    {
+        // A captura parou de verdade (o fone foi trocado): o que veio depois
+        // tem de voltar ao lugar, ou as duas faixas se desencontram.
+        var (f, pcm) = GravarTom(500, ms => ms > 4000 && ms <= 4000 + buraco ? -1 : ms);
+
+        Assert.Equal(1, f.Stats.CorrecoesDeriva);
+        Assert.InRange(pcm.Length / 16.0, 9_950, 10_050);
+        Assert.InRange(f.Stats.DerivaLiquidaAmostras / 16.0, buraco - 50, buraco + 50);
+    }
+
+    [Theory]
+    [InlineData(1.01)]   // o relógio da placa atrasa
+    [InlineData(0.99)]   // e adianta
+    public void ADerivaDaPlacaContinuaCorrigida(double ritmo)
+    {
+        var (f, pcm) = GravarTom(1000, ms => ms * ritmo + (ms % 200 == 0 ? 0 : 70));
+
+        Assert.InRange(pcm.Length / 16.0, 20_000 * ritmo - 60, 20_000 * ritmo + 60);
+        Assert.InRange(f.Stats.CorrecoesDeriva, 3, 12);
+    }
+
+    [Fact]
+    public void AFaixaComecaComOSilencioDaPartidaENaoComUmPedacoDeSom()
+    {
+        var (f, pcm) = GravarTom(100, ms => ms + 300);
+
+        Assert.Equal(1, f.Stats.CorrecoesDeriva);
+        Assert.InRange(Array.FindIndex(pcm, a => a != 0) / 16.0, 280, 310);
+    }
+
+    [Fact]
+    public void PararEsperaAFilaInteira()
+    {
+        // Com o Mac ocupado, ainda há áudio na fila quando a pessoa para. Fechar
+        // o arquivo por prazo perdia esse fim e derrubava o núcleo, com a thread
+        // da faixa escrevendo num arquivo fechado.
+        const int minutos = 10;
+        var f = new FaixaRecebida(Path.Combine(_pasta, "mic.wav"), "mic", "Microfone") { Mudo = true };
+        f.Iniciar(FaixaRecebida.QpcAgora());
+        var segundo = new float[48_000];
+        for (int i = 0; i < minutos * 60; i++) f.Receber(segundo);
+        f.Parar();
+
+        Assert.Equal(minutos * 60, f.Stats.MudoS);
+    }
+
     [Fact]
     public void AFaixaRecebidaMutadaEscreveSilencioENaoPara()
     {

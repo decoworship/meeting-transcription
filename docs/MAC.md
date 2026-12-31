@@ -1,8 +1,8 @@
 # PulseMeet no Mac
 
-**Estado em 30/12/2026: instala, abre, grava e transcreve num Mac do GitHub, um
-M1 virtual.** Falta o Mac de uma pessoa: a seção "O que só um Mac de verdade
-prova" diz o quê.
+**Estado em 30/12/2026: instala, abre, grava, transcreve e escreve a ata nos Macs
+do GitHub, M1 virtuais com o macOS 15 e o 26.** Falta o Mac de uma pessoa: a seção
+"O que só um Mac de verdade prova" diz o quê.
 
 Alvo: Mac com chip Apple e macOS 13.4 ou mais novo. A máquina de referência é um
 M1 com 8 GB.
@@ -33,6 +33,13 @@ assinatura, e trocar o app apagaria os modelos baixados.
 o reamostrador, o preenchimento dos buracos e o mudo que escreve silêncio são os
 mesmos do Windows, chamados pela `Gravacao/FaixaRecebida.cs`. Se o microfone
 some no meio da reunião, a captura segue no padrão do sistema.
+
+**Áudio atrasado não é áudio que faltou.** Com o Mac ocupado, os blocos demoram a
+atravessar o pipe e chegam juntos. A primeira versão tomava o atraso por falta:
+punha silêncio no meio da palavra e descartava a fala seguinte. Na máquina do
+GitHub, com a legenda ligada, foram mil correções em 76 s; com o app sozinho, 13 em
+20 minutos. Agora vale o menor atraso do último segundo, porque um bloco pode
+chegar tarde, mas nunca cedo.
 
 **A faixa que para sem avisar é reaberta** (`Vigia.swift`). Do ScreenCaptureKit há
 relato de parar em silêncio depois de 10 a 15 minutos
@@ -116,11 +123,11 @@ como quem clonou o repositório.
 
 | Prova | O que cobre |
 |---|---|
-| `mac/Testes/captura_real.py` | grava com o app instalado, pelos cliques no ícone da barra de menus: as duas faixas, o alinhamento, o volume, o mudo, a saída de som que muda no meio, o serviço de som que cai, a captura do macOS que trava e morre, a tela que apaga; e, com `--longa`, vinte minutos sem ninguém mexer no Mac. Só na máquina do GitHub, porque mexe nas permissões do macOS |
+| `mac/Testes/captura_real.py` | grava com o app instalado, pelos cliques no ícone da barra de menus: as duas faixas, o alinhamento, o volume, o mudo, o processador tomado por outros programas, a saída de som que muda no meio, o serviço de som que cai, a captura do macOS que trava e morre, a tela que apaga; e, com `--longa`, vinte minutos sem ninguém mexer no Mac, com a memória acompanhada. Só na máquina do GitHub, porque mexe nas permissões do macOS |
 | `mac/Testes/ponta_a_ponta.py` | legenda ao vivo, transcrição, os dois separadores de falantes e uma ata, com os motores instalados e a voz do `say` |
 | `mac/Testes/provar.sh` | o canal, os arquivos e o vigia da casca contra o núcleo; com uma pasta para as fotos, também a interface no WebKit do Mac: tocar, pular, copiar e percorrer as telas |
 | `python3 tools/provar_nucleo_mac.py` | o núcleo com uma casca de mentira: página, ponte, gravação, faixa que cai, casca que morre, `--mcp`. Roda também no Linux |
-| `Tests/MacTests.cs` | paridade dos recursos da página, extração do pacote de ata, faixa mutada, faixa que cai e volta |
+| `Tests/MacTests.cs` | paridade dos recursos da página, extração do pacote de ata; na faixa, o bloco atrasado, o áudio que faltou, a deriva da placa, o mudo, a queda e a volta |
 
 Os pacotes de `mac/pacotes.txt` são mais novos que os do Windows. Num minuto de
 reunião real, a separação de falantes saiu idêntica nos dois conjuntos, com o
@@ -137,12 +144,15 @@ duas vozes sintéticas:
 | Separação com o Nemotron-3 (processador) | 8 s |
 | Separação com o community-1 (processador) | 182 s |
 | Memória dos motores, no pico | 1,6 GB com o Nemotron-3; 3,0 GB com o community-1 |
-| Legenda ao vivo (Metal) | primeiro texto aos 2,2 s; 76 s de fala processados em 99 s |
-| Ata de quatro falas (Qwen3 4B, Metal) | 10 min; pico de 3,0 GB |
+| Legenda ao vivo | primeiro texto aos 2,2 s; no Metal de lá, metade da velocidade da fala, e por isso a prova a roda no processador |
+| Ata de quatro falas (Qwen3 4B, só no processador) | 2 min 13 s: lê 39 tokens por segundo e escreve 11 |
+| Vinte minutos gravando | a memória não cresce: 89 MB na janela e 57 no núcleo, do começo ao fim |
 
 **A placa de lá é virtual, e não tem as instruções de matriz que o Metal usa num
-M1 de verdade.** É por isso que a legenda não acompanha a fala e a ata demora:
-nenhum destes tempos vale para o Mac de uma pessoa.
+M1 de verdade.** Cada multiplicação de matriz volta para o processador, e nenhum
+destes tempos vale para o Mac de uma pessoa. No Metal de lá a mesma ata levou 10
+minutos numa rodada e passou de 25 em outra; por isso a legenda e a ata, na prova,
+rodam só no processador. No Metal a ata ocupou 3,0 GB no pico.
 
 O texto vale. O mesmo áudio, refeito no Linux só com o processador, deu as mesmas
 66 de 119 palavras na legenda, e 92 contra 93 na transcrição: os erros são da voz
@@ -159,7 +169,7 @@ sintética, e não do Metal.
    ([OBS](https://obsproject.com/forum/threads/macos-screen-capture-audio-stops-after-10-minutes-of-recording.196331/)):
    se vierem blocos de silêncio em vez de nenhum, o vigia não percebe;
 4. a velocidade, da legenda principalmente;
-5. gerar uma ata com o navegador aberto, que é onde os 8 GB apertam.
+5. gerar uma ata no Metal com o navegador aberto, que é onde os 8 GB apertam.
 
 O registro fica no `registro.log`, na mesma pasta de dados do Windows
 (`~/.meeting-transcription`), e a tela de Diagnóstico o copia.
