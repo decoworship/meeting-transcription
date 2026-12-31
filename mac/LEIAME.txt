@@ -16,6 +16,7 @@ bloqueia o que veio da internet. Pelo Terminal, não.
 
 Na primeira abertura
 --------------------
+- Permita o acesso à pasta Documentos: é nela que ficam as gravações.
 - Libere o Microfone.
 - Libere Gravação de Tela e Áudio do Sistema. É assim que o macOS chama a
   permissão para ouvir a voz dos outros; a tela não é gravada. Depois, saia do
@@ -25,6 +26,12 @@ Na primeira abertura
   (Allow). Ele volta de tempos em tempos: é do macOS, e não do PulseMeet.
 - Em Ajustes, baixe o modelo de transcrição (1,3 GB). Para gerar atas, baixe
   também o motor e o modelo de ata.
+
+Durante a gravação
+------------------
+A tela fica acesa, porque com ela apagada o macOS não entrega a voz dos outros.
+Bloquear o Mac ou apagar a tela no meio da reunião corta essa voz até a tela
+acender de novo; a sua continua sendo gravada.
 
 Num Mac de 8 GB, feche o que puder antes de transcrever ou gerar ata.
 

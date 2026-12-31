@@ -10,8 +10,9 @@ microfone o que sai no alto-falante.
 O que toca é um tom de 440 Hz. Como as duas faixas ouvem o mesmo som, a
 diferença entre elas é o erro de alinhamento da captura; e o microfone, mudo no
 meio, prova que cada faixa é a que diz ser. As outras gravações passam pelo que
-acontece numa reunião de verdade: o fone que cai, a captura do macOS que para sem
-avisar, a tela que apaga; e, com ``--longa``, vinte minutos seguidos.
+acontece numa reunião de verdade: o som que passa a sair pelo fone, o fone que
+cai, a captura do macOS que para sem avisar, a tela que apaga; e, com ``--longa``,
+vinte minutos sem ninguém mexer no Mac.
 """
 import json
 import math
@@ -146,12 +147,17 @@ def main():
     time.sleep(12)
     foto(fotos, "aberto")
     falhas = []
-    for prova in [reuniao_longa] if "--longa" in sys.argv else [reuniao, aparelhos_somem, captura_para, tela_apaga]:
+    curtas = [reuniao, muda_a_saida, aparelhos_somem, captura_para, tela_apaga]
+    for prova in [reuniao_longa] if "--longa" in sys.argv else curtas:
         print(f"  -- {prova.__name__}", flush=True)
         try:
             prova(grav, tom, fotos)
         except Exception as e:
             foto(fotos, f"erro-{prova.__name__}")
+            # O que o serviço de captura do macOS diz do que aconteceu.
+            (fotos / f"replayd-{prova.__name__}.txt").write_text(rodar(
+                "log", "show", "--last", "2m", "--info", "--style", "compact",
+                "--predicate", 'process == "replayd" OR process == "PulseMeet"', exigir=False, prazo=120))
             print(f"  FALHOU · {prova.__name__}: {e!r}\n     a barra de menus:", rodar(
                 "osascript", "-e", 'tell application "System Events" to tell process "PulseMeet" to '
                 "get {role, name, description} of every UI element of menu bar 2", exigir=False), flush=True)
@@ -185,15 +191,19 @@ def tocar(tom, segundos):
     return subprocess.Popen(["afplay", "-t", str(segundos), str(tom)])
 
 
-def tela():
-    """O que a tela fez de verdade: sem isto, uma que não apaga passaria por prova."""
-    log = [l for l in rodar("pmset", "-g", "log", exigir=False).splitlines() if "Display is turned" in l]
-    print("     tela:", *(l[:80] for l in log[-4:]), sep="\n       ")
+def tela_apagada():
+    """Quantas vezes a tela já apagou, pelo diário de energia do macOS."""
+    return rodar("pmset", "-g", "log", exigir=False).count("Display is turned off")
+
+
+def mantem_a_tela_acesa():
+    return bool(re.search(r"\(PulseMeet\).*PreventUserIdleDisplaySleep", rodar("pmset", "-g", "assertions")))
 
 
 def reuniao(grav, tom, fotos):
     def enquanto():
         foto(fotos, "gravando")
+        assert mantem_a_tela_acesa(), "gravando, a tela pode apagar"
         tocador = tocar(tom, SEGUNDOS)
         time.sleep(SEGUNDOS / 3)
         menu("Silenciar o microfone")
@@ -202,6 +212,7 @@ def reuniao(grav, tom, fotos):
         tocador.wait(30)
 
     mic, vm, vs = gravar(grav, enquanto)
+    assert not mantem_a_tela_acesa(), "a gravação acabou, e a tela não apaga mais"
     ha = [i for i, x in enumerate(vs) if x > 0.15]
     assert ha, "o som do Mac não entrou na faixa do sistema"
     durou = (ha[-1] - ha[0] + 1) / 20
@@ -221,18 +232,36 @@ def reuniao(grav, tom, fotos):
     ok(f"microfone: começa a {atraso} ms do sistema, e o mudo aos {fim_do_mic:.1f} s é silêncio de verdade")
 
 
-def ouviram(vm, vs, tocou):
-    for nome, v in (("mic", vm), ("system", vs)):
+def ouviram(vm, vs, mic, sistema=None):
+    """Cada faixa ouviu os segundos de tom que devia."""
+    for nome, v, devia in (("mic", vm, mic), ("system", vs, sistema or mic)):
         s = sum(x > 0.1 for x in v) / 20
-        assert s >= tocou - 0.7, f"{nome}: {s} s de tom, dos {tocou} que tocaram"
+        assert s >= devia - 0.7, f"{nome}: {s} s de tom, dos {devia} que devia ouvir"
+
+
+def muda_a_saida(grav, tom, fotos):
+    """A pessoa põe o fone no meio: o som passa a sair por outro aparelho."""
+    outra = [l for l in rodar("SwitchAudioSource", "-a", "-t", "output").splitlines() if l != PLACA][-1]
+
+    def enquanto():
+        for saida in (PLACA, outra, PLACA):
+            rodar("SwitchAudioSource", "-t", "output", "-s", saida)
+            time.sleep(1)
+            tocar(tom, 3).wait(30)
+
+    _, vm, vs = gravar(grav, enquanto)
+    # Só a placa virtual devolve o som no microfone.
+    assert sum(x > 0.1 for x in vm) / 20 < 7, f"o som não mudou para {outra}"
+    ouviram(vm, vs, mic=6, sistema=9)
+    ok(f"o som passou a sair por {outra} e voltou, e a faixa do sistema não perdeu nada")
 
 
 def aparelhos_somem(grav, tom, fotos):
-    """O fone cai e é religado: com o coreaudiod morto, somem todos."""
+    """O serviço de som do macOS cai, e com ele somem todos os aparelhos."""
     def enquanto():
         tocar(tom, 4).wait(30)
         rodar("sudo", "killall", "-9", "coreaudiod")
-        time.sleep(6)
+        time.sleep(10)   # 5 s até o vigia notar, e o que leva para abrir de novo
         tocar(tom, 4).wait(30)
 
     _, vm, vs = gravar(grav, enquanto)
@@ -259,26 +288,29 @@ def captura_para(grav, tom, fotos):
 
 
 def tela_apaga(grav, tom, fotos):
-    """Quem só escuta não mexe no Mac, e a tela apaga no meio da reunião."""
+    """A pessoa apaga a tela no meio. Sem ela o macOS não entrega o som do
+    sistema; o microfone segue, e o sistema tem de voltar logo que ela acende."""
+    antes = tela_apagada()
+
     def enquanto():
-        tocador = tocar(tom, 10)
+        tocador = tocar(tom, SEGUNDOS)
         time.sleep(2)
         rodar("pmset", "displaysleepnow")
-        time.sleep(6)
+        time.sleep(4)
         rodar("caffeinate", "-u", "-t", "1")
         tocador.wait(30)
 
     _, vm, vs = gravar(grav, enquanto)
-    tela()
-    ouviram(vm, vs, 10)
-    ok("a tela apagou por 6 s no meio, e nada se perdeu")
+    assert tela_apagada() > antes, "a tela não apagou"
+    ouviram(vm, vs, mic=SEGUNDOS, sistema=SEGUNDOS - 4 - 2)
+    ok("a tela apagou por 4 s: o microfone não perdeu nada, e o som do sistema voltou com ela")
 
 
 def reuniao_longa(grav, tom, fotos, minutos=20):
-    """Ninguém mexe no Mac, e a tela apaga sozinha aos dois minutos. Um toque a
-    cada 30 s diz se as duas faixas seguem vivas, e juntas."""
+    """Ninguém mexe no Mac, que apagaria a tela aos dois minutos. Um toque a cada
+    30 s diz se as duas faixas seguem vivas, e juntas."""
     rodar("sudo", "pmset", "-a", "displaysleep", "2")
-    vezes = minutos * 2
+    vezes, antes = minutos * 2, tela_apagada()
 
     def peso():
         for p in rodar("ps", "-axo", "rss=,pcpu=,comm=").splitlines():
@@ -293,7 +325,7 @@ def reuniao_longa(grav, tom, fotos, minutos=20):
         peso()
 
     _, vm, vs = gravar(grav, enquanto)
-    tela()
+    assert tela_apagada() == antes, "a tela apagou no meio da gravação"
     toques = [[i for i in range(10, len(v)) if v[i] > 0.1 >= max(v[i - 10:i])] for v in (vm, vs)]
     for nome, t in zip(("mic", "system"), toques):
         assert len(t) == vezes, f"{nome}: {len(t)} toques, de {vezes}, aos {[i // 20 for i in t]} s"

@@ -1,6 +1,5 @@
 import AppKit
 import AVFoundation
-import ScreenCaptureKit
 import UserNotifications
 
 // A casca do PulseMeet no Mac: janela, barra de menus, permissões e áudio.
@@ -146,9 +145,11 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
         case "notificar": notificar(c["texto"] as? String ?? "")
 
         case "capturar":
-            // Dormir no meio da reunião cortaria a gravação.
+            // Dormir no meio da reunião cortaria a gravação, e com a tela
+            // apagada o macOS não entrega o som do sistema.
             acordado = ProcessInfo.processInfo.beginActivity(
-                options: [.userInitiated, .idleSystemSleepDisabled], reason: "Gravando uma reunião")
+                options: [.userInitiated, .idleSystemSleepDisabled, .idleDisplaySleepDisabled],
+                reason: "Gravando uma reunião")
             microfone?.iniciar(c["mic"] as? String)
             sistema?.iniciar()
 
@@ -247,16 +248,16 @@ final class Aplicativo: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMen
     /// tela só vale depois de reabrir o app, e a reunião já teria começado.
     ///
     /// Do macOS 15 em diante há mais um aviso ("bypass the system private window
-    /// picker"), que volta de tempos em tempos no primeiro uso da captura.
-    /// Perguntar pelas telas é um uso, e o traz para a abertura.
+    /// picker"), que volta de tempos em tempos quando uma captura começa. Uma de
+    /// dois segundos, que ninguém ouve, o traz para a abertura.
     private func pedirPermissoes() {
         AVCaptureDevice.requestAccess(for: .audio) { _ in
             DispatchQueue.main.async {
-                if CGPreflightScreenCaptureAccess() {
-                    Task { _ = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false) }
-                } else {
-                    CGRequestScreenCaptureAccess()
-                }
+                guard CGPreflightScreenCaptureAccess() else { CGRequestScreenCaptureAccess(); return }
+                guard #available(macOS 15, *) else { return }
+                let ensaio = AudioDoSistema(entregar: { _ in }, falhar: { _ in })
+                ensaio.iniciar()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { ensaio.parar() }
             }
         }
     }

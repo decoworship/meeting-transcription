@@ -184,12 +184,11 @@ final class AudioDoSistema: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
     private let trava = NSLock()
     private var ligado = false
     /// As aberturas são numeradas, porque uma pode ficar presa esperando o macOS
-    /// enquanto outra começa: `valendo` é a que tomou o lugar por último.
+    /// enquanto outra começa. Parar cancela as que houver até ali.
     private var ultima = 0
-    private var valendo = 0
+    private var canceladas = 0
     private var abrindo = 0
-    /// O único de quem o áudio vale: o anterior demora a parar, e os dois juntos
-    /// dobrariam o som.
+    /// O único de quem o áudio vale: dois juntos dobrariam o som.
     private var fluxo: SCStream?
 
     init(entregar: @escaping ([Float]) -> Void, falhar: @escaping (String) -> Void) {
@@ -208,29 +207,46 @@ final class AudioDoSistema: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
         abrir()
         vigia.comecar { [weak self] in
             self?.falhar("o macOS parou de entregar o som do sistema")
-            self?.abrir()
+            self?.recomecar()
         }
     }
 
     func parar() {
         vigia.parar()
-        encerrar(comTrava { () -> SCStream? in
-            let velho = fluxo
-            (ligado, valendo, fluxo) = (false, ultima, nil)
-            return velho
-        })
+        let velho = comTrava { () -> SCStream? in
+            defer { (ligado, canceladas, fluxo) = (false, ultima, nil) }
+            return fluxo
+        }
+        // Sem esperar: com o macOS travado, parar também trava. O fluxo fala com
+        // este objeto até o fim, e quem parou pode já tê-lo largado.
+        Task {
+            try? await velho?.stopCapture()
+            withExtendedLifetime(self) {}
+        }
     }
 
-    /// Sem esperar: com o macOS travado, parar também trava.
-    private func encerrar(_ f: SCStream?) {
-        if let f { Task { try? await f.stopCapture() } }
+    /// Fecha o fluxo e só depois abre outro: quando o serviço de som do macOS
+    /// cai, o que é aberto ao lado do velho nasce mudo. Se fechar travar, o vigia
+    /// chama de novo, e aí já não há o que fechar.
+    private func recomecar() {
+        let (velho, vista) = comTrava { () -> (SCStream?, Int) in
+            defer { fluxo = nil }
+            return (fluxo, ultima)
+        }
+        Task {
+            try? await velho?.stopCapture()
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            abrir(depoisDe: vista)
+        }
     }
 
-    private func abrir() {
+    /// `depoisDe` é a última abertura que quem marcou esta conhecia: se já houve
+    /// outra, esta sobra.
+    private func abrir(depoisDe vista: Int? = nil) {
         guard let minha = comTrava({ () -> Int? in
             // Duas por vez: com o macOS travado elas se acumulariam, e na volta
             // começariam todas juntas.
-            guard ligado, abrindo < 2 else { return nil }
+            guard ligado, fluxo == nil, abrindo < 2, vista ?? ultima == ultima else { return nil }
             abrindo += 1
             ultima += 1
             return ultima
@@ -258,24 +274,24 @@ final class AudioDoSistema: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
                 try novo.addStreamOutput(self, type: .audio, sampleHandlerQueue: filaDeAudio)
                 try novo.addStreamOutput(self, type: .screen, sampleHandlerQueue: filaDeTela)
                 try await novo.startCapture()
-                // Só agora ele toma o lugar do anterior; ou sai, se pararam ou
-                // se outra abertura mais nova começou primeiro.
-                encerrar(comTrava { () -> SCStream? in
-                    guard minha > valendo else { return novo }
-                    let velho = fluxo
-                    (valendo, fluxo) = (minha, novo)
-                    return velho
-                })
+                // Pararam enquanto ele começava, ou outra abertura chegou antes.
+                let sobrou = comTrava { () -> Bool in
+                    guard minha > canceladas, fluxo == nil else { return true }
+                    fluxo = novo
+                    return false
+                }
+                if sobrou { try? await novo.stopCapture() }
             } catch {
-                guard comTrava({ minha > valendo }) else { return }
-                // As outras falhas o vigia tenta de novo: tela desligando,
-                // monitor saindo. Sem a permissão, tentar seria pedir de novo.
+                guard comTrava({ minha > canceladas && fluxo == nil }) else { return }
+                // Sem a permissão, tentar de novo seria pedir de novo. O resto
+                // passa: a tela que apagou, o monitor que saiu.
                 if Self.codigo(error) == .userDeclined {
                     parar()
                     falhar("o macOS não deu acesso ao áudio do sistema. Libere em Ajustes do Sistema, "
                            + "Privacidade e Segurança, Gravação de Tela e Áudio do Sistema, e abra o app de novo")
                 } else {
                     falhar(error.localizedDescription)
+                    recomecar()
                 }
             }
         }
@@ -305,7 +321,7 @@ final class AudioDoSistema: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
             parar()
             falhar("a captura foi interrompida pela barra de menus do macOS")
         } else {
-            filaDeTela.asyncAfter(deadline: .now() + 1) { [self] in abrir() }
+            recomecar()
         }
     }
 }
