@@ -103,16 +103,26 @@ struct Prova {
         c.enviar(.pagina, Data(#"{"id":1,"op":"operacao-que-nao-existe"}"#.utf8))
         esperar("a ponte responde ao pedido") { paginas.contains { $0["id"] as? Int == 1 } }
 
-        let inicio = Date()
+        // O relógio que não salta quando o sistema acerta a hora, como o do gravador.
+        func agora() -> TimeInterval { ProcessInfo.processInfo.systemUptime }
+        let inicio = agora()
         c.comando("clicar")
         esperar("gravar pede a captura") { chegou("capturar") }
         let bloco = (0..<480).map { Float(0.2 * sin(Double($0) * 2 * .pi * 10 / 480)) }
-        for _ in 0..<200 {
+        // Como uma placa de som: numa máquina ocupada os blocos chegam tarde e
+        // juntos, mas não falta nenhum.
+        let ligou = agora()
+        var enviados = 0
+        while enviados < 200 {
+            if agora() - ligou < Double(enviados) * 0.01 {
+                Thread.sleep(forTimeInterval: 0.01)
+                continue
+            }
             c.audio(.mic, bloco)
             c.audio(.sistema, bloco)
-            Thread.sleep(forTimeInterval: 0.01)
+            enviados += 1
         }
-        let decorrido = Date().timeIntervalSince(inicio)
+        let decorrido = agora() - inicio
         c.fechar()
         esperar("fechar o canal encerra o núcleo sem erro") { codigo == 0 }
 
@@ -121,8 +131,7 @@ struct Prova {
         for f in ["mic.wav", "system.wav"] {
             let d = try Data(contentsOf: gravada.appendingPathComponent(f))
             let s = Double(d.count - 44) / 32_000
-            // Contra o relógio, que é a promessa do gravador: numa máquina
-            // ocupada as pausas de 10 ms demoram mais, e a faixa acompanha.
+            // Contra o relógio, que é a promessa do gravador.
             confere(abs(s - decorrido) < 0.5 && d.dropFirst(44).contains { $0 != 0 },
                     "\(f) com som, \(String(format: "%.2f s para %.2f s de relógio", s, decorrido))")
         }
